@@ -571,45 +571,45 @@ mod tests {
         let repo = repo();
         nexa_repository::testing::write_manifest(
             &repo,
-            "terminal-bash",
-            "5.2.0",
-            "stable",
-            &["x86_64-linux"],
-            &[],
-            &[],
-        );
-        nexa_repository::testing::write_manifest(
-            &repo,
             "old-shell",
             "1.0.0",
             "stable",
             &["x86_64-linux"],
             &[],
-            &[("bash", DependencyKind::Conflict, None)],
+            &[("hello", DependencyKind::Conflict, None)],
         );
 
         let registry = LocalRegistry::open(repo.path()).unwrap();
         let resolver = Resolver::new(&registry, Channel::Stable, "x86_64-linux", false);
 
+        // `hello` is part of the same request set, so the declared conflict must be detected
+        // while both packages are being planned.
         let err = resolver
             .plan(
                 &[Request::new("old-shell"), Request::new("hello")],
                 &InstalledState::default(),
             )
             .unwrap_err();
+        assert!(err.is_user_error());
         match err {
             ResolverError::Conflict { a, b } => {
                 assert!(a == "old-shell" || b == "old-shell");
+                assert!(a == "hello" || b == "hello");
             }
             other => panic!("expected conflict, got {other:?}"),
         }
 
+        // A foreign (backend-owned) package whose name the manifest declares as conflicting is
+        // reported separately from a plan-internal conflict.
         let mut installed = InstalledState::default();
-        installed.foreign.insert("bash".into());
+        installed.foreign.insert("hello".into());
         let err = resolver
             .plan(&[Request::new("old-shell")], &installed)
             .unwrap_err();
-        assert!(matches!(err, ResolverError::InstalledConflict { .. }));
+        match err {
+            ResolverError::InstalledConflict { .. } => {}
+            other => panic!("expected installed conflict, got {other:?}"),
+        }
     }
 
     #[test]

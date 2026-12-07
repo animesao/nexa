@@ -84,6 +84,35 @@ impl NixBackend {
     }
 }
 
+/// Turn `nix store verify` output into a per-path verdict.
+///
+/// `nix store verify` says nothing about a path that is not in the store at all, and it exits
+/// non-zero when *any* path fails, so the verdicts cannot be inferred from the exit code alone.
+fn classify_verification(
+    paths: &[StorePath],
+    damaged: &std::collections::BTreeSet<String>,
+    status: i32,
+) -> StoreVerification {
+    let mut verification = StoreVerification {
+        ok: Vec::new(),
+        corrupt: Vec::new(),
+        missing: Vec::new(),
+    };
+    for path in paths {
+        if !std::path::Path::new(path.as_str()).exists() {
+            verification.missing.push(path.clone());
+        } else if damaged.contains(path.as_str()) {
+            verification.corrupt.push(path.clone());
+        } else if status == 0 {
+            verification.ok.push(path.clone());
+        } else {
+            // Non-zero exit without a recognisable line: treat conservatively.
+            verification.corrupt.push(path.clone());
+        }
+    }
+    verification
+}
+
 /// Whether a failed profile command failed because the profile does not exist.
 ///
 /// `nix profile` reports this on stderr with exit code 1 and no machine-readable marker, so the
@@ -407,26 +436,7 @@ impl PackageBackend for NixBackend {
                 .into_iter()
                 .collect();
 
-        let mut verification = StoreVerification {
-            ok: Vec::new(),
-            corrupt: Vec::new(),
-            missing: Vec::new(),
-        };
-        for path in paths {
-            if damaged.contains(path.as_str()) {
-                if std::path::Path::new(path.as_str()).exists() {
-                    verification.corrupt.push(path.clone());
-                } else {
-                    verification.missing.push(path.clone());
-                }
-            } else if outcome.status == 0 {
-                verification.ok.push(path.clone());
-            } else {
-                // Non-zero exit without a recognisable line: treat conservatively.
-                verification.corrupt.push(path.clone());
-            }
-        }
-        Ok(verification)
+        Ok(classify_verification(paths, &damaged, outcome.status))
     }
 
     async fn collect_garbage(&self) -> Result<u64> {
@@ -512,25 +522,7 @@ impl NixBackend {
             parse::store_verify_damage(&outcome.stderr)
                 .into_iter()
                 .collect();
-        let mut verification = StoreVerification {
-            ok: Vec::new(),
-            corrupt: Vec::new(),
-            missing: Vec::new(),
-        };
-        for path in paths {
-            if damaged.contains(path.as_str()) {
-                if std::path::Path::new(path.as_str()).exists() {
-                    verification.corrupt.push(path.clone());
-                } else {
-                    verification.missing.push(path.clone());
-                }
-            } else if outcome.status == 0 {
-                verification.ok.push(path.clone());
-            } else {
-                verification.corrupt.push(path.clone());
-            }
-        }
-        Ok(verification)
+        Ok(classify_verification(paths, &damaged, outcome.status))
     }
 
     /// The pinned Nix version range Nexa is tested against.

@@ -233,9 +233,14 @@ fn verify_reports_drift_after_the_profile_changes_behind_nexa() {
     let output = fixture.run(&["--json", "verify"]);
     output.ok();
     let report: serde_json::Value = serde_json::from_str(&output.stdout).expect("valid JSON");
-    // Nexa records the removal it observes, so the next verify is clean again: the point is
-    // that the discrepancy is noticed and made durable, not silently ignored.
-    assert_eq!(report["ok"], 1, "{}", report);
+    // The store paths the profile claimed are gone, so verify says so instead of reporting the
+    // store as healthy.
+    assert_eq!(report["ok"], 0, "{}", report);
+    assert!(
+        !report["missing"].as_array().expect("array").is_empty(),
+        "{}",
+        report
+    );
     let history = fixture.run(&["history"]);
     history.ok();
     assert!(history.stdout.contains("verify"), "{}", history.stdout);

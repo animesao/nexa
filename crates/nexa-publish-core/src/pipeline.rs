@@ -303,24 +303,23 @@ pub fn describe(manifest_text: &str) -> Result<(Validated, PackageEntry), Publis
     let manifest = nexa_manifest::Manifest::from_toml_str(manifest_text)
         .map_err(|error| PublishError::Manifest(error.to_string()))?;
     let validated = validate(&manifest)?;
-    let id = validated.id.clone();
-    let version = validated.version.clone();
-    Ok((
-        validated,
-        PackageEntry {
-            id,
-            version: manifest.package.version.clone(),
-            systems: manifest.compatibility.systems.clone(),
-            manifest_sha256: Digest::sha256(manifest_text.as_bytes()).to_string(),
-            manifest_path: format!("packages/{}/{}/package.toml", id, version),
-            artefact_path: None,
-            artefact_sha256: None,
-            artefact_size: None,
-            summary: Some(manifest.package.description.clone()),
-            extra: std::collections::BTreeMap::new(),
-            published_at: Some(Utc::now()),
-        },
-    ))
+    let entry = PackageEntry {
+        id: validated.id.clone(),
+        version: manifest.package.version.clone(),
+        systems: manifest.compatibility.systems.clone(),
+        manifest_sha256: Digest::sha256(manifest_text.as_bytes()).to_string(),
+        manifest_path: format!(
+            "packages/{}/{}/package.toml",
+            validated.id, validated.version
+        ),
+        artefact_path: None,
+        artefact_sha256: None,
+        artefact_size: None,
+        summary: Some(manifest.package.description.clone()),
+        extra: std::collections::BTreeMap::new(),
+        published_at: Some(Utc::now()),
+    };
+    Ok((validated, entry))
 }
 
 /// Convenience: the index a repository serves for `channel`, or an empty one.

@@ -202,10 +202,10 @@ impl<'a> Resolver<'a> {
             return Ok(());
         }
 
-        let (channel, entry) =
-            self.registry
-                .resolve(&request.id, self.channel, &self.system, self.allow_fallback)
-                .map_err(map_lookup_error)?;
+        let (channel, entry) = self
+            .registry
+            .resolve(&request.id, self.channel, &self.system, self.allow_fallback)
+            .map_err(map_lookup_error)?;
         let entry = entry.clone();
 
         if let Some(requirement) = &request.requirement {

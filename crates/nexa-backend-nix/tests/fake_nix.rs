@@ -316,7 +316,10 @@ async fn verifies_store_paths_and_detects_damage() {
     // A path the store does not have is "missing", not "damaged": the verdict comes from the
     // message Nix prints, never from the local filesystem.
     let gone = backend
-        .verify_with_env(&[StorePath::parse(STORE_B).unwrap()], &[("FAKE_VERIFY_ABSENT", "1")])
+        .verify_with_env(
+            &[StorePath::parse(STORE_B).unwrap()],
+            &[("FAKE_VERIFY_ABSENT", "1")],
+        )
         .await
         .unwrap();
     assert!(!gone.is_healthy());

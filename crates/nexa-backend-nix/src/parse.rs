@@ -253,8 +253,7 @@ pub struct VerifyDamage {
     pub absent: Vec<String>,
 }
 
-impl VerifyDamage {
-}
+impl VerifyDamage {}
 
 /// Interpret the stderr of `nix store verify`.
 #[must_use]

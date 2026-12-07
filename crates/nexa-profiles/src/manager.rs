@@ -71,11 +71,12 @@ impl<'a> ProfileManager<'a> {
     /// [`ProfileError::InvalidName`] or [`ProfileError::Io`].
     pub fn prepare_user_profile(&self, name: &str) -> Result<ProfileRef, ProfileError> {
         let path = self.layout.user_profile(name)?;
-        std::fs::create_dir_all(self.layout.user_profile_dir()).map_err(|source| {
-            ProfileError::Io {
-                path: self.layout.user_profile_dir(),
-                source,
-            }
+        // Create the profile directory itself, not just its parent: a backend that writes a
+        // profile symlink needs the directory to exist, and `nexa profile list` must be able to
+        // see the profile before anything is installed into it.
+        std::fs::create_dir_all(&path).map_err(|source| ProfileError::Io {
+            path: path.clone(),
+            source,
         })?;
         Ok(ProfileRef::new(path, Scope::User))
     }
@@ -153,10 +154,11 @@ impl<'a> ProfileManager<'a> {
                 generations = ?report.missing_generations,
                 "state store is behind the backend; history will be annotated"
             );
-            let generations = std::mem::take(&mut report.missing_generations);
             report.drift.push(Drift::UnrecordedGenerations {
                 profile: status.path,
-                generations,
+                // Kept in both places on purpose: `missing_generations` is the machine-readable
+                // field callers act on, while the `Drift` entry is what `nexa doctor` prints.
+                generations: report.missing_generations.clone(),
             });
         }
         Ok(report)

@@ -56,7 +56,9 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
 
     // Every command starts from a consistent view of history: an operation a killed process
     // left open is closed with an explanation before anything new is recorded.
-    let recovered = ctx.recover_interrupted().context("cannot recover history")?;
+    let recovered = ctx
+        .recover_interrupted()
+        .context("cannot recover history")?;
     for id in recovered {
         output::warn(format!(
             "operation {id} was interrupted; marked as recovered - run `nexa verify` if it was \

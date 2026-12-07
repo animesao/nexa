@@ -259,9 +259,15 @@ fn profile_list_and_show() {
     let fixture = Fixture::new();
     fixture.run(&["install", "hello"]).ok();
 
-    let list = fixture.run(&["profile", "list"]);
+    let list = fixture.run(&["--json", "profile", "list"]);
     list.ok();
-    assert!(list.stdout.contains("default"), "{}", list.stdout);
+    let rows: serde_json::Value = serde_json::from_str(&list.stdout).expect("valid JSON");
+    let rows = rows.as_array().expect("array");
+    assert_eq!(rows.len(), 1, "{}", list.stdout);
+    assert_eq!(rows[0]["name"], "default");
+    assert_eq!(rows[0]["exists"], true);
+    assert_eq!(rows[0]["packages"], 1);
+    assert_eq!(rows[0]["generation"], 1);
 
     let show = fixture.run(&["profile", "show", "default"]);
     show.ok();

@@ -54,7 +54,6 @@ pub struct PathsConfig {
 pub struct BackendConfig {
     // The three `fn` defaults below exist for serde's `#[serde(default = "…")]`, which cannot
     // refer to `Default::default`; the struct's own `Default` is spelled out for clarity.
-
     /// Backend name. Only `nix` is implemented.
     #[serde(default = "default_backend")]
     pub name: String,

@@ -43,6 +43,22 @@ Only when the library support exists *and* is tested. A command that prints inve
 a bug, not a stub. The order is always: library function with tests, then argument parsing,
 then output formatting, then a test that exercises the argument parsing against the library.
 
+In practice, in `apps/nexa-cli`:
+
+1. `src/cli.rs` - the clap variant, with a doc comment that becomes the help text.
+2. `src/commands/<name>.rs` - one public `run` (or `list`/`show`) that takes `&Context`,
+   returns `Result<()>`, prints through `crate::output`, and returns a `Serialize` struct for
+   `--json`. Never print with `println!`/`eprintln!`: the crate denies those lints so that
+   stdout/stderr discipline is checkable.
+3. `src/lib.rs` - one arm in `dispatch`, mapping the parsed arguments to that call.
+4. `apps/nexa-cli/tests/cli.rs` - an end-to-end test through `CARGO_BIN_EXE_nexa`, against the
+   fixture registry and the scripted `nix` in `tests/support/mod.rs`.
+5. `apps/nexa-cli/README.md` and `CHANGELOG.md` - a command that exists is documented.
+
+A command that needs state written must record an operation through `nexa-state` (the engine
+does this for installs; `verify` and `clean` do it themselves), so `nexa history` can always
+answer "what happened to this machine?".
+
 ## Testing strategy
 
 | Layer | How it is tested |
@@ -53,6 +69,7 @@ then output formatting, then a test that exercises the argument parsing against 
 | Resolver | `FixtureRepo`, a repository generated on disk, one test per rule (cycle, conflict, requirement, reproducibility). |
 | Transaction | `NullBackend` + in-memory state store; the failing-build test asserts the profile is untouched. |
 | Profiles | `NullBackend` for status and drift, a temp dir for layout. |
+| CLI | `apps/nexa-cli/tests/cli.rs`: the real binary, spawned, against a registry written to a temp dir and a stateful scripted `nix` that keeps a profile in a file. No root, no store, no network. |
 
 Tests never touch the real Nix store, never need root, and never reach the network.
 

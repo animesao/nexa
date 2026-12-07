@@ -32,13 +32,23 @@ list things that are implemented.
 - `nexa-transaction`: build-then-apply engine with dry runs, upgrade replacement, staleness
   detection and history recording for both success and failure.
 - `nexa-profiles`: profile layout, status, generation bookkeeping and drift reporting.
+- `nexa-cli`: the `nexa` binary with `search`, `info`, `install`, `upgrade`, `remove`, `list`,
+  `history`, `rollback`, `verify`, `clean`, `doctor`, `repo`, `deps` and `profile`, a
+  `config.toml` with strict unknown-key rejection, stable exit codes, and `--json` on every
+  command that reports something.
+- Crash recovery: operations a killed process left open are marked `recovered` on the next
+  run instead of looking like a permanent crash in `nexa doctor`.
+- End-to-end tests in `apps/nexa-cli/tests`: the real binary against a registry on disk and a
+  stateful scripted `nix`, including a failed build that must leave the profile untouched.
+- `nexa-repository`: `FixtureRepo::new_at`, so a test registry can outlive its constructor.
 - Documentation: `README.md`, `docs/architecture/overview.md`,
   `docs/package-format/manifest.md`, `docs/package-format/repository.md`,
   `docs/security/threat-model.md`, `docs/development/workflow.md`.
 
 ### Not yet implemented
 
-- `nexa-cli` (the `nexa` binary), `nexa-build`, `nexa-publish`.
+- `nexa sync` (remote repository fetching from inside the CLI), `nexa system` (system-scope
+  generations and rollback), `nexa-build` and `nexa-publish`.
 - The NixOS module in `nix/modules` and the VM tests.
 - Repository signing and publishing tooling in `infrastructure/`.
 - Nexa Center (Qt/QML).

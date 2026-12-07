@@ -34,11 +34,21 @@ fetched by `nexa-repository` but the index-to-registry bridge is not wired yet),
 `system generations|rollback` (needs the NixOS module), `build`, `test`, `lint`, `publish`
 (Phase 9).
 
+## What happens to a failed operation
+
+`install` and `upgrade` realise every derivation before touching the profile, so a build
+failure means the active generation never changes. The attempt is still recorded, with the
+reason, and shows up in `nexa history` as `failed`. An operation a process left `running`
+(a crash, a `SIGKILL`, a closed terminal) is marked `recovered` at the start of the next
+command, with a note to run `nexa verify`.
+
 ## Conventions
 
 - Results on stdout, progress and notes on stderr: `nexa list --json | jq` works.
 - `--json` on every command that produces a list or a report.
 - `--dry-run` wherever a plan exists; a dry run resolves, prints and records, and changes nothing.
+- History is written by the command that did the work, never by the formatting layer, so
+  `--json` and text output can never disagree about what happened.
 - Exit codes: `0` success, `1` user error (unknown package, conflict, failed build), `2` usage,
   `3` internal.
 - No command edits configuration files or the NixOS configuration; where a setting is needed the

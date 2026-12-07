@@ -6,7 +6,7 @@ downward only: the CLI knows about everything, a backend knows about nothing abo
 
 ```
                        ┌──────────────┐
-                       │  nexa-cli    │  (not implemented yet)
+                       │  nexa-cli    │
                        └──────┬───────┘
              ┌────────────────┼─────────────────┐
              │                │                 │
@@ -42,6 +42,7 @@ downward only: the CLI knows about everything, a backend knows about nothing abo
 | `nexa-transaction` | Ordering, build-before-apply, profile mutation, history recording. | Deciding *what* to install. |
 | `nexa-profiles` | Profile paths, status, generation bookkeeping, drift reporting. | Mutating profiles. |
 | `nexa-state` | SQLite schema, migrations, operation history, repository records. | Being a source of truth about installed software. |
+| `nexa-cli` (`apps/nexa-cli`) | Argument parsing, configuration, output formatting, exit codes, command wiring. | Any decision a crate can make: it calls one library entry point per command. |
 
 ## The three layers that matter
 
@@ -55,15 +56,18 @@ downward only: the CLI knows about everything, a backend knows about nothing abo
 The boundary between decision and effect is the `Plan` value, which is serialisable. That is
 deliberate: a plan can be shown to the user, stored in history, and replayed for auditing.
 
-## Data flow of `nexa install firefox` (when the CLI exists)
+## Data flow of `nexa install firefox`
 
-1. Load configuration and the trust policy.
-2. Open the state store; recover any operation left `running` by a crash.
-3. Sync (or reuse cached) repository indexes, verifying signatures and expiry.
+1. Load configuration and the trust policy (`nexa-cli::config`).
+2. Open the state store and mark any operation a crash left `running` as `recovered`, so
+   history never shows a permanent half-finished install.
+3. Read the package source. This release reads a local registry (`paths.registry`); the
+   verified remote path in `nexa-repository` is used by tests and is wired into the CLI by
+   `nexa sync`, which does not exist yet.
 4. Ask the registry for the best `firefox` for this channel and system.
 5. `Resolver::plan` walks runtime dependencies depth first, rejecting cycles, conflicts and
    non-reproducible manifests, and produces a `Plan`.
-6. Print the plan; on `--dry-run`, stop here.
+6. Print the plan; on `--dry-run`, record the operation and stop here: nothing is built.
 7. `Engine::apply` realises every package, then calls the backend once to add the paths and
    once to remove superseded ones.
 8. History is written with the plan JSON and per-item outcomes.
@@ -85,3 +89,5 @@ deliberate: a plan can be shown to the user, stored in history, and replayed for
 - **A new manifest field**: `crates/nexa-manifest/src/manifest.rs`, a validation rule in
   `validate.rs`, the JSON Schema, `docs/package-format/manifest.md`, and the consistency test.
 - **A new command**: only when the library support exists and is tested. No stub commands.
+  Add it to `apps/nexa-cli/src/cli.rs`, dispatch it in `lib.rs`, implement it in
+  `src/commands/`, and cover it in `apps/nexa-cli/tests/cli.rs`.

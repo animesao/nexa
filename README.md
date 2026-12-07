@@ -31,14 +31,65 @@ Nexa is pre-1.0 and incomplete. This table is the honest state of the tree, not 
 | `nexa-resolver` - versions, dependency order, conflicts, reproducibility | implemented, tested |
 | `nexa-profiles` - profile layout, status, drift reporting | implemented, tested |
 | `nexa-transaction` - build-then-apply engine, dry runs, history | implemented, tested |
-| `nexa-cli` - the `nexa` command | **not implemented yet** |
+| `nexa-cli` - the `nexa` command | implemented, tested end to end through the real binary |
+| Remote repository sync inside the CLI (`nexa sync`) | **not implemented yet** - the CLI reads a local registry or a cached remote index |
 | `nexa-build`, `nexa-publish` - developer tooling | **not implemented yet** |
-| NixOS module (`nix/modules`) | **not implemented yet** |
+| NixOS module (`nix/modules`), `nexa system` | **not implemented yet** |
 | Nexa Center (Qt/QML GUI) | **not started**, by design (needs a stable API first) |
 
 Nothing in this repository is published, and no command that is advertised in the roadmap
 exists in a stub form: a command appears when it works. See `ROADMAP.md` for the phase plan
 and `DECISIONS.md` for the choices already made.
+
+## Using it
+
+`nexa` installs packages from a repository into a user profile. Nothing in a Nexa command
+writes to the system profile, needs root, or touches your NixOS configuration.
+
+```bash
+nexa search browser           # find packages by id, name or summary
+nexa info firefox             # the manifest of the version this machine would get
+nexa install firefox          # resolve, build, then switch the profile once
+nexa list                     # what the backend really has installed
+nexa history                  # every operation, including the ones that failed
+nexa rollback --generation 3  # go back to an earlier profile generation
+nexa verify                   # do the store paths still match, and does the profile drift?
+nexa doctor                   # is this machine able to install anything at all?
+```
+
+Every command also accepts `--json` for machine-readable output, `--profile NAME` to pick a
+profile, and `--config PATH` to read a specific configuration file. Exit codes are stable:
+`0` success, `1` a problem you can fix, `2` a malformed command line, `3` an internal failure
+(for example a corrupt state database).
+
+```toml
+# ~/.config/nexa/config.toml - every key is optional
+channel = "stable"          # what the resolver prefers
+profile = "default"
+keep_generations = 10
+
+[paths]
+state_dir = "/home/you/.local/state/nexa"
+registry  = "/srv/nexa-registry"   # the package source this release reads
+
+[backend]
+nix_binary = "nix"          # must be Nix >= 2.19
+command_timeout_secs = 1800
+
+[policy]
+allow_unfree = false        # unfree licences are refused unless you say otherwise
+allow_community = false
+allow_channels = ["testing"]
+```
+
+A failed build never touches the profile: the transaction engine realises every derivation
+first and only then makes a single profile switch. History records the failure, so `nexa
+history` shows what was attempted and `nexa rollback` still returns to the last good
+generation.
+
+`nexa upgrade` without an argument re-resolves every installed package; with one it upgrades
+just that package. `nexa clean` runs the backend's garbage collection after listing what it
+would free, and `nexa verify` records its result as an operation like any other command.
 
 ## Design rules
 

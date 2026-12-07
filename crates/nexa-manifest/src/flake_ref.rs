@@ -32,6 +32,7 @@ pub enum FlakeKind {
 
 /// A validated flake reference.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct FlakeRef {
     /// Original text, verbatim.
     pub raw: String,
@@ -108,8 +109,9 @@ impl FlakeRef {
                     None => Err(FlakeRefError::Unpinned(raw.to_string())),
                 }
             }
-            "git+https" | "git+http" | "git+ssh" | "git+file" => {
-                let url = rest
+            scheme if scheme.starts_with("git+") => {
+                let url = format!("{}{}", &scheme[4..], rest);
+                let url = url
                     .parse::<url::Url>()
                     .map_err(|e| FlakeRefError::Malformed(raw.to_string(), e.to_string()))?;
                 let rev = url
@@ -218,6 +220,17 @@ mod tests {
     #[test]
     fn rejects_branch_as_revision() {
         assert!(FlakeRef::parse("github:NixOS/nixpkgs/nixos-unstable").is_err());
+    }
+
+    #[test]
+    fn flake_ref_deserialises_from_string() {
+        #[derive(serde::Deserialize)]
+        struct Holder {
+            flake: FlakeRef,
+        }
+        let holder: Holder = toml::from_str(&format!("flake = \"github:NixOS/nixpkgs/{REV}\"\n")).unwrap();
+        assert_eq!(holder.flake.kind, FlakeKind::Forge);
+        assert!(toml::from_str::<Holder>("flake = \"github:NixOS/nixpkgs\"\n").is_err());
     }
 
     #[test]

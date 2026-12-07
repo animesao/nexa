@@ -88,11 +88,16 @@ pub fn fetcher_for(
     max_body_bytes: u64,
     allow_plaintext_loopback: bool,
 ) -> Result<(Arc<dyn Fetcher>, Url), SyncError> {
-    let parsed = Url::parse(url).map_err(|e| SyncError::Url {
+    let mut parsed = Url::parse(url).map_err(|e| SyncError::Url {
         id: id.to_string(),
         url: url.to_string(),
         detail: e.to_string(),
     })?;
+    if !parsed.path().ends_with('/') {
+        // Relative joins treat the last segment as a file name; a repository URL is a directory.
+        let path = format!("{}/", parsed.path());
+        parsed.set_path(&path);
+    }
     match parsed.scheme() {
         "file" => {
             let root = crate::fetcher::directory_of(&parsed)?;

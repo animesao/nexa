@@ -42,22 +42,34 @@ impl FileFetcher {
         })
     }
 
+    /// Map a `file://` URL onto a path inside the root.
+    ///
+    /// The URL's own path is treated as an absolute path and required to lie below the root: a
+    /// mirror URL is `<root>/<relative>`, so anything that resolves elsewhere (including the `..`
+    /// sequences the URL parser normalises away) is refused rather than clamped.
     fn resolve(&self, url: &Url) -> Result<PathBuf, NetworkError> {
-        let relative = url.path().trim_start_matches('/');
-        let mut path = self.root.clone();
-        for segment in relative.split('/') {
-            match segment {
-                "" | "." => continue,
-                ".." => {
-                    return Err(NetworkError::Policy {
-                        url: url.to_string(),
-                        reason: "path escapes the repository root".into(),
-                    });
-                }
-                segment => path.push(segment),
-            }
+        let requested = PathBuf::from(url.path());
+        if requested
+            .components()
+            .any(|component| matches!(component, std::path::Component::ParentDir))
+        {
+            return Err(NetworkError::Policy {
+                url: url.to_string(),
+                reason: "path escapes the repository root".into(),
+            });
         }
-        Ok(path)
+        // Compare after normalising both sides, so a symlinked mirror root still works.
+        let requested = std::fs::canonicalize(&requested).unwrap_or(requested);
+        if !requested.starts_with(&self.root) {
+            return Err(NetworkError::Policy {
+                url: url.to_string(),
+                reason: format!(
+                    "path is outside the repository root {}",
+                    self.root.display()
+                ),
+            });
+        }
+        Ok(requested)
     }
 }
 
@@ -159,13 +171,18 @@ mod tests {
     #[tokio::test]
     async fn refuses_to_escape_the_root() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("..escaped"), b"x").ok();
         let fetcher = FileFetcher::new(dir.path()).unwrap();
-        let url = Url::parse("file:///../../etc/passwd").unwrap();
-        assert!(matches!(
-            fetcher.get(&url, None).await,
-            Err(NetworkError::Policy { .. })
-        ));
+        // An absolute path outside the mirror root, and a relative escape.
+        for raw in ["file:///etc/passwd", "file:///../../etc/passwd"] {
+            let url = Url::parse(raw).unwrap();
+            assert!(
+                matches!(
+                    fetcher.get(&url, None).await,
+                    Err(NetworkError::Policy { .. })
+                ),
+                "{raw} was not refused"
+            );
+        }
     }
 
     #[tokio::test]

@@ -205,7 +205,7 @@ async fn the_copy_holds_the_verified_metadata_documents() {
     let local = std::fs::read(copy.directory().join("metadata/root.json")).unwrap();
     let local: RootPayload = serde_json::from_slice(&local).unwrap();
     assert_eq!(
-        nexa_repository::trust::root_fingerprint(&local),
+        root_fingerprint(&local),
         published.fingerprint()
     );
 }

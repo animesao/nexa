@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexa.dev/schemas/package-1.json",
+  "title": "Nexa package manifest",
+  "description": "Schema for package.toml (schema = 1). The canonical rules are implemented and enforced by crates/nexa-manifest; this document is the published, tool-readable form of those rules so editors and CI can validate manifests without linking Rust code. Where the two disagree, the Rust validator is authoritative and the schema is a bug.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "package", "compatibility", "repository", "build", "metadata"],
+  "properties": {
+    "schema": {
+      "description": "Manifest schema version. Only 1 is accepted by current releases.",
+      "const": 1
+    },
+    "package": { "$ref": "#/$defs/package" },
+    "compatibility": { "$ref": "#/$defs/compatibility" },
+    "repository": { "$ref": "#/$defs/repository" },
+    "dependencies": {
+      "description": "Dependency and conflict edges. Order is not significant. At most one entry per (id, kind).",
+      "type": "array",
+      "maxItems": 256,
+      "items": { "$ref": "#/$defs/dependency" }
+    },
+    "build": { "$ref": "#/$defs/build" },
+    "metadata": { "$ref": "#/$defs/metadata" }
+  },
+  "$defs": {
+    "package_id": {
+      "description": "Lowercase identifier: 2-64 characters of a-z, 0-9 and '-', no leading or trailing hyphen, no '--'. Reserved ids (nexa, system, core, metadata, registry, profile, generation, root) are rejected.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+      "not": {
+        "pattern": "--"
+      }
+    },
+    "semver": {
+      "description": "Semantic version 2.0.0 (SemVer).",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "version_requirement": {
+      "description": "SemVer requirement: comma-separated comparators, e.g. \">=1.2, <2\". A bare version is an exact requirement.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "https_url": {
+      "description": "Absolute https URL. http is rejected so nothing Nexa fetches is downgradeable.",
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 2048
+    },
+    "system": {
+      "description": "Nix system string: <cpu>-<os>[-<abi>], lowercase letters, digits and '_'.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+-[a-z0-9_]+(-[a-z0-9_]+)?$"
+    },
+    "sri_sha256": {
+      "description": "SRI sha256 hash: 'sha256-<base64>' or 'sha256:<hex>'.",
+      "type": "string",
+      "pattern": "^sha256[-:][A-Za-z0-9+/=:_-]+$"
+    },
+    "license": {
+      "description": "SPDX identifier from Nexa's curated list.",
+      "type": "string",
+      "enum": [
+        "0BSD",
+        "Apache-2.0",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+        "BSL-1.0",
+        "CC0-1.0",
+        "EPL-2.0",
+        "ISC",
+        "LGPL-2.1-only",
+        "LGPL-2.1-or-later",
+        "LGPL-3.0-only",
+        "LGPL-3.0-or-later",
+        "MIT",
+        "MPL-2.0",
+        "OFL-1.1",
+        "Unlicense",
+        "Zlib",
+        "GPL-2.0-only",
+        "GPL-2.0-or-later",
+        "GPL-3.0-only",
+        "GPL-3.0-or-later",
+        "AGPL-3.0-only",
+        "AGPL-3.0-or-later",
+        "EUPL-1.2",
+        "Proprietary",
+        "LicenseRef-Nexa-Unfree"
+      ]
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "version", "description", "license"],
+      "properties": {
+        "id": { "$ref": "#/$defs/package_id" },
+        "name": {
+          "description": "Display name, 1-120 characters, conventionally starting with a capital letter.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "version": { "$ref": "#/$defs/semver" },
+        "description": {
+          "description": "One-line summary, 1-500 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "license": { "$ref": "#/$defs/license" },
+        "homepage": { "$ref": "#/$defs/https_url" },
+        "source_url": { "$ref": "#/$defs/https_url" }
+      }
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["systems"],
+      "properties": {
+        "systems": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/system" }
+        },
+        "min_nexa": {
+          "description": "Oldest Nexa release able to install this package.",
+          "allOf": [{ "$ref": "#/$defs/semver" }]
+        }
+      }
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["channel"],
+      "properties": {
+        "channel": {
+          "type": "string",
+          "enum": ["stable", "testing", "edge"]
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/package_id" },
+        "kind": {
+          "type": "string",
+          "enum": ["runtime", "build", "optional", "conflict"]
+        },
+        "version": { "$ref": "#/$defs/version_requirement" },
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "allOf": [
+        {
+          "description": "'version' is meaningless for conflicts: they apply to the whole package.",
+          "if": { "properties": { "kind": { "const": "conflict" } }, "required": ["kind"] },
+          "then": { "not": { "required": ["version"] } }
+        }
+      ]
+    },
+    "flake_ref": {
+      "description": "A flake reference: 'github:owner/repo/<40-hex-rev>', 'git+https://...?rev=<rev>', 'tarball+https://<url>#<nix32-hash>', or 'path:/<dir>'. Local paths are development-only and refused by the publisher.",
+      "type": "string",
+      "minLength": 6,
+      "maxLength": 1024,
+      "pattern": "^(github:|gitlab:|sourcehut:|git\\+|tarball\\+|path:)"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "url", "hash"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["git", "tarball", "archive"] },
+        "url": {
+          "allOf": [{ "$ref": "#/$defs/https_url" }]
+        },
+        "rev": {
+          "description": "Full git commit id; required for kind = git.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "hash": { "$ref": "#/$defs/sri_sha256" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "git" } }, "required": ["kind"] },
+          "then": { "required": ["rev"] }
+        }
+      ]
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["flake", "attribute"],
+      "properties": {
+        "backend": {
+          "description": "Schema 1 supports only the Nix backend.",
+          "type": "string",
+          "enum": ["nix"],
+          "default": "nix"
+        },
+        "flake": { "$ref": "#/$defs/flake_ref" },
+        "attribute": {
+          "description": "Nix attribute path inside the flake, dot-separated, e.g. 'python3Packages.requests'.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_']*(\\.[A-Za-z_][A-Za-z0-9_']*)*$"
+        },
+        "sources": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/source" }
+        },
+        "unfree": {
+          "description": "Set when the package needs an unfree licence exception at build time.",
+          "type": "boolean",
+          "default": false
+        },
+        "locked_inputs": {
+          "description": "Flake inputs captured at publish time (input name -> locked revision). A manifest without a pinned flake revision must carry these to be installable.",
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": { "pattern": "^[A-Za-z0-9_-]+$" },
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maintainer"],
+      "properties": {
+        "maintainer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "categories": {
+          "type": "array",
+          "maxItems": 13,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "internet",
+              "development",
+              "editor",
+              "graphics",
+              "multimedia",
+              "office",
+              "games",
+              "system",
+              "security",
+              "science",
+              "fonts",
+              "desktop"
+            ]
+          }
+        },
+        "keywords": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[^\\s]+$" }
+        },
+        "definition_license": {
+          "description": "Licence of the package definition itself, if different from the software.",
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    }
+  }
+}

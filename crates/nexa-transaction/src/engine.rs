@@ -148,7 +148,9 @@ impl<'a> Engine<'a> {
             items: placeholder_items(plan, options.dry_run),
             dry_run: options.dry_run,
         };
-        let outcome = self.observe_and_run(plan, options, sink, &mut execution).await;
+        let outcome = self
+            .observe_and_run(plan, options, sink, &mut execution)
+            .await;
 
         match outcome {
             Ok(()) => {

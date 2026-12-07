@@ -70,7 +70,10 @@ fn info_shows_the_manifest_fields() {
     assert_eq!(parsed["attribute"], "firefox");
     assert_eq!(parsed["channel"], "stable");
     assert!(
-        parsed["flake"].as_str().expect("flake").starts_with("github:NixOS/nixpkgs/"),
+        parsed["flake"]
+            .as_str()
+            .expect("flake")
+            .starts_with("github:NixOS/nixpkgs/"),
         "{}",
         parsed["flake"]
     );

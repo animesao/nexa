@@ -17,8 +17,8 @@ use nexa_manifest::Channel;
 use nexa_network::{Conditional, Fetcher, Url};
 use nexa_security::hash::Digest;
 use nexa_security::tuf::{
-    self, RootPayload, Signed, SnapshotPayload, TargetsPayload, TimestampPayload, TrustedVersions,
-    VerifiedRepository,
+    self, RootPayload, Signed, SnapshotPayload, TargetEntry, TargetsPayload, TimestampPayload,
+    TrustedVersions, VerifiedRepository,
 };
 
 use crate::cache::MetadataCache;
@@ -56,6 +56,7 @@ pub struct RemoteRepository {
 }
 
 /// Everything needed to open a remote repository.
+#[derive(Debug)]
 pub struct RemoteRepositoryConfig {
     /// Parsed descriptor (`repository.json`).
     pub descriptor: RepositoryIndex,
@@ -293,12 +294,8 @@ impl RepositorySource for RemoteRepository {
 
 /// Build the TUF target list for an index, used by repository publishing.
 #[must_use]
-pub fn target_entry_for(
-    relative: &str,
-    body: &[u8],
-    version: String,
-) -> nexa_security::tuf::TargetEntry {
-    nexa_security::tuf::TargetEntry {
+pub fn target_entry_for(relative: &str, body: &[u8], version: String) -> TargetEntry {
+    TargetEntry {
         id: relative.to_string(),
         version,
         length: body.len() as u64,

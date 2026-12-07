@@ -85,7 +85,9 @@ impl License {
                 t if t.starts_with("LicenseRef-") => continue,
                 t => {
                     let known = ACCEPTED.iter().any(|(id, _)| *id == t);
-                    let exception = t.chars().all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
+                    let exception = t
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
                     if !known && !exception {
                         return Err(format!("unknown licence identifier `{t}`"));
                     }
@@ -191,6 +193,9 @@ mod tests {
 
     #[test]
     fn classifies_restricted() {
-        assert_eq!(License::parse("Proprietary").unwrap().family(), LicenseFamily::Restricted);
+        assert_eq!(
+            License::parse("Proprietary").unwrap().family(),
+            LicenseFamily::Restricted
+        );
     }
 }

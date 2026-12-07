@@ -21,10 +21,16 @@ impl SchemaVersion {
     /// Returns [`ManifestError::Schema`] when the version is newer or zero.
     pub fn check(self) -> Result<Self, ManifestError> {
         if self.0 == 0 {
-            return Err(ManifestError::Schema { found: 0, supported: SUPPORTED_SCHEMA });
+            return Err(ManifestError::Schema {
+                found: 0,
+                supported: SUPPORTED_SCHEMA,
+            });
         }
         if self.0 > SUPPORTED_SCHEMA {
-            return Err(ManifestError::Schema { found: self.0, supported: SUPPORTED_SCHEMA });
+            return Err(ManifestError::Schema {
+                found: self.0,
+                supported: SUPPORTED_SCHEMA,
+            });
         }
         Ok(self)
     }
@@ -58,7 +64,10 @@ mod tests {
         assert!(SchemaVersion(1).check().is_ok());
         assert!(matches!(
             SchemaVersion(2).check(),
-            Err(ManifestError::Schema { found: 2, supported: 1 })
+            Err(ManifestError::Schema {
+                found: 2,
+                supported: 1
+            })
         ));
         assert!(SchemaVersion(0).check().is_err());
     }

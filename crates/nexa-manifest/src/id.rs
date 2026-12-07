@@ -39,7 +39,14 @@ pub enum PackageIdError {
 impl PackageId {
     /// Names Nexa will not let a package claim.
     pub const RESERVED: &'static [&'static str] = &[
-        "nexa", "nexa-core", "system", "core", "metadata", "registry", "profile", "generation",
+        "nexa",
+        "nexa-core",
+        "system",
+        "core",
+        "metadata",
+        "registry",
+        "profile",
+        "generation",
         "root",
     ];
 
@@ -132,12 +139,24 @@ mod tests {
     #[test]
     fn rejects_malformed_ids() {
         assert_eq!(PackageId::new("a"), Err(PackageIdError::Length(1)));
-        assert_eq!(PackageId::new("Firefox"), Err(PackageIdError::BadCharacter('F')));
-        assert_eq!(PackageId::new("fire_fox"), Err(PackageIdError::BadCharacter('_')));
+        assert_eq!(
+            PackageId::new("Firefox"),
+            Err(PackageIdError::BadCharacter('F'))
+        );
+        assert_eq!(
+            PackageId::new("fire_fox"),
+            Err(PackageIdError::BadCharacter('_'))
+        );
         assert_eq!(PackageId::new("-firefox"), Err(PackageIdError::Boundary));
         assert_eq!(PackageId::new("firefox-"), Err(PackageIdError::Boundary));
-        assert_eq!(PackageId::new("fire--fox"), Err(PackageIdError::DoubleHyphen));
-        assert!(matches!(PackageId::new("system"), Err(PackageIdError::Reserved(_))));
+        assert_eq!(
+            PackageId::new("fire--fox"),
+            Err(PackageIdError::DoubleHyphen)
+        );
+        assert!(matches!(
+            PackageId::new("system"),
+            Err(PackageIdError::Reserved(_))
+        ));
     }
 
     #[test]

@@ -112,7 +112,11 @@ pub struct Diagnostic {
 impl Diagnostic {
     /// Build an error diagnostic.
     #[must_use]
-    pub fn error(code: DiagnosticCode, path: impl Into<String>, message: impl Into<String>) -> Self {
+    pub fn error(
+        code: DiagnosticCode,
+        path: impl Into<String>,
+        message: impl Into<String>,
+    ) -> Self {
         Self {
             code,
             severity: Severity::Error,

@@ -57,14 +57,18 @@ impl Digest {
     ///
     /// # Errors
     /// Propagates I/O errors and enforces the cap on truncated/streamed inputs.
-    pub fn of_reader(mut reader: impl Read, max_bytes: u64, subject: impl AsRef<Path>) -> Result<Self, SecurityError> {
+    pub fn of_reader(
+        mut reader: impl Read,
+        max_bytes: u64,
+        subject: impl AsRef<Path>,
+    ) -> Result<Self, SecurityError> {
         let mut hasher = Sha256::new();
         let mut buf = vec![0_u8; 64 * 1024];
         let mut total: u64 = 0;
         loop {
-            let read = reader
-                .read(&mut buf)
-                .map_err(|e| SecurityError::Metadata(format!("{}: {e}", subject.as_ref().display())))?;
+            let read = reader.read(&mut buf).map_err(|e| {
+                SecurityError::Metadata(format!("{}: {e}", subject.as_ref().display()))
+            })?;
             if read == 0 {
                 break;
             }
@@ -160,17 +164,20 @@ impl Digest {
         if value.len() != 64 {
             return Err(SecurityError::DigestSyntax(format!("sha256:{value}")));
         }
-        let bytes = hex::decode(value).map_err(|_| SecurityError::DigestSyntax(value.to_string()))?;
-        let array: [u8; 32] =
-            bytes.try_into().map_err(|_| SecurityError::DigestSyntax(value.to_string()))?;
+        let bytes =
+            hex::decode(value).map_err(|_| SecurityError::DigestSyntax(value.to_string()))?;
+        let array: [u8; 32] = bytes
+            .try_into()
+            .map_err(|_| SecurityError::DigestSyntax(value.to_string()))?;
         Ok(Self(array))
     }
 
     fn from_base64(value: &str) -> Result<Self, SecurityError> {
         let bytes = base64_decode(value)
             .ok_or_else(|| SecurityError::DigestSyntax(format!("sha256-{value}")))?;
-        let array: [u8; 32] =
-            bytes.try_into().map_err(|_| SecurityError::DigestSyntax(value.to_string()))?;
+        let array: [u8; 32] = bytes
+            .try_into()
+            .map_err(|_| SecurityError::DigestSyntax(value.to_string()))?;
         Ok(Self(array))
     }
 
@@ -280,7 +287,10 @@ impl From<Digest> for String {
 ///
 /// # Errors
 /// Propagates [`Digest::of_file`] errors.
-pub fn describe_file(path: impl AsRef<Path>, max_bytes: u64) -> Result<(PathBuf, Digest, u64), SecurityError> {
+pub fn describe_file(
+    path: impl AsRef<Path>,
+    max_bytes: u64,
+) -> Result<(PathBuf, Digest, u64), SecurityError> {
     let path = path.as_ref().to_path_buf();
     let size = std::fs::metadata(&path)
         .map_err(|e| SecurityError::Metadata(format!("{}: {e}", path.display())))?
@@ -325,7 +335,10 @@ mod tests {
     fn verifies_and_detects_mismatch() {
         let d = Digest::sha256(b"payload");
         assert!(d.verify_bytes(b"payload").is_ok());
-        assert!(matches!(d.verify_bytes(b"tampered"), Err(SecurityError::DigestMismatch { .. })));
+        assert!(matches!(
+            d.verify_bytes(b"tampered"),
+            Err(SecurityError::DigestMismatch { .. })
+        ));
     }
 
     #[test]

@@ -24,9 +24,7 @@ pub enum ManifestError {
     Structure(String),
 
     /// The schema version is unknown or newer than this build supports.
-    #[error(
-        "unsupported manifest schema {found}; this Nexa supports schema {supported}"
-    )]
+    #[error("unsupported manifest schema {found}; this Nexa supports schema {supported}")]
     Schema {
         /// Version found in the manifest.
         found: u32,

@@ -77,7 +77,11 @@ impl TrustPolicy {
         } else {
             Err(SecurityError::Policy(format!(
                 "channel `{channel}` is not trusted; allowed: {}",
-                self.allowed_channels.iter().cloned().collect::<Vec<_>>().join(", ")
+                self.allowed_channels
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             )))
         }
     }
@@ -93,8 +97,9 @@ impl TrustPolicy {
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<(), SecurityError> {
         let age = now.signed_duration_since(fetched_at);
-        let max = chrono::Duration::from_std(std::time::Duration::from_secs(self.max_metadata_age_secs))
-            .unwrap_or(chrono::Duration::weeks(52));
+        let max =
+            chrono::Duration::from_std(std::time::Duration::from_secs(self.max_metadata_age_secs))
+                .unwrap_or(chrono::Duration::weeks(52));
         if age > max {
             return Err(SecurityError::Expired {
                 role: format!("{role} (cached copy too old)"),
@@ -137,14 +142,26 @@ mod tests {
     fn community_is_disabled_by_default() {
         let policy = TrustPolicy::default();
         assert!(policy.check_community("stable").is_err());
-        assert!(policy.with_community(&["stable"]).check_community("stable").is_ok());
+        assert!(
+            policy
+                .with_community(&["stable"])
+                .check_community("stable")
+                .is_ok()
+        );
     }
 
     #[test]
     fn stale_metadata_is_refused() {
-        let policy = TrustPolicy { max_metadata_age_secs: 60, ..TrustPolicy::default() };
+        let policy = TrustPolicy {
+            max_metadata_age_secs: 60,
+            ..TrustPolicy::default()
+        };
         let now = Utc::now();
         assert!(policy.check_age("targets", now, now).is_ok());
-        assert!(policy.check_age("targets", now - chrono::Duration::hours(2), now).is_err());
+        assert!(
+            policy
+                .check_age("targets", now - chrono::Duration::hours(2), now)
+                .is_err()
+        );
     }
 }

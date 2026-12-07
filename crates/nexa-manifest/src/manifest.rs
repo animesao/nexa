@@ -307,8 +307,10 @@ impl Manifest {
     /// Adds [`ManifestError::Io`] to the errors of [`Manifest::from_toml_str`].
     pub fn load(path: impl AsRef<Path>) -> Result<Self, ManifestError> {
         let path = path.as_ref();
-        let text = std::fs::read_to_string(path)
-            .map_err(|source| ManifestError::Io { path: path.to_path_buf(), source })?;
+        let text = std::fs::read_to_string(path).map_err(|source| ManifestError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
         Self::from_toml_str(&text)
     }
 
@@ -325,7 +327,9 @@ impl Manifest {
     ///
     /// # Errors
     /// Combines the errors of [`Manifest::from_toml_str`] and [`Manifest::validate`].
-    pub fn load_validated(path: impl AsRef<Path>) -> Result<(Self, ValidationOutcome), ManifestError> {
+    pub fn load_validated(
+        path: impl AsRef<Path>,
+    ) -> Result<(Self, ValidationOutcome), ManifestError> {
         let manifest = Self::load(path)?;
         let outcome = manifest.validate()?;
         Ok((manifest, outcome))

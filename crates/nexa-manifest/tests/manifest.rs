@@ -1,8 +1,6 @@
 //! Integration tests for parsing, validation and round-tripping manifests.
 
-use nexa_manifest::{
-    DiagnosticCode, Manifest, ManifestError, Severity, MANIFEST_FILE_NAME,
-};
+use nexa_manifest::{DiagnosticCode, MANIFEST_FILE_NAME, Manifest, ManifestError, Severity};
 
 fn fixture(name: &str) -> String {
     format!("{}/{name}", env!("CARGO_MANIFEST_DIR"))
@@ -10,15 +8,18 @@ fn fixture(name: &str) -> String {
 
 #[test]
 fn loads_and_validates_the_firefox_fixture() {
-    let (manifest, outcome) = Manifest::load_validated(fixture(&format!(
-        "tests/fixtures/firefox.toml"
-    )))
-    .expect("firefox fixture should be valid");
+    let (manifest, outcome) =
+        Manifest::load_validated(fixture(&format!("tests/fixtures/firefox.toml")))
+            .expect("firefox fixture should be valid");
     assert_eq!(manifest.package.id.as_str(), "firefox");
     assert_eq!(manifest.package.version.to_string(), "128.0");
     assert_eq!(manifest.compatibility.systems.len(), 2);
     assert_eq!(manifest.dependencies.len(), 2);
-    assert!(!outcome.has_warnings(), "unexpected warnings: {:?}", outcome.diagnostics());
+    assert!(
+        !outcome.has_warnings(),
+        "unexpected warnings: {:?}",
+        outcome.diagnostics()
+    );
     assert!(MANIFEST_FILE_NAME.ends_with(".toml"));
 }
 
@@ -35,7 +36,10 @@ fn rejects_unpinned_flake_reference() {
     let err = Manifest::load(fixture("tests/fixtures/broken-unpinned.toml")).unwrap_err();
     match err {
         ManifestError::Structure(message) => {
-            assert!(message.contains("not pinned"), "unexpected message: {message}");
+            assert!(
+                message.contains("not pinned"),
+                "unexpected message: {message}"
+            );
         }
         other => panic!("expected Structure error, got {other:?}"),
     }
@@ -44,12 +48,18 @@ fn rejects_unpinned_flake_reference() {
 #[test]
 fn rejects_newer_schema() {
     let text = "schema = 2\n";
-    assert!(matches!(Manifest::from_toml_str(text), Err(ManifestError::Schema { found: 2, .. })));
+    assert!(matches!(
+        Manifest::from_toml_str(text),
+        Err(ManifestError::Schema { found: 2, .. })
+    ));
 }
 
 #[test]
 fn rejects_missing_schema() {
-    assert!(matches!(Manifest::from_toml_str(""), Err(ManifestError::Structure(_))));
+    assert!(matches!(
+        Manifest::from_toml_str(""),
+        Err(ManifestError::Structure(_))
+    ));
 }
 
 #[test]
@@ -64,7 +74,10 @@ description = "d"
 license = "MIT"
 surprise = true
 "#;
-    assert!(matches!(Manifest::from_toml_str(text), Err(ManifestError::Structure(_))));
+    assert!(matches!(
+        Manifest::from_toml_str(text),
+        Err(ManifestError::Structure(_))
+    ));
 }
 
 #[test]

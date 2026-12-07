@@ -58,7 +58,9 @@ pub enum SecurityError {
     },
 
     /// Metadata is newer than the version already trusted.
-    #[error("{role} rollback: offered version {offered} is not newer than trusted version {trusted}")]
+    #[error(
+        "{role} rollback: offered version {offered} is not newer than trusted version {trusted}"
+    )]
     Rollback {
         /// Role name.
         role: String,

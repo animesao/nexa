@@ -51,7 +51,9 @@ pub enum FlakeRefError {
     #[error("flake reference `{0}` has no supported scheme prefix")]
     UnknownScheme(String),
     /// A forge reference without a revision.
-    #[error("flake reference `{0}` is not pinned; append the commit, e.g. `github:owner/repo/<40-hex-commit>`")]
+    #[error(
+        "flake reference `{0}` is not pinned; append the commit, e.g. `github:owner/repo/<40-hex-commit>`"
+    )]
     Unpinned(String),
     /// Malformed URL.
     #[error("flake reference `{0}` is malformed: {1}")]
@@ -81,9 +83,9 @@ impl FlakeRef {
         if raw.is_empty() {
             return Err(FlakeRefError::Empty);
         }
-        let (scheme, rest) = raw.split_once(':').ok_or_else(|| {
-            FlakeRefError::UnknownScheme(raw.to_string())
-        })?;
+        let (scheme, rest) = raw
+            .split_once(':')
+            .ok_or_else(|| FlakeRefError::UnknownScheme(raw.to_string()))?;
 
         match scheme {
             "github" | "gitlab" | "sourcehut" => {
@@ -116,7 +118,11 @@ impl FlakeRef {
                     .filter(|(_, v)| is_commit_like(v))
                     .map(|(_, v)| v.to_string());
                 match rev {
-                    Some(rev) => Ok(Self { raw: raw.to_string(), kind: FlakeKind::Git, revision: Some(rev) }),
+                    Some(rev) => Ok(Self {
+                        raw: raw.to_string(),
+                        kind: FlakeKind::Git,
+                        revision: Some(rev),
+                    }),
                     None => Err(FlakeRefError::Unpinned(raw.to_string())),
                 }
             }
@@ -127,12 +133,20 @@ impl FlakeRef {
                         "local flake paths must be absolute".into(),
                     ));
                 }
-                Ok(Self { raw: raw.to_string(), kind: FlakeKind::Path, revision: None })
+                Ok(Self {
+                    raw: raw.to_string(),
+                    kind: FlakeKind::Path,
+                    revision: None,
+                })
             }
             "tarball+https" => {
                 let ok = rest.parse::<url::Url>().is_ok() && rest.contains("narHash=");
                 if ok {
-                    Ok(Self { raw: raw.to_string(), kind: FlakeKind::Tarball, revision: None })
+                    Ok(Self {
+                        raw: raw.to_string(),
+                        kind: FlakeKind::Tarball,
+                        revision: None,
+                    })
                 } else {
                     Err(FlakeRefError::Unpinned(raw.to_string()))
                 }

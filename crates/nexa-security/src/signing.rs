@@ -30,7 +30,10 @@ impl PublicKey {
             path: std::path::PathBuf::from("<inline>"),
             detail: e.to_string(),
         })?;
-        Ok(Self { keyid: keyid.into(), inner })
+        Ok(Self {
+            keyid: keyid.into(),
+            inner,
+        })
     }
 
     /// Load a public key from a hex string (the format used in TUF metadata).
@@ -61,10 +64,12 @@ impl PublicKey {
     /// Returns [`SecurityError::InvalidSignature`] when verification fails.
     pub fn verify(&self, message: &[u8], signature: &SignatureBytes) -> Result<(), SecurityError> {
         let sig = Signature::from_bytes(&signature.0);
-        self.inner.verify_strict(message, &sig).map_err(|_| SecurityError::InvalidSignature {
-            keyid: self.keyid.clone(),
-            subject: "message".into(),
-        })
+        self.inner
+            .verify_strict(message, &sig)
+            .map_err(|_| SecurityError::InvalidSignature {
+                keyid: self.keyid.clone(),
+                subject: "message".into(),
+            })
     }
 
     /// Hex-encoded public key material.
@@ -115,7 +120,10 @@ pub struct SigningKey {
 
 impl std::fmt::Debug for SigningKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SigningKey").field("keyid", &self.keyid).field("inner", &"<redacted>").finish()
+        f.debug_struct("SigningKey")
+            .field("keyid", &self.keyid)
+            .field("inner", &"<redacted>")
+            .finish()
     }
 }
 
@@ -139,7 +147,10 @@ impl SigningKey {
         })?;
         let inner = DalekSigningKey::from_bytes(&seed);
         seed.zeroize();
-        Ok(Self { keyid: keyid.into(), inner })
+        Ok(Self {
+            keyid: keyid.into(),
+            inner,
+        })
     }
 
     /// Load a key from a 32-byte seed (used by tests and key import).
@@ -147,7 +158,10 @@ impl SigningKey {
     /// # Errors
     /// Currently infallible; the signature is uniform for future key formats.
     pub fn from_seed(keyid: impl Into<String>, seed: &[u8; 32]) -> Result<Self, SecurityError> {
-        Ok(Self { keyid: keyid.into(), inner: DalekSigningKey::from_bytes(seed) })
+        Ok(Self {
+            keyid: keyid.into(),
+            inner: DalekSigningKey::from_bytes(seed),
+        })
     }
 
     /// The key id.
@@ -159,7 +173,10 @@ impl SigningKey {
     /// The corresponding public key.
     #[must_use]
     pub fn public_key(&self) -> PublicKey {
-        PublicKey { keyid: self.keyid.clone(), inner: self.inner.verifying_key() }
+        PublicKey {
+            keyid: self.keyid.clone(),
+            inner: self.inner.verifying_key(),
+        }
     }
 
     /// Sign a message.

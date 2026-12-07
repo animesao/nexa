@@ -83,7 +83,9 @@ pub struct RoleDef {
 impl RoleDef {
     fn validate(&self) -> Result<(), SecurityError> {
         if self.threshold == 0 {
-            return Err(SecurityError::Policy("role threshold must be at least 1".into()));
+            return Err(SecurityError::Policy(
+                "role threshold must be at least 1".into(),
+            ));
         }
         if usize::try_from(self.threshold).unwrap_or(usize::MAX) > self.keyids.len() {
             return Err(SecurityError::Policy(format!(
@@ -205,9 +207,16 @@ pub struct MetaEntry {
     pub length: u64,
 }
 
-fn check_expiry(role: Role, expires: DateTime<Utc>, now: DateTime<Utc>) -> Result<(), SecurityError> {
+fn check_expiry(
+    role: Role,
+    expires: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> Result<(), SecurityError> {
     if expires <= now {
-        return Err(SecurityError::Expired { role: role.as_str().to_string(), expires });
+        return Err(SecurityError::Expired {
+            role: role.as_str().to_string(),
+            expires,
+        });
     }
     Ok(())
 }
@@ -235,12 +244,15 @@ pub struct RoleVerifier<'a> {
 
 impl<'a> RoleVerifier<'a> {
     fn new(role: Role, root: &'a RootPayload) -> Result<Self, SecurityError> {
-        let def = root
-            .roles
-            .get(&role)
-            .ok_or_else(|| SecurityError::Policy(format!("root metadata defines no {} role", role.as_str())))?;
+        let def = root.roles.get(&role).ok_or_else(|| {
+            SecurityError::Policy(format!("root metadata defines no {} role", role.as_str()))
+        })?;
         def.validate()?;
-        Ok(Self { role, def, root_keys: &root.keys })
+        Ok(Self {
+            role,
+            def,
+            root_keys: &root.keys,
+        })
     }
 
     /// Verify that enough distinct, authorised keys signed `message`.
@@ -335,7 +347,10 @@ where
     let bytes = canonical_bytes(payload)?;
     let signatures = keys
         .iter()
-        .map(|key| SignedBy { keyid: key.keyid().to_string(), sig: key.sign(&bytes).to_hex() })
+        .map(|key| SignedBy {
+            keyid: key.keyid().to_string(),
+            sig: key.sign(&bytes).to_hex(),
+        })
         .collect();
     Ok(Signed {
         signed: payload.clone(),
@@ -410,11 +425,16 @@ pub fn verify_snapshot(
 ) -> Result<SnapshotPayload, SecurityError> {
     check_expiry(Role::Snapshot, candidate.signed.expires, now)?;
     check_rollback(Role::Snapshot, candidate.signed.version, trusted_version)?;
-    let promised = timestamp.meta.get("snapshot").ok_or_else(|| SecurityError::Inconsistent {
-        role: "snapshot".into(),
-    })?;
+    let promised = timestamp
+        .meta
+        .get("snapshot")
+        .ok_or_else(|| SecurityError::Inconsistent {
+            role: "snapshot".into(),
+        })?;
     if promised.version != candidate.signed.version {
-        return Err(SecurityError::Inconsistent { role: "snapshot".into() });
+        return Err(SecurityError::Inconsistent {
+            role: "snapshot".into(),
+        });
     }
     let bytes = canonical_bytes(&candidate.signed)?;
     verify_promise(promised, &bytes)?;
@@ -435,12 +455,16 @@ pub fn verify_targets(
 ) -> Result<TargetsPayload, SecurityError> {
     check_expiry(Role::Targets, candidate.signed.expires, now)?;
     check_rollback(Role::Targets, candidate.signed.version, trusted_version)?;
-    let promised =
-        snapshot.meta.get("targets").ok_or_else(|| SecurityError::Inconsistent {
+    let promised = snapshot
+        .meta
+        .get("targets")
+        .ok_or_else(|| SecurityError::Inconsistent {
             role: "targets".into(),
         })?;
     if promised.version != candidate.signed.version {
-        return Err(SecurityError::Inconsistent { role: "targets".into() });
+        return Err(SecurityError::Inconsistent {
+            role: "targets".into(),
+        });
     }
     let bytes = canonical_bytes(&candidate.signed)?;
     verify_promise(promised, &bytes)?;
@@ -451,7 +475,9 @@ pub fn verify_targets(
 fn verify_promise(entry: &MetaEntry, bytes: &[u8]) -> Result<(), SecurityError> {
     let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     if entry.length != length {
-        return Err(SecurityError::Inconsistent { role: "metadata length".into() });
+        return Err(SecurityError::Inconsistent {
+            role: "metadata length".into(),
+        });
     }
     let expected = Digest::parse(&entry.sha256)?;
     expected.verify(&Digest::sha256(bytes))
@@ -531,7 +557,10 @@ mod tests {
     }
 
     fn key_entry(key: &SigningKey) -> KeyEntry {
-        KeyEntry { keyval: key.public_key().to_hex(), scheme: "ed25519".into() }
+        KeyEntry {
+            keyval: key.public_key().to_hex(),
+            scheme: "ed25519".into(),
+        }
     }
 
     fn role(keys: &[&SigningKey]) -> RoleDef {
@@ -566,7 +595,13 @@ mod tests {
             expires: now + chrono::Duration::days(180),
         };
         let root = sign(&payload, "root", &[&root_key]).unwrap();
-        Fixture { root, root_key, timestamp_key, snapshot_key, targets_key }
+        Fixture {
+            root,
+            root_key,
+            timestamp_key,
+            snapshot_key,
+            targets_key,
+        }
     }
 
     fn targets_payload(now: DateTime<Utc>, version: u64) -> TargetsPayload {
@@ -583,16 +618,29 @@ mod tests {
                 custom: BTreeMap::new(),
             },
         );
-        TargetsPayload { version, expires: now + chrono::Duration::days(7), targets }
+        TargetsPayload {
+            version,
+            expires: now + chrono::Duration::days(7),
+            targets,
+        }
     }
 
     fn chain(
         now: DateTime<Utc>,
-    ) -> (Signed<TimestampPayload>, Signed<SnapshotPayload>, Signed<TargetsPayload>) {
+    ) -> (
+        Signed<TimestampPayload>,
+        Signed<SnapshotPayload>,
+        Signed<TargetsPayload>,
+    ) {
         let mut fx_now = now;
         let _ = &mut fx_now;
         let targets = targets_payload(now, 1);
-        let targets_signed = sign(&targets, "targets", &[&SigningKey::from_seed("targets", &[4_u8; 32]).unwrap()]).unwrap();
+        let targets_signed = sign(
+            &targets,
+            "targets",
+            &[&SigningKey::from_seed("targets", &[4_u8; 32]).unwrap()],
+        )
+        .unwrap();
         let targets_bytes = canonical_bytes(&targets).unwrap();
         let mut snapshot_meta = BTreeMap::new();
         snapshot_meta.insert(
@@ -603,9 +651,17 @@ mod tests {
                 length: targets_bytes.len() as u64,
             },
         );
-        let snapshot = SnapshotPayload { version: 1, expires: now + chrono::Duration::days(1), meta: snapshot_meta };
-        let snapshot_signed =
-            sign(&snapshot, "snapshot", &[&SigningKey::from_seed("snapshot", &[3_u8; 32]).unwrap()]).unwrap();
+        let snapshot = SnapshotPayload {
+            version: 1,
+            expires: now + chrono::Duration::days(1),
+            meta: snapshot_meta,
+        };
+        let snapshot_signed = sign(
+            &snapshot,
+            "snapshot",
+            &[&SigningKey::from_seed("snapshot", &[3_u8; 32]).unwrap()],
+        )
+        .unwrap();
         let snapshot_bytes = canonical_bytes(&snapshot).unwrap();
         let mut ts_meta = BTreeMap::new();
         ts_meta.insert(
@@ -616,9 +672,17 @@ mod tests {
                 length: snapshot_bytes.len() as u64,
             },
         );
-        let timestamp = TimestampPayload { version: 1, expires: now + chrono::Duration::hours(6), meta: ts_meta };
-        let timestamp_signed =
-            sign(&timestamp, "timestamp", &[&SigningKey::from_seed("timestamp", &[2_u8; 32]).unwrap()]).unwrap();
+        let timestamp = TimestampPayload {
+            version: 1,
+            expires: now + chrono::Duration::hours(6),
+            meta: ts_meta,
+        };
+        let timestamp_signed = sign(
+            &timestamp,
+            "timestamp",
+            &[&SigningKey::from_seed("timestamp", &[2_u8; 32]).unwrap()],
+        )
+        .unwrap();
         (timestamp_signed, snapshot_signed, targets_signed)
     }
 
@@ -627,8 +691,15 @@ mod tests {
         let now = Utc::now();
         let fx = fixture(now);
         let (ts, snap, tgt) = chain(now);
-        let verified = verify_update(&fx.root.signed, &ts, &snap, &tgt, &TrustedVersions::default(), now)
-            .expect("chain should verify");
+        let verified = verify_update(
+            &fx.root.signed,
+            &ts,
+            &snap,
+            &tgt,
+            &TrustedVersions::default(),
+            now,
+        )
+        .expect("chain should verify");
         assert!(verified.targets.targets.contains_key("firefox"));
         assert_eq!(verified.versions.targets, Some(1));
     }
@@ -639,8 +710,15 @@ mod tests {
         let fx = fixture(now);
         let (ts, snap, tgt) = chain(now);
         let later = now + chrono::Duration::hours(7);
-        let err = verify_update(&fx.root.signed, &ts, &snap, &tgt, &TrustedVersions::default(), later)
-            .unwrap_err();
+        let err = verify_update(
+            &fx.root.signed,
+            &ts,
+            &snap,
+            &tgt,
+            &TrustedVersions::default(),
+            later,
+        )
+        .unwrap_err();
         assert!(matches!(err, SecurityError::Expired { .. }));
     }
 
@@ -649,10 +727,11 @@ mod tests {
         let now = Utc::now();
         let fx = fixture(now);
         let (ts, snap, tgt) = chain(now);
-        let trusted =
-            TrustedVersions { timestamp: Some(5), ..TrustedVersions::default() };
-        let err =
-            verify_update(&fx.root.signed, &ts, &snap, &tgt, &trusted, now).unwrap_err();
+        let trusted = TrustedVersions {
+            timestamp: Some(5),
+            ..TrustedVersions::default()
+        };
+        let err = verify_update(&fx.root.signed, &ts, &snap, &tgt, &trusted, now).unwrap_err();
         assert!(matches!(err, SecurityError::Rollback { .. }));
     }
 
@@ -661,10 +740,16 @@ mod tests {
         let now = Utc::now();
         let fx = fixture(now);
         let (ts, snap, mut tgt) = chain(now);
-        tgt.signed.targets.get_mut("firefox").unwrap().sha256 =
-            Digest::sha256(b"evil").to_string();
-        let err = verify_update(&fx.root.signed, &ts, &snap, &tgt, &TrustedVersions::default(), now)
-            .unwrap_err();
+        tgt.signed.targets.get_mut("firefox").unwrap().sha256 = Digest::sha256(b"evil").to_string();
+        let err = verify_update(
+            &fx.root.signed,
+            &ts,
+            &snap,
+            &tgt,
+            &TrustedVersions::default(),
+            now,
+        )
+        .unwrap_err();
         assert!(matches!(err, SecurityError::Inconsistent { .. }));
     }
 
@@ -675,8 +760,15 @@ mod tests {
         let (ts, snap, _) = chain(now);
         let impostor = SigningKey::from_seed("targets", &[9_u8; 32]).unwrap();
         let evil = sign(&targets_payload(now, 1), "targets", &[&impostor]).unwrap();
-        let err = verify_update(&fx.root.signed, &ts, &snap, &evil, &TrustedVersions::default(), now)
-            .unwrap_err();
+        let err = verify_update(
+            &fx.root.signed,
+            &ts,
+            &snap,
+            &evil,
+            &TrustedVersions::default(),
+            now,
+        )
+        .unwrap_err();
         assert!(matches!(err, SecurityError::ThresholdNotMet { .. }));
     }
 
@@ -686,7 +778,8 @@ mod tests {
         let fx = fixture(now);
         let mut root = fx.root.signed.clone();
         let second = SigningKey::from_seed("root2", &[5_u8; 32]).unwrap();
-        root.keys.insert(second.keyid().to_string(), key_entry(&second));
+        root.keys
+            .insert(second.keyid().to_string(), key_entry(&second));
         root.roles.insert(
             Role::Root,
             RoleDef {
@@ -696,7 +789,10 @@ mod tests {
         );
         let only_one = sign(&root, "root", &[&fx.root_key]).unwrap();
         let err = verify_root(&only_one, Some(&fx.root.signed), Some(1), now).unwrap_err();
-        assert!(matches!(err, SecurityError::ThresholdNotMet { required: 2, .. }));
+        assert!(matches!(
+            err,
+            SecurityError::ThresholdNotMet { required: 2, .. }
+        ));
         let both = sign(&root, "root", &[&fx.root_key, &second]).unwrap();
         assert!(verify_root(&both, Some(&fx.root.signed), Some(1), now).is_ok());
     }
@@ -708,10 +804,16 @@ mod tests {
         let new_key = SigningKey::from_seed("root-new", &[8_u8; 32]).unwrap();
         let mut rotated = fx.root.signed.clone();
         rotated.version = 2;
-        rotated.keys.insert(new_key.keyid().to_string(), key_entry(&new_key));
         rotated
-            .roles
-            .insert(Role::Root, RoleDef { keyids: vec![new_key.keyid().to_string()], threshold: 1 });
+            .keys
+            .insert(new_key.keyid().to_string(), key_entry(&new_key));
+        rotated.roles.insert(
+            Role::Root,
+            RoleDef {
+                keyids: vec![new_key.keyid().to_string()],
+                threshold: 1,
+            },
+        );
 
         // Signed only by the new key: rejected, because the old root did not authorise it.
         let new_only = sign(&rotated, "root", &[&new_key]).unwrap();
@@ -736,7 +838,11 @@ mod tests {
     #[test]
     fn artefact_digest_is_enforced() {
         let now = Utc::now();
-        let entry = targets_payload(now, 1).targets.get("firefox").cloned().unwrap();
+        let entry = targets_payload(now, 1)
+            .targets
+            .get("firefox")
+            .cloned()
+            .unwrap();
         let dir = tempfile::tempdir().unwrap();
         let good = dir.path().join("good");
         std::fs::write(&good, b"abc").unwrap();

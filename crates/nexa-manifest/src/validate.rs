@@ -24,7 +24,9 @@ impl ValidationOutcome {
     /// Whether any warning was produced.
     #[must_use]
     pub fn has_warnings(&self) -> bool {
-        self.diagnostics.iter().any(|d| d.severity == Severity::Warning)
+        self.diagnostics
+            .iter()
+            .any(|d| d.severity == Severity::Warning)
     }
 }
 
@@ -73,10 +75,7 @@ fn validate_package(manifest: &Manifest, out: &mut Vec<Diagnostic>) {
                 "package.name",
                 "display names conventionally start with a capital letter",
             )
-            .with_suggestion(format!(
-                "use `{}`",
-                capitalise(&pkg.name)
-            )),
+            .with_suggestion(format!("use `{}`", capitalise(&pkg.name))),
         );
     }
 
@@ -108,7 +107,12 @@ fn validate_package(manifest: &Manifest, out: &mut Vec<Diagnostic>) {
         check_url(field, raw, out);
     }
 
-    if pkg.version.build.is_empty() && pkg.version.pre.is_empty() && pkg.version.major == 0 && pkg.version.minor == 0 && pkg.version.patch == 0 {
+    if pkg.version.build.is_empty()
+        && pkg.version.pre.is_empty()
+        && pkg.version.major == 0
+        && pkg.version.minor == 0
+        && pkg.version.patch == 0
+    {
         out.push(
             Diagnostic::warning(
                 DiagnosticCode::VersionSyntax,
@@ -193,7 +197,8 @@ fn is_valid_system(system: &str) -> bool {
     }
     parts.iter().all(|p| {
         !p.is_empty()
-            && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+            && p.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
     })
 }
 
@@ -259,7 +264,11 @@ fn parse_requirement(raw: &str) -> Result<(), String> {
         };
         semver::VersionReq::parse(&upper).map_err(|e| e.to_string())?;
     }
-    if any { Ok(()) } else { Err("no requirement given".into()) }
+    if any {
+        Ok(())
+    } else {
+        Err("no requirement given".into())
+    }
 }
 
 const fn kind_name(kind: DependencyKind) -> &'static str {
@@ -460,7 +469,11 @@ categories = ["development"]
     #[test]
     fn baseline_is_valid_without_warnings() {
         let outcome = base().validate().unwrap();
-        assert!(outcome.diagnostics().is_empty(), "{:?}", outcome.diagnostics());
+        assert!(
+            outcome.diagnostics().is_empty(),
+            "{:?}",
+            outcome.diagnostics()
+        );
     }
 
     #[test]
@@ -473,7 +486,11 @@ categories = ["development"]
             reason: None,
         });
         let err = m.validate().unwrap_err();
-        assert!(err.diagnostics().iter().any(|d| d.code == DiagnosticCode::DependencySelfReference));
+        assert!(
+            err.diagnostics()
+                .iter()
+                .any(|d| d.code == DiagnosticCode::DependencySelfReference)
+        );
     }
 
     #[test]

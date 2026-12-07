@@ -81,7 +81,13 @@ impl Entry {
     /// A regular file entry.
     #[must_use]
     pub fn file(path: impl Into<String>, size: u64) -> Self {
-        Self { path: path.into(), size, kind: EntryKind::File, setuid: false, setgid: false }
+        Self {
+            path: path.into(),
+            size,
+            kind: EntryKind::File,
+            setuid: false,
+            setgid: false,
+        }
     }
 
     /// A directory entry.
@@ -127,7 +133,10 @@ pub struct Inspection {
 /// NUL bytes or Windows drive prefixes.
 pub fn normalise_entry_path(raw: &str) -> Result<String, SecurityError> {
     let reject = |reason: &str| {
-        Err(SecurityError::UnsafeArchiveEntry { path: raw.to_string(), reason: reason.into() })
+        Err(SecurityError::UnsafeArchiveEntry {
+            path: raw.to_string(),
+            reason: reason.into(),
+        })
     };
     if raw.is_empty() {
         return reject("empty path");
@@ -250,7 +259,12 @@ pub fn inspect(
                 }
             }
             EntryKind::Symlink(target) => {
-                check_link_target(&normalised, target, allowed_absolute_prefix, limits.max_symlink_hops)?;
+                check_link_target(
+                    &normalised,
+                    target,
+                    allowed_absolute_prefix,
+                    limits.max_symlink_hops,
+                )?;
             }
             EntryKind::File | EntryKind::Directory => {}
         }
@@ -287,7 +301,10 @@ pub fn inspect(
         out.push(entry);
     }
 
-    Ok(Inspection { entries: out, total_bytes: total })
+    Ok(Inspection {
+        entries: out,
+        total_bytes: total,
+    })
 }
 
 /// Join a validated relative entry path onto an extraction root, refusing to escape it.
@@ -397,7 +414,13 @@ fn convert_tar_entry<R: std::io::Read>(entry: &tar::Entry<R>) -> Result<Entry, S
             });
         }
     };
-    Ok(Entry { path, size, kind, setuid: mode & 0o4000 != 0, setgid: mode & 0o2000 != 0 })
+    Ok(Entry {
+        path,
+        size,
+        kind,
+        setuid: mode & 0o4000 != 0,
+        setgid: mode & 0o2000 != 0,
+    })
 }
 
 #[cfg(test)]
@@ -425,13 +448,19 @@ mod tests {
             ".",
             "bin/\0tool",
         ] {
-            assert!(normalise_entry_path(bad).is_err(), "{bad:?} should be rejected");
+            assert!(
+                normalise_entry_path(bad).is_err(),
+                "{bad:?} should be rejected"
+            );
         }
     }
 
     #[test]
     fn rejects_escaping_symlinks() {
-        let entries = vec![Entry::symlink("usr/lib/libfoo.so", "../../../../etc/shadow")];
+        let entries = vec![Entry::symlink(
+            "usr/lib/libfoo.so",
+            "../../../../etc/shadow",
+        )];
         let err = inspect(entries, ArchiveLimits::default(), None).unwrap_err();
         assert!(matches!(err, SecurityError::UnsafeArchiveEntry { .. }));
     }
@@ -505,8 +534,11 @@ mod tests {
 
     #[test]
     fn enforces_limits() {
-        let limits =
-            ArchiveLimits { max_entries: 2, max_total_bytes: 10, ..ArchiveLimits::default() };
+        let limits = ArchiveLimits {
+            max_entries: 2,
+            max_total_bytes: 10,
+            ..ArchiveLimits::default()
+        };
         let too_many = (0..3).map(|i| Entry::file(format!("f{i}"), 1));
         assert!(matches!(
             inspect(too_many, limits, None),
@@ -514,13 +546,19 @@ mod tests {
         ));
 
         let files = vec![Entry::file("a", 6), Entry::file("b", 6)];
-        assert!(matches!(inspect(files, limits, None), Err(SecurityError::LimitExceeded { .. })));
+        assert!(matches!(
+            inspect(files, limits, None),
+            Err(SecurityError::LimitExceeded { .. })
+        ));
     }
 
     #[test]
     fn join_within_cannot_escape() {
         let root = Path::new("/tmp/nexa-extract");
-        assert_eq!(join_within(root, "bin/tool").unwrap(), root.join("bin/tool"));
+        assert_eq!(
+            join_within(root, "bin/tool").unwrap(),
+            root.join("bin/tool")
+        );
         assert!(join_within(root, "../escape").is_err());
         assert!(join_within(root, "/etc/passwd").is_err());
     }
@@ -535,7 +573,9 @@ mod tests {
         header.set_size(3);
         header.set_mode(0o644);
         header.set_cksum();
-        builder.append_data(&mut header, "bin/tool", &b"abc"[..]).unwrap();
+        builder
+            .append_data(&mut header, "bin/tool", &b"abc"[..])
+            .unwrap();
         builder.finish().unwrap();
 
         let inspection = inspect_tar(&archive_path, ArchiveLimits::default(), None).unwrap();

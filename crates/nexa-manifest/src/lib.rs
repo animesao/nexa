@@ -44,8 +44,8 @@ pub use flake_ref::FlakeRef;
 pub use id::{PackageId, PackageIdError};
 pub use license::{License, LicenseFamily};
 pub use manifest::{
-    Build, Category, Channel, Compatibility, Dependency, DependencyKind, Metadata,
-    Manifest, Package, RepositorySection, Source, SourceKind,
+    Build, Category, Channel, Compatibility, Dependency, DependencyKind, Manifest, Metadata,
+    Package, RepositorySection, Source, SourceKind,
 };
 pub use schema::{SUPPORTED_SCHEMA, SchemaVersion};
 pub use validate::{ValidationOutcome, validate};

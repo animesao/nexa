@@ -62,20 +62,34 @@ fn row_of(outcome: &SyncOutcome) -> Row {
     }
 }
 
-/// Run `nexa sync`.
+/// Which repositories to sync, and how.
+#[derive(Debug, Clone, Copy)]
+pub struct Selection<'a> {
+    /// Repository ids named on the command line; empty means "everything enabled".
+    pub only: &'a [String],
+    /// Explicitly ask for every enabled repository.
+    pub all: bool,
+    /// Re-fetch even when the local copy is fresh.
+    pub refresh: bool,
+    /// Report the local copy without using the network.
+    pub offline: bool,
+    /// Read an expired local copy instead of refusing it.
+    pub allow_expired: bool,
+}
+
+/// `nexa sync`.
 ///
 /// # Errors
 /// Unknown repository ids, no registered repositories, trust refusals, verification failures and
 /// I/O problems. A failure leaves the previous verified copy in place.
-pub async fn run(
-    ctx: &Context,
-    only: &[String],
-    all: bool,
-    refresh: bool,
-    offline_only: bool,
-    allow_expired: bool,
-    format: Format,
-) -> Result<()> {
+pub async fn run(ctx: &Context, selection: &Selection<'_>, format: Format) -> Result<()> {
+    let Selection {
+        only,
+        all,
+        refresh,
+        offline: offline_only,
+        allow_expired,
+    } = *selection;
     let store = Store::new(ctx.paths().cache_dir.clone());
     let records = ctx.state().repositories()?;
     if records.is_empty() {

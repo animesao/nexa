@@ -118,21 +118,39 @@ pub fn list(ctx: &Context, format: Format) -> Result<()> {
     Ok(())
 }
 
+/// What `repo add` was asked to register, as parsed from the command line.
+#[derive(Debug, Clone, Copy)]
+pub struct Registration<'a> {
+    /// Repository id.
+    pub id: &'a str,
+    /// Base URL.
+    pub url: &'a str,
+    /// Kind: `official`, `community` or `local`.
+    pub kind: &'a str,
+    /// Channels the repository serves.
+    pub channels: &'a [String],
+    /// Trusted root key ids.
+    pub keyids: &'a [String],
+    /// Pinned root key fingerprints.
+    pub root_fingerprints: &'a [String],
+    /// Whether the first root may be adopted without a pin.
+    pub trust_on_first_use: bool,
+}
+
 /// `repo add`.
 ///
 /// # Errors
-/// Invalid id, URL or channel; state failures.
-pub fn add(
-    ctx: &Context,
-    id: &str,
-    url: &str,
-    kind: &str,
-    channels: &[String],
-    keyids: &[String],
-    root_fingerprints: &[String],
-    trust_on_first_use: bool,
-    format: Format,
-) -> Result<()> {
+/// Invalid id, URL, channel or fingerprint; state failures.
+pub fn add(ctx: &Context, registration: &Registration<'_>, format: Format) -> Result<()> {
+    let Registration {
+        id,
+        url,
+        kind,
+        channels,
+        keyids,
+        root_fingerprints,
+        trust_on_first_use,
+    } = *registration;
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         bail!("repository id must be non-empty and contain only a-z, 0-9 and '-'");
     }

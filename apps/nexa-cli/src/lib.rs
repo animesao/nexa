@@ -135,13 +135,15 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                 trust_on_first_use,
             } => commands::repo::add(
                 &ctx,
-                &id,
-                &url,
-                &kind,
-                &channels,
-                &keyids,
-                &root_fingerprints,
-                trust_on_first_use,
+                &commands::repo::Registration {
+                    id: &id,
+                    url: &url,
+                    kind: &kind,
+                    channels: &channels,
+                    keyids: &keyids,
+                    root_fingerprints: &root_fingerprints,
+                    trust_on_first_use,
+                },
                 format,
             ),
             RepoCommand::Remove { id } => commands::repo::remove(&ctx, &id, format),
@@ -155,11 +157,13 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
         } => {
             commands::sync::run(
                 &ctx,
-                &repositories,
-                all,
-                refresh,
-                offline,
-                allow_expired,
+                &commands::sync::Selection {
+                    only: &repositories,
+                    all,
+                    refresh,
+                    offline,
+                    allow_expired,
+                },
                 format,
             )
             .await

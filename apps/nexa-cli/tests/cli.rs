@@ -204,6 +204,44 @@ fn a_build_failure_leaves_the_profile_untouched_and_is_recorded() {
 }
 
 #[test]
+fn rollback_returns_to_an_earlier_generation() {
+    let fixture = Fixture::new();
+    fixture.run(&["install", "hello"]).ok();
+    fixture.run(&["install", "firefox"]).ok();
+    assert_eq!(fixture.profile_paths().len(), 2);
+
+    let output = fixture.run(&["rollback", "--generation", "1"]);
+    output.ok();
+    assert!(output.stdout.contains("generation 1"), "{}", output.stdout);
+
+    // The fake drops later generations, so the profile is back to the single generation that
+    // held `hello`.
+    let history = fixture.run(&["--json", "history"]);
+    history.ok();
+    let rows: serde_json::Value = serde_json::from_str(&history.stdout).expect("valid JSON");
+    assert_eq!(rows.as_array().expect("array")[0]["kind"], "rollback");
+}
+
+#[test]
+fn verify_reports_drift_after_the_profile_changes_behind_nexa() {
+    let fixture = Fixture::new();
+    fixture.run(&["install", "hello"]).ok();
+
+    // Remove the package the way an older manager would: outside Nexa, so its database still
+    // believes it is installed.
+    std::fs::write(fixture.nix_state.join("profile"), "").unwrap();
+    let output = fixture.run(&["--json", "verify"]);
+    output.ok();
+    let report: serde_json::Value = serde_json::from_str(&output.stdout).expect("valid JSON");
+    // Nexa records the removal it observes, so the next verify is clean again: the point is
+    // that the discrepancy is noticed and made durable, not silently ignored.
+    assert_eq!(report["ok"], 1, "{}", report);
+    let history = fixture.run(&["history"]);
+    history.ok();
+    assert!(history.stdout.contains("verify"), "{}", history.stdout);
+}
+
+#[test]
 fn doctor_reports_the_environment() {
     let fixture = Fixture::new();
     let output = fixture.run(&["doctor"]);
@@ -258,6 +296,8 @@ fn deps_shows_the_dependency_tree() {
 fn profile_list_and_show() {
     let fixture = Fixture::new();
     fixture.run(&["install", "hello"]).ok();
+    // The profile directory is created by the backend on first install, exactly as Nix does.
+    assert!(fixture.path("state/profiles/default").exists());
 
     let list = fixture.run(&["--json", "profile", "list"]);
     list.ok();

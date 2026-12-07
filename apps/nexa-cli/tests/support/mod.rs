@@ -69,11 +69,12 @@ case "$cmd" in
     action="$1"
     shift
     profile=""
+    to=""
     paths=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --profile) profile="$2"; shift 2 ;;
-        --to) shift 2 ;;
+        --to) to="$2"; shift 2 ;;
         --keep-generations) shift 2 ;;
         *) paths="$paths $1"; shift ;;
       esac
@@ -140,7 +141,11 @@ case "$cmd" in
         ;;
       rollback)
         touch "$state/generations"
-        echo g >> "$state/generations"
+        # `--to N` moves the profile back to generation N: every generation after it is gone.
+        if [ -n "$to" ]; then
+          head -n "$to" "$state/generations" > "$state/generations.tmp"
+          mv "$state/generations.tmp" "$state/generations"
+        fi
         ;;
       *) exit 2 ;;
     esac

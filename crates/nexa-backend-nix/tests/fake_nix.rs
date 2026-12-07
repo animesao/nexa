@@ -16,11 +16,11 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
+use nexa_backend::PackageBackend;
 use nexa_backend::model::{
     AttributeQuery, BuildRequest, DerivationSpec, InstallRequest, ProfileRef, ProgressEvent,
     ProgressSink, RemoveRequest, RollbackRequest, Scope, StorePath,
 };
-use nexa_backend::PackageBackend;
 use nexa_backend_nix::{NixBackend, NixConfig};
 
 const STORE_A: &str = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-firefox-128.0.0";
@@ -163,7 +163,10 @@ async fn evaluates_package_metadata() {
         .await
         .unwrap();
     assert_eq!(info.version.as_deref(), Some("128.0.0"));
-    assert_eq!(info.description.as_deref(), Some("Mozilla Firefox web browser"));
+    assert_eq!(
+        info.description.as_deref(),
+        Some("Mozilla Firefox web browser")
+    );
 }
 
 #[tokio::test]
@@ -236,7 +239,11 @@ async fn remove_fails_when_the_package_is_not_installed() {
     let backend = fake.backend();
     let absent = StorePath::parse("/nix/store/0123456789abcdfghijklmnpqrsvwxyz-absent").unwrap();
     let err = backend
-        .remove(&RemoveRequest { profile: profile(), packages: vec![absent], keep_generations: None })
+        .remove(&RemoveRequest {
+            profile: profile(),
+            packages: vec![absent],
+            keep_generations: None,
+        })
         .await
         .unwrap_err();
     assert!(matches!(err, nexa_backend::BackendError::NotFound { .. }));
@@ -247,7 +254,10 @@ async fn rollback_targets_a_generation() {
     let fake = FakeNix::new();
     let backend = fake.backend();
     let generation = backend
-        .rollback(&RollbackRequest { profile: profile(), to_generation: Some(1) })
+        .rollback(&RollbackRequest {
+            profile: profile(),
+            to_generation: Some(1),
+        })
         .await
         .unwrap();
     assert_eq!(generation, 2);
@@ -293,7 +303,10 @@ async fn rejects_system_scope_profiles_outside_managed_paths() {
 
 #[tokio::test]
 async fn reports_missing_binary_as_not_installed() {
-    let backend = NixBackend::new(NixConfig { binary: "nexa-no-such-nix".into(), ..NixConfig::default() });
+    let backend = NixBackend::new(NixConfig {
+        binary: "nexa-no-such-nix".into(),
+        ..NixConfig::default()
+    });
     assert!(matches!(
         backend.identify().await,
         Err(nexa_backend::BackendError::NotInstalled { .. })

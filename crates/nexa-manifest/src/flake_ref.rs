@@ -228,7 +228,8 @@ mod tests {
         struct Holder {
             flake: FlakeRef,
         }
-        let holder: Holder = toml::from_str(&format!("flake = \"github:NixOS/nixpkgs/{REV}\"\n")).unwrap();
+        let holder: Holder =
+            toml::from_str(&format!("flake = \"github:NixOS/nixpkgs/{REV}\"\n")).unwrap();
         assert_eq!(holder.flake.kind, FlakeKind::Forge);
         assert!(toml::from_str::<Holder>("flake = \"github:NixOS/nixpkgs\"\n").is_err());
     }

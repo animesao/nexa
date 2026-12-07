@@ -307,7 +307,10 @@ impl<'a> RoleVerifier<'a> {
 }
 
 /// What the client already trusts, persisted between runs.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+///
+/// `PartialEq` is part of the contract: callers compare the versions they recorded with the ones a
+/// repository now offers to tell "nothing changed" from "this is a refresh".
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrustedVersions {
     /// Highest root version seen.
     pub root: Option<u64>,

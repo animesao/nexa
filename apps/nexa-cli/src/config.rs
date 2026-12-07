@@ -28,22 +28,7 @@ pub struct Config {
     /// Generation retention handed to the backend.
     #[serde(default = "default_keep")]
     pub keep_generations: u32,
-    impl PathsConfig {
-    /// The default configuration file, following XDG.
-    ///
-    /// # Errors
-    /// When neither `XDG_CONFIG_HOME` nor `HOME` is set.
-    pub fn default_config_file() -> Result<std::path::PathBuf> {
-        if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
-            return Ok(std::path::PathBuf::from(dir).join("nexa/config.toml"));
-        }
-        let home = std::env::var_os("HOME")
-            .ok_or_else(|| anyhow::anyhow!("cannot determine a configuration directory: set HOME or XDG_CONFIG_HOME"))?;
-        Ok(std::path::PathBuf::from(home).join(".config/nexa/config.toml"))
-    }
-}
-
-/// Backend selection.
+    /// Backend selection.
     #[serde(default)]
     pub backend: BackendConfig,
     /// Trust policy overrides.
@@ -51,7 +36,7 @@ pub struct Config {
     pub policy: PolicyConfig,
 }
 
-/// Paths. `None` means "derive from XDG, see [`PathsConfig::resolve`]".
+/// Paths. `None` means "derive from XDG"; see [`crate::context::Paths::resolve`]".
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PathsConfig {
@@ -72,8 +57,9 @@ impl PathsConfig {
         if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
             return Ok(std::path::PathBuf::from(dir).join("nexa/config.toml"));
         }
-        let home = std::env::var_os("HOME")
-            .ok_or_else(|| anyhow::anyhow!("cannot determine a configuration directory: set HOME or XDG_CONFIG_HOME"))?;
+        let home = std::env::var_os("HOME").ok_or_else(|| {
+            anyhow::anyhow!("cannot determine a configuration directory: set HOME or XDG_CONFIG_HOME")
+        })?;
         Ok(std::path::PathBuf::from(home).join(".config/nexa/config.toml"))
     }
 }

@@ -16,7 +16,7 @@ pub mod output;
 use anyhow::{Context as _, Result};
 
 use crate::cli::{Cli, Command, ProfileCommand, RepoCommand};
-use crate::config::Config;
+use crate::config::{Config, PathsConfig};
 use crate::context::Context;
 use crate::output::Format;
 
@@ -44,7 +44,7 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
         .global
         .config
         .clone()
-        .map_or_else(crate::config::PathsConfig::default_config_file, Ok)?;
+        .map_or_else(PathsConfig::default_config_file, Ok)?;
     let config = Config::discover(Some(&config_path))?;
     let profile = cli
         .global

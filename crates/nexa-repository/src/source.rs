@@ -527,7 +527,7 @@ mod tests {
             serde_json::to_vec(&targets_signed).unwrap(),
         );
         if tamper_index {
-            let mut evil = index_bytes.clone();
+            let mut evil = index_bytes;
             evil.extend_from_slice(b" ");
             files.insert("stable/index.json".to_string(), evil);
         } else {

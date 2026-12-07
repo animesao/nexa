@@ -54,6 +54,14 @@ pub fn note(text: impl std::fmt::Display) {
     eprintln!("note: {text}");
 }
 
+/// Print the error chain to stderr.
+///
+/// The chain (`install failed: resolution failed: no package \`foo\``) is what a user can act
+/// on, so it is printed in full rather than as a debug dump.
+pub fn error(error: &anyhow::Error) {
+    eprintln!("error: {error:#}");
+}
+
 /// Print a warning to stderr.
 pub fn warn(text: impl std::fmt::Display) {
     eprintln!("warning: {text}");

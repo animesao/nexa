@@ -2,14 +2,14 @@
 
 use std::process::ExitCode;
 
+use nexa_cli::output;
+
 #[tokio::main]
 async fn main() -> ExitCode {
     match nexa_cli::run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            // `{:#}` prints the chain ("install failed: resolution failed: ...") which is what a
-            // user needs; `{:?}` would print a backtrace they cannot act on.
-            eprintln!("error: {error:#}");
+            output::error(&error);
             ExitCode::from(nexa_cli::exit_code(&error))
         }
     }

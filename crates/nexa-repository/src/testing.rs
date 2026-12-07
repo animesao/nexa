@@ -168,14 +168,14 @@ fn write_package(
         .replace("{version}", version)
         .replace("{channel}", channel);
     let relative = format!("{channel}/{id}/{version}/package.toml");
-    let path = repo.file(&relative);
+    let path = root.join(&relative);
     std::fs::create_dir_all(path.parent().expect("parent")).expect("package dir");
     std::fs::write(&path, &text).expect("write manifest");
 
-    let entry = PackageEntry {
+    PackageEntry {
         id: id.to_string(),
         version: version.parse().expect("semver"),
-        systems: systems.iter().map(ToString::to_string).collect(),
+        systems: vec!["x86_64-linux".into(), "aarch64-linux".into()],
         manifest_sha256: Digest::sha256(text.as_bytes()).to_string(),
         manifest_path: relative,
         artefact_path: None,
@@ -184,8 +184,7 @@ fn write_package(
         summary: Some(format!("Fixture package {id}")),
         extra: BTreeMap::new(),
         published_at: Some(Utc::now()),
-    };
-    repo.append_entry(Channel::parse(channel).expect("known channel"), entry);
+    }
 }
 
 /// Append a manifest to the fixture repository and refresh both indexes.

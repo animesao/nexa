@@ -108,6 +108,27 @@ impl Category {
     ];
 }
 
+impl std::fmt::Display for Category {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match self {
+            Self::Browser => "browser",
+            Self::Internet => "internet",
+            Self::Development => "development",
+            Self::Editor => "editor",
+            Self::Graphics => "graphics",
+            Self::Multimedia => "multimedia",
+            Self::Office => "office",
+            Self::Games => "games",
+            Self::System => "system",
+            Self::Security => "security",
+            Self::Science => "science",
+            Self::Fonts => "fonts",
+            Self::Desktop => "desktop",
+        };
+        f.write_str(name)
+    }
+}
+
 /// `[package]` — what the software is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -161,6 +182,17 @@ pub enum DependencyKind {
     Optional,
     /// Must never be installed alongside this package.
     Conflict,
+}
+
+impl std::fmt::Display for DependencyKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Runtime => "runtime",
+            Self::Build => "build",
+            Self::Optional => "optional",
+            Self::Conflict => "conflict",
+        })
+    }
 }
 
 /// A dependency or conflict edge.

@@ -1,0 +1,257 @@
+//! Everything a command needs, assembled once.
+//!
+//! Commands receive a [`Context`] and never reach for globals: paths, the state store, the
+//! backend and the package source are all explicit. That keeps commands testable and keeps
+//! "where does this path come from?" answerable by reading one file.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result, bail};
+use nexa_backend::PackageBackend;
+use nexa_backend_nix::{NixBackend, NixConfig};
+use nexa_profiles::ProfileLayout;
+use nexa_repository::LocalRegistry;
+use nexa_state::StateStore;
+
+use crate::config::Config;
+
+/// Resolved directories.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Paths {
+    /// State directory.
+    pub state_dir: PathBuf,
+    /// Cache directory.
+    pub cache_dir: PathBuf,
+    /// Configuration file.
+    pub config_file: PathBuf,
+}
+
+impl Paths {
+    /// Determine directories from the configuration, then XDG, then `$HOME`.
+    ///
+    /// # Errors
+    /// Fails when no home or state directory can be determined, so Nexa never writes to a
+    /// relative path.
+    pub fn resolve(config: &Config) -> Result<Self> {
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let state_dir = match &config.paths.state_dir {
+            Some(explicit) => PathBuf::from(explicit),
+            None => nexa_state::schema::default_state_dir()
+                .map_err(|error| anyhow::anyhow!(error))?,
+        };
+        let cache_dir = match &config.paths.cache_dir {
+            Some(explicit) => PathBuf::from(explicit),
+            None => match std::env::var_os("XDG_CACHE_HOME") {
+                Some(cache) => PathBuf::from(cache).join("nexa"),
+                None => home
+                    .as_ref()
+                    .context("cannot determine a cache directory: set HOME or XDG_CACHE_HOME")?
+                    .join(".cache/nexa"),
+            },
+        };
+        let config_file = match std::env::var_os("XDG_CONFIG_HOME") {
+            Some(dir) => PathBuf::from(dir).join("nexa/config.toml"),
+            None => home
+                .as_ref()
+                .context("cannot determine a configuration directory: set HOME or XDG_CONFIG_HOME")?
+                .join(".config/nexa/config.toml"),
+        };
+        Ok(Self {
+            state_dir,
+            cache_dir,
+            config_file,
+        })
+    }
+
+    /// The profile layout these paths describe.
+    #[must_use]
+    pub fn layout(&self) -> ProfileLayout {
+        let home = std::env::var_os("HOME")
+            .map_or_else(|| self.state_dir.clone(), PathBuf::from);
+        ProfileLayout::new(home, &self.state_dir)
+    }
+
+    /// The state database.
+    #[must_use]
+    pub fn database(&self) -> PathBuf {
+        self.layout().database()
+    }
+}
+
+/// A fully assembled command environment.
+pub struct Context {
+    config: Config,
+    paths: Paths,
+    state: StateStore,
+    backend: Box<dyn PackageBackend>,
+    registry: Option<LocalRegistry>,
+}
+
+impl std::fmt::Debug for Context {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Context")
+            .field("paths", &self.paths)
+            .field("backend", &self.backend.name())
+            .field("registry", &self.registry.as_ref().map(|r| r.root().to_path_buf()))
+            .finish_non_exhaustive()
+    }
+}
+
+impl Context {
+    /// Build a context from configuration.
+    ///
+    /// # Errors
+    /// Fails when paths cannot be determined, the database cannot be opened, the registry is
+    /// configured but unreadable, or the backend is not supported.
+    pub fn new(config: Config) -> Result<Self> {
+        let paths = Paths::resolve(&config)?;
+        std::fs::create_dir_all(&paths.state_dir)
+            .with_context(|| format!("cannot create {}", paths.state_dir.display()))?;
+        std::fs::create_dir_all(&paths.cache_dir)
+            .with_context(|| format!("cannot create {}", paths.cache_dir.display()))?;
+        let state = StateStore::open(paths.database())
+            .with_context(|| format!("cannot open {}", paths.database().display()))?;
+        let backend: Box<dyn PackageBackend> = Box::new(NixBackend::new(NixConfig {
+            binary: config.backend.nix_binary.clone(),
+            command_timeout: std::time::Duration::from_secs(config.backend.command_timeout_secs),
+            ..NixConfig::default()
+        }));
+        let registry = match &config.paths.registry {
+            Some(root) => Some(
+                LocalRegistry::open(root)
+                    .with_context(|| format!("cannot read registry at {root}"))?,
+            ),
+            None => None,
+        };
+        Ok(Self {
+            config,
+            paths,
+            state,
+            backend,
+            registry,
+        })
+    }
+
+    /// Configuration in use.
+    #[must_use]
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    /// Directories in use.
+    #[must_use]
+    pub fn paths(&self) -> &Paths {
+        &self.paths
+    }
+
+    /// The state store.
+    #[must_use]
+    pub fn state(&self) -> &StateStore {
+        &self.state
+    }
+
+    /// The backend.
+    #[must_use]
+    pub fn backend(&self) -> &dyn PackageBackend {
+        self.backend.as_ref()
+    }
+
+    /// The local registry, or an error explaining how to configure one.
+    ///
+    /// # Errors
+    /// When no `paths.registry` is configured.
+    pub fn registry(&self) -> Result<&LocalRegistry> {
+        self.registry.as_ref().ok_or_else(|| {
+            anyhow::anyhow!(
+                "no package source configured; set `paths.registry` in {}",
+                self.paths.config_file.display()
+            )
+        })
+    }
+
+    /// The registry, if one is configured.
+    #[must_use]
+    pub fn registry_opt(&self) -> Option<&LocalRegistry> {
+        self.registry.as_ref()
+    }
+
+    /// The user profile named by the configuration (or the `--profile` override).
+    ///
+    /// # Errors
+    /// When the profile name is invalid.
+    pub fn user_profile(&self, name: &str) -> Result<nexa_backend::ProfileRef> {
+        let path = self.paths.layout().user_profile(name)?;
+        Ok(nexa_backend::ProfileRef::new(
+            path,
+            nexa_backend::model::Scope::User,
+        ))
+    }
+
+    /// The canonical system name of this machine (`x86_64-linux`).
+    #[must_use]
+    pub fn system(&self) -> String {
+        format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS)
+    }
+
+    /// The registry root, if any, for error messages.
+    #[must_use]
+    pub fn registry_root(&self) -> Option<&Path> {
+        self.registry.as_ref().map(LocalRegistry::root)
+    }
+}
+
+/// Validate that a profile name is a user profile name, not a path.
+///
+/// # Errors
+/// When the name is empty, too long, or contains anything but `a-z`, `0-9` and `-`.
+pub fn validate_profile_name(name: &str) -> Result<()> {
+    if name.is_empty() {
+        bail!("profile name must not be empty");
+    }
+    if name.len() > 32 {
+        bail!("profile name must be at most 32 characters");
+    }
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        bail!("profile name may contain only lowercase letters, digits and '-'");
+    }
+    if name.starts_with('-') || name.ends_with('-') {
+        bail!("profile name must start and end with a letter or digit");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    #[test]
+    fn accepts_ordinary_profile_names() {
+        for name in ["default", "work", "a1", "my-profile"] {
+            assert!(validate_profile_name(name).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn rejects_paths_and_odd_names() {
+        for name in ["", "Work", "a/b", "..", "-x", "x-", "a_b"] {
+            assert!(validate_profile_name(name).is_err(), "{name} should be rejected");
+        }
+    }
+
+    #[test]
+    fn paths_prefer_explicit_configuration() {
+        let config = Config::parse(
+            "[paths]\nstate_dir = \"/tmp/nexa-test-state\"\ncache_dir = \"/tmp/nexa-test-cache\"",
+        )
+        .unwrap();
+        let paths = Paths::resolve(&config).unwrap();
+        assert_eq!(paths.state_dir, PathBuf::from("/tmp/nexa-test-state"));
+        assert_eq!(paths.cache_dir, PathBuf::from("/tmp/nexa-test-cache"));
+        assert!(paths.database().ends_with("state.sqlite3"));
+    }
+}

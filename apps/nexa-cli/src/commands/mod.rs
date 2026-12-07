@@ -1,6 +1,7 @@
-//! One module per command. Each module parses nothing: `cli.rs` does that, and hands the
-//! module plain values. That keeps argument handling testable separately from behaviour and
-//! keeps business logic out of the CLI.
+//! One module per command.
+//!
+//! Each module parses nothing: `cli.rs` does that and hands the module plain values. Argument
+//! handling stays testable separately from behaviour, and business logic stays out of the CLI.
 
 pub mod clean;
 pub mod deps;

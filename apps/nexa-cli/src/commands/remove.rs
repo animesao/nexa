@@ -52,7 +52,7 @@ pub async fn run(
     if format.is_json() {
         output::json(&plan)?;
     } else {
-        print!("{}", plan.explain());
+        output::line(plan.explain().trim_end());
     }
     if dry_run {
         output::note("dry run: nothing was removed");
@@ -88,7 +88,7 @@ struct Progress;
 impl nexa_backend::model::ProgressSink for Progress {
     fn emit(&self, event: nexa_backend::model::ProgressEvent) {
         if let nexa_backend::model::ProgressEvent::Stage { message, .. } = event {
-            eprintln!("> {message}");
+            output::note(message);
         }
     }
 }

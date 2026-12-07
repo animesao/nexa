@@ -105,11 +105,7 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
         }
         Command::Verify => commands::verify::run(&ctx, &profile, format)
             .await
-            .map(|report| {
-                if report.is_healthy() {
-                    ()
-                }
-            }),
+            .map(|_report| ()),
         Command::Clean { dry_run } => commands::clean::run(&ctx, &profile, dry_run, format).await,
         Command::Doctor => {
             let report = commands::doctor::run(&ctx, &profile, format).await?;

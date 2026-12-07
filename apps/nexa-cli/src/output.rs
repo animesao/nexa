@@ -4,6 +4,11 @@
 //! `nexa list --json | jq` both work. Everything here is plain text or JSON; no terminal-
 //! control sequences are emitted, which keeps logs usable in CI and in pipes.
 
+// This module *is* the program's terminal output: `print!`/`eprintln!` are the point of it, and
+// routing every line through a writer would add a failure mode (`BrokenPipe` on `nexa list |
+// head`) to the one place users notice it least.
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
 use serde::Serialize;
 
 /// Whether the caller asked for machine-readable output.
@@ -41,11 +46,6 @@ pub fn json<T: Serialize>(value: &T) -> anyhow::Result<()> {
 
 /// Print a line to stdout.
 pub fn line(text: impl std::fmt::Display) {
-    println!("{text}");
-}
-
-/// Print a section heading.
-pub fn heading(text: &str) {
     println!("{text}");
 }
 

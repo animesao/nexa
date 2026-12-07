@@ -52,6 +52,9 @@ pub struct PathsConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BackendConfig {
+    // The three `fn` defaults below exist for serde's `#[serde(default = "…")]`, which cannot
+    // refer to `Default::default`; the struct's own `Default` is spelled out for clarity.
+
     /// Backend name. Only `nix` is implemented.
     #[serde(default = "default_backend")]
     pub name: String,
@@ -64,7 +67,7 @@ pub struct BackendConfig {
 }
 
 /// Trust policy overrides, all defaulting to the conservative choice.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PolicyConfig {
     /// Allow packages marked unfree or restricted.
@@ -100,26 +103,6 @@ fn default_nix_binary() -> String {
 
 fn default_timeout() -> u64 {
     60 * 60
-}
-
-impl Default for BackendConfig {
-    fn default() -> Self {
-        Self {
-            name: default_backend(),
-            nix_binary: default_nix_binary(),
-            command_timeout_secs: default_timeout(),
-        }
-    }
-}
-
-impl Default for PolicyConfig {
-    fn default() -> Self {
-        Self {
-            allow_unfree: false,
-            allow_community: false,
-            allow_channels: Vec::new(),
-        }
-    }
 }
 
 impl Default for Config {
@@ -269,5 +252,15 @@ allow_channels = ["testing", "edge"]
         let path = dir.path().join("config.toml");
         std::fs::create_dir(&path).unwrap();
         assert!(Config::load(&path).is_err());
+    }
+}
+
+impl Default for BackendConfig {
+    fn default() -> Self {
+        Self {
+            name: default_backend(),
+            nix_binary: default_nix_binary(),
+            command_timeout_secs: default_timeout(),
+        }
     }
 }

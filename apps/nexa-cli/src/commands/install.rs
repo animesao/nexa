@@ -103,7 +103,7 @@ pub async fn run(
             "steps": steps,
         }))?;
     } else {
-        print!("{}", plan.explain());
+        output::line(plan.explain().trim_end());
     }
 
     if !plan.changes_profile() {
@@ -189,12 +189,12 @@ impl nexa_backend::model::ProgressSink for Progress {
     fn emit(&self, event: nexa_backend::model::ProgressEvent) {
         match event {
             nexa_backend::model::ProgressEvent::Stage { message, .. } => {
-                eprintln!("> {message}");
+                output::note(message);
             }
             nexa_backend::model::ProgressEvent::StageDone { .. } => {}
             nexa_backend::model::ProgressEvent::Progress { done, total, .. } => {
                 if let Some(total) = total {
-                    eprintln!("  {}/{}", done.unwrap_or(0), total);
+                    output::note(format!("  {}/{}", done.unwrap_or(0), total));
                 }
             }
             nexa_backend::model::ProgressEvent::Diagnostic(line) => {

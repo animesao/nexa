@@ -348,7 +348,7 @@ mod tests {
         clippy::indexing_slicing
     )]
 
-    use nexa_repository::testing::{FixtureRepo, write_manifest};
+    use nexa_repository::testing::FixtureRepo;
 
     use super::*;
 
@@ -388,7 +388,7 @@ mod tests {
     #[test]
     fn orders_dependencies_before_dependants() {
         let repo = repo();
-        write_manifest(
+        nexa_repository::testing::write_manifest(
             &repo,
             "prog",
             "1.0.0",
@@ -397,7 +397,7 @@ mod tests {
             &[("libx", DependencyKind::Runtime, None)],
             &[],
         );
-        write_manifest(
+        nexa_repository::testing::write_manifest(
             &repo,
             "libx",
             "2.0.0",
@@ -425,7 +425,7 @@ mod tests {
     #[test]
     fn detects_cycles() {
         let repo = repo();
-        write_manifest(
+        nexa_repository::testing::write_manifest(
             &repo,
             "a",
             "1.0.0",
@@ -434,7 +434,7 @@ mod tests {
             &[("b", DependencyKind::Runtime, None)],
             &[],
         );
-        write_manifest(
+        nexa_repository::testing::write_manifest(
             &repo,
             "b",
             "1.0.0",
@@ -505,7 +505,7 @@ mod tests {
     #[test]
     fn detects_conflicts_with_the_plan_and_with_installed_packages() {
         let repo = repo();
-        write_manifest(
+        nexa_repository::testing::write_manifest(
             &repo,
             "old-shell",
             "1.0.0",
@@ -543,7 +543,7 @@ mod tests {
     #[test]
     fn refuses_unpinned_local_builds() {
         let repo = repo();
-        write_manifest_with_flake(
+        nexa_repository::testing::write_manifest_with_flake(
             &repo,
             "local-build",
             "1.0.0",
@@ -576,27 +576,4 @@ mod tests {
         assert_eq!((installs, upgrades, removals), (1, 0, 0));
     }
 
-    fn write_manifest(
-        repo: &FixtureRepo,
-        id: &str,
-        version: &str,
-        channel: &str,
-        systems: &[&str],
-        dependencies: &[(&str, DependencyKind, Option<&str>)],
-        conflicts: &[(&str, DependencyKind, Option<&str>)],
-    ) {
-        nexa_repository::testing::write_manifest(
-            repo,
-            id,
-            version,
-            channel,
-            systems,
-            dependencies,
-            conflicts,
-        );
-    }
-
-    fn write_manifest_with_flake(repo: &FixtureRepo, id: &str, version: &str, flake: &str) {
-        nexa_repository::testing::write_manifest_with_flake(repo, id, version, flake);
-    }
 }

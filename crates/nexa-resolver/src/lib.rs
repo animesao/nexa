@@ -2,7 +2,7 @@
 //!
 //! ```
 //! # use nexa_resolver::{Plan, Step, InstallReason};
-//! let plan = Plan::default();
+//! let plan = Plan::new(nexa_manifest::Channel::Stable, "x86_64-linux");
 //! assert!(plan.is_empty());
 //! ```
 

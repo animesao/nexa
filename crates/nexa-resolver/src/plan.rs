@@ -89,7 +89,7 @@ impl Step {
 }
 
 /// A complete plan.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     /// Channel the plan resolves against.
     pub channel: Channel,
@@ -97,6 +97,12 @@ pub struct Plan {
     pub system: String,
     /// Steps in application order.
     pub steps: Vec<Step>,
+}
+
+impl Default for Plan {
+    fn default() -> Self {
+        Self::new(Channel::Stable, "x86_64-linux")
+    }
 }
 
 impl Plan {

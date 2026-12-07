@@ -178,7 +178,7 @@ impl Repository {
         // re-formatting it would break the promise before it is even made.
         std::fs::write(&path, text).map_err(io(&path))?;
         Ok(PackageEntry {
-            id: id.clone(),
+            id,
             version: manifest.package.version.clone(),
             systems: manifest.compatibility.systems.clone(),
             manifest_sha256: Digest::sha256(text.as_bytes()).to_string(),
@@ -211,7 +211,12 @@ impl Repository {
             .position(|existing| existing.id == entry.id && existing.version == entry.version);
         match duplicate {
             Some(position) => {
-                let existing = &index.packages[position];
+                let existing = index.packages.get(position).ok_or_else(|| {
+                    PublishError::Refused {
+                        id: entry.id.clone(),
+                        reason: "the index changed while it was being read".into(),
+                    }
+                })?;
                 if existing.manifest_sha256 == entry.manifest_sha256
                     && existing.systems == entry.systems
                 {

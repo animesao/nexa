@@ -1,0 +1,25 @@
+//! Repository indexes, local registry and verified remote metadata.
+//!
+//! ```
+//! # use nexa_repository::{ChannelIndex, RepositoryIndex};
+//! let index = RepositoryIndex::parse(include_str!("../tests/fixtures/repository.json")).unwrap();
+//! assert_eq!(index.id, "nexa-official");
+//! ```
+
+#![deny(missing_docs)]
+#![forbid(unsafe_code)]
+
+pub mod cache;
+pub mod error;
+pub mod index;
+pub mod registry;
+pub mod source;
+
+#[doc(hidden)]
+pub mod testing;
+
+pub use cache::MetadataCache;
+pub use error::RepositoryError;
+pub use index::{ChannelIndex, PackageEntry, RepositoryIndex, RepositoryKind, FORMAT_VERSION};
+pub use registry::LocalRegistry;
+pub use source::{RemoteRepository, RepositorySource};

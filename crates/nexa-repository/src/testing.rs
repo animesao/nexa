@@ -252,6 +252,8 @@ fn write_manifest_inner(
         "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7".to_string(),
         ToString::to_string,
     );
+    // Nix attribute paths use underscores, package ids use hyphens.
+    let attribute = id.replace('-', "_");
     let systems_toml = systems
         .iter()
         .map(|s| format!("\"{s}\""))

@@ -282,9 +282,13 @@ impl PackageBackend for NullBackend {
                     id: "previous".into(),
                 })?,
         };
-        let snapshot = gens.get(target_index).cloned().ok_or_else(|| {
-            BackendError::NotFound { kind: "generation", id: "index".into() }
-        })?;
+        let snapshot = gens
+            .get(target_index)
+            .cloned()
+            .ok_or_else(|| BackendError::NotFound {
+                kind: "generation",
+                id: "index".into(),
+            })?;
         let number = gens.last().map_or(1, |g| g.number + 1);
         gens.push(GenState {
             number,

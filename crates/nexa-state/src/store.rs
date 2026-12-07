@@ -398,18 +398,27 @@ impl StateStore {
                 field: "trusted_keyids",
                 detail: e.to_string(),
             })?;
+        let fingerprints = serde_json::to_string(&record.root_fingerprints).map_err(|e| {
+            StateError::Decode {
+                field: "root_fingerprints",
+                detail: e.to_string(),
+            }
+        })?;
         self.conn()?
             .execute(
                 "INSERT INTO repositories
-                   (id, url, kind, channels, trusted_keyids, enabled, added_at, last_synced_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                   (id, url, kind, channels, trusted_keyids, enabled, added_at, last_synced_at,
+                    root_fingerprints, trust_on_first_use)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                  ON CONFLICT(id) DO UPDATE SET
                    url = excluded.url,
                    kind = excluded.kind,
                    channels = excluded.channels,
                    trusted_keyids = excluded.trusted_keyids,
                    enabled = excluded.enabled,
-                   last_synced_at = excluded.last_synced_at",
+                   last_synced_at = excluded.last_synced_at,
+                   root_fingerprints = excluded.root_fingerprints,
+                   trust_on_first_use = excluded.trust_on_first_use",
                 params![
                     record.id,
                     record.url,
@@ -418,7 +427,9 @@ impl StateStore {
                     keys,
                     i64::from(record.enabled),
                     record.added_at.to_rfc3339(),
-                    record.last_synced_at.map(|t| t.to_rfc3339())
+                    record.last_synced_at.map(|t| t.to_rfc3339()),
+                    fingerprints,
+                    i64::from(record.trust_on_first_use)
                 ],
             )
             .map_err(|e| StateError::db(&self.path, e))?;
@@ -433,7 +444,8 @@ impl StateStore {
         let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, url, kind, channels, trusted_keyids, enabled, added_at, last_synced_at
+                "SELECT id, url, kind, channels, trusted_keyids, enabled, added_at, last_synced_at,
+                        root_fingerprints, trust_on_first_use
                    FROM repositories ORDER BY id",
             )
             .map_err(|e| StateError::db(&self.path, e))?;
@@ -696,6 +708,7 @@ fn repository_row(row: &Row<'_>) -> rusqlite::Result<RepositoryRecord> {
     let keys: String = row.get(4)?;
     let added: String = row.get(6)?;
     let synced: Option<String> = row.get(7)?;
+    let fingerprints: String = row.get(8)?;
     Ok(RepositoryRecord {
         id: row.get(0)?,
         url: row.get(1)?,
@@ -705,6 +718,8 @@ fn repository_row(row: &Row<'_>) -> rusqlite::Result<RepositoryRecord> {
         enabled: row.get::<_, i64>(5)? != 0,
         added_at: parse_time(&added)?,
         last_synced_at: synced.as_deref().and_then(|t| parse_time(t).ok()),
+        root_fingerprints: serde_json::from_str(&fingerprints).unwrap_or_default(),
+        trust_on_first_use: row.get::<_, i64>(9)? != 0,
     })
 }
 
@@ -826,11 +841,15 @@ mod tests {
             enabled: true,
             added_at: Utc::now(),
             last_synced_at: None,
+            root_fingerprints: vec!["a".repeat(64)],
+            trust_on_first_use: true,
         };
         store.upsert_repository(&record).unwrap();
         let loaded = store.repositories().unwrap();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].channels, vec!["stable", "testing"]);
+        assert_eq!(loaded[0].root_fingerprints, vec!["a".repeat(64)]);
+        assert!(loaded[0].trust_on_first_use);
 
         store.touch_repository("official").unwrap();
         assert!(store.repositories().unwrap()[0].last_synced_at.is_some());

@@ -256,6 +256,10 @@ pub struct RepositoryRecord {
     pub added_at: DateTime<Utc>,
     /// Last successful sync.
     pub last_synced_at: Option<DateTime<Utc>>,
+    /// Root key fingerprints the user pinned when registering it.
+    pub root_fingerprints: Vec<String>,
+    /// Whether the user allowed the first root to be adopted without a pin.
+    pub trust_on_first_use: bool,
 }
 
 /// Trust state for one repository, as established by a successful `nexa sync`.

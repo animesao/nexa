@@ -70,6 +70,8 @@ pub struct SyncOutcome {
     pub bytes: u64,
     /// Whether the previous copy was already at these versions (a no-op refresh).
     pub up_to_date: bool,
+    /// The trust state to persist, so the next sync chains from the root this one accepted.
+    pub trust: nexa_state::RepositoryTrust,
 }
 
 /// Build the transport a URL authorises, refusing anything Nexa will not speak.
@@ -248,7 +250,15 @@ pub async fn sync(request: &SyncRequest) -> Result<SyncOutcome, SyncError> {
     let store = &request.store;
     let directory = store.commit(&id)?;
     let copy = VerifiedCopy::open(directory, &id)?;
-    let outcome = outcome_of(&copy, true, root_rotated, false);
+    let mut outcome = outcome_of(&copy, true, root_rotated, false);
+    outcome.trust = TrustState {
+        root: Some(read_root(copy.directory())?),
+        versions: outcome.versions.clone(),
+        pinned_fingerprints: state.pinned_fingerprints.clone(),
+        fetched_at: Some(outcome.synced_at),
+        trust_on_first_use: state.trust_on_first_use,
+    }
+    .encode()?;
     info!(
         repository = %id,
         files = outcome.files,
@@ -511,7 +521,12 @@ fn parse<T: serde::de::DeserializeOwned>(bytes: &[u8], role: &str) -> Result<T, 
     })
 }
 
-fn outcome_of(copy: &VerifiedCopy, changed: bool, root_rotated: bool, up_to_date: bool) -> SyncOutcome {
+fn outcome_of(
+    copy: &VerifiedCopy,
+    changed: bool,
+    root_rotated: bool,
+    up_to_date: bool,
+) -> SyncOutcome {
     let record = copy.record();
     SyncOutcome {
         id: record.repository.clone(),
@@ -525,5 +540,12 @@ fn outcome_of(copy: &VerifiedCopy, changed: bool, root_rotated: bool, up_to_date
         files: record.files,
         bytes: record.bytes,
         up_to_date,
+        trust: nexa_state::RepositoryTrust {
+            trusted_root: None,
+            versions: None,
+            metadata_fetched_at: Some(record.synced_at),
+            root_fingerprints: Vec::new(),
+            trust_on_first_use: false,
+        },
     }
 }

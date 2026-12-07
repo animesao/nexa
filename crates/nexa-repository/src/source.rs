@@ -120,7 +120,7 @@ impl RemoteRepository {
             fetcher,
             cache,
             trusted_root,
-            versions,
+            versions: std::sync::Mutex::new(versions),
         })
     }
 
@@ -194,7 +194,7 @@ impl RemoteRepository {
                 tuf::verify_root(
                     &candidate,
                     Some(&self.trusted_root),
-                    self.versions.root,
+                    self.trusted().root,
                     now,
                 )?
             }

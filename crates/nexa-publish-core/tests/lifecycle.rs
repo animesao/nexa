@@ -163,6 +163,7 @@ fn republishing_identical_content_is_a_no_op() {
     let repo = repository(dir.path());
     let text = manifest("1.0.0", "testing");
     publish_to(&keys, &repo, &text, Channel::Testing).unwrap();
+    publish_to(&keys, &repo, &text, Channel::Stable).unwrap();
     let second = publish_to(&keys, &repo, &text, Channel::Testing).unwrap();
     assert!(
         !second.changed,

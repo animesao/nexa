@@ -250,16 +250,23 @@ pub fn resign(
 
     // A package published to two channels has one manifest and two index entries. The targets
     // document is keyed by path, so signing every (channel, entry) pair as-is would emit the same
-    // id twice; the digest is identical, so keeping the first is keeping the file's identity.
-    targets.sort_by(|left, right| left.id.cmp(&right.id));
-    targets.dedup_by(|next, kept| {
-        debug_assert_eq!(
-            next.sha256, kept.sha256,
-            "two channels disagree about {}",
-            kept.id
-        );
-        next.id == kept.id
-    });
+    // id twice. Two channels must also agree about the bytes: if they do not, one of them already
+    // served something a client would treat as the other, which is the substitution this pipeline
+    // exists to prevent.
+    let mut unique: Vec<TargetEntry> = Vec::with_capacity(targets.len());
+    for target in targets {
+        match unique.iter().find(|kept| kept.id == target.id) {
+            Some(kept) if kept.sha256 != target.sha256 => {
+                return Err(PublishError::Refused {
+                    id: target.id.clone(),
+                    reason: "two channels publish different bytes for the same manifest".into(),
+                });
+            }
+            Some(_) => {}
+            None => unique.push(target),
+        }
+    }
+    let targets = unique;
 
     let previous = previous_versions(repository);
     let chain = sign_chain(

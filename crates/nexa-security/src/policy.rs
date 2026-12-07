@@ -38,7 +38,7 @@ pub struct RepositoryTrust {
 impl Default for TrustPolicy {
     fn default() -> Self {
         Self {
-            allowed_channels: ["stable".to_string()].into_iter().collect(),
+            allowed_channels: std::iter::once("stable".to_string()).collect(),
             allow_community: false,
             allow_unfree: false,
             max_metadata_age_secs: 7 * 24 * 3600,

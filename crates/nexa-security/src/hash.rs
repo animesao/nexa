@@ -202,7 +202,8 @@ fn base64_encode(input: &[u8]) -> String {
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
         let mut buffer = [0_u8; 3];
-        buffer[..chunk.len()].copy_from_slice(chunk);
+        let slot = buffer.get_mut(..chunk.len()).unwrap_or(&mut []);
+        slot.copy_from_slice(chunk);
         let n = (u32::from(buffer[0]) << 16) | (u32::from(buffer[1]) << 8) | u32::from(buffer[2]);
         let sextets = [(n >> 18) & 63, (n >> 12) & 63, (n >> 6) & 63, n & 63];
         for (index, sextet) in sextets.iter().enumerate() {
@@ -238,7 +239,8 @@ fn base64_decode(input: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(values.len() * 3 / 4);
     for chunk in values.chunks(4) {
         let mut quad = [0_u8; 4];
-        quad[..chunk.len()].copy_from_slice(chunk);
+        let slot = quad.get_mut(..chunk.len()).unwrap_or(&mut []);
+        slot.copy_from_slice(chunk);
         let n = (u32::from(quad[0]) << 18)
             | (u32::from(quad[1]) << 12)
             | (u32::from(quad[2]) << 6)

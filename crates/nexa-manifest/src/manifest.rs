@@ -225,7 +225,7 @@ pub struct Build {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<Source>,
     /// Whether the package needs an unfree licence exception at build time.
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unfree: bool,
     /// Build inputs captured at publish time (`nix flake metadata --json`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -234,10 +234,6 @@ pub struct Build {
 
 fn default_backend() -> String {
     "nix".to_string()
-}
-
-fn is_false(v: &bool) -> bool {
-    !*v
 }
 
 /// `[metadata]` — community and catalogue information.

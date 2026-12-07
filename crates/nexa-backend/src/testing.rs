@@ -150,12 +150,14 @@ impl PackageBackend for NullBackend {
             .builds
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) += 1;
-        if let Some(message) = self
-            .fail_next_build
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
+        let queued_failure = {
+            let mut slot = self
+                .fail_next_build
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            slot.take()
+        };
+        if let Some(message) = queued_failure {
             return Err(BackendError::CommandFailed {
                 program: "null-build".into(),
                 args: vec![request.spec.attribute.clone()],
@@ -186,7 +188,7 @@ impl PackageBackend for NullBackend {
         self.ensure_profile(&request.profile);
         let before = self.current_packages(&request.profile)?;
         let mut after = before.clone();
-        after.extend(request.packages.iter().map(|p| p.to_string()));
+        after.extend(request.packages.iter().map(ToString::to_string));
         let added = after.difference(&before).count();
         let generation = self.push_generation(&request.profile, after)?;
         Ok(AppliedChange {
@@ -280,7 +282,9 @@ impl PackageBackend for NullBackend {
                     id: "previous".into(),
                 })?,
         };
-        let snapshot = gens[target_index].clone();
+        let snapshot = gens.get(target_index).cloned().ok_or_else(|| {
+            BackendError::NotFound { kind: "generation", id: "index".into() }
+        })?;
         let number = gens.last().map_or(1, |g| g.number + 1);
         gens.push(GenState {
             number,

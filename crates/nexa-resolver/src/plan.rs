@@ -80,7 +80,7 @@ impl Step {
     /// The package id this step concerns.
     #[must_use]
     pub fn package(&self) -> &str {
-        let Step::Change(change) = self;
+        let Self::Change(change) = self;
         match change {
             SystemChange::Install { node, .. } | SystemChange::Upgrade { node, .. } => &node.id,
             SystemChange::Keep { id, .. } | SystemChange::Remove { id, .. } => id,
@@ -123,10 +123,9 @@ impl Plan {
     }
 
     /// Steps that actually mutate the profile.
-    #[must_use]
     pub fn mutations(&self) -> impl Iterator<Item = &Step> {
         self.steps.iter().filter(|step| {
-            let Step::Change(change) = step;
+            let Self::Change(change) = step;
             !matches!(change, SystemChange::Keep { .. })
         })
     }
@@ -144,7 +143,7 @@ impl Plan {
         let mut upgrades = 0;
         let mut removals = 0;
         for step in &self.steps {
-            let Step::Change(change) = step;
+            let Self::Change(change) = step;
             match change {
                 SystemChange::Install { .. } => installs += 1,
                 SystemChange::Upgrade { .. } => upgrades += 1,
@@ -165,7 +164,7 @@ impl Plan {
             return out;
         }
         for step in &self.steps {
-            let Step::Change(change) = step;
+            let Self::Change(change) = step;
             match change {
                 SystemChange::Install { node, reason } => {
                     let _ = writeln!(

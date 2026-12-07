@@ -79,6 +79,141 @@ impl InstalledState {
     }
 }
 
+/// Resolution state for one `plan()` call.
+///
+/// Bundling the graph, the cycle stack and the resolved manifests keeps [`Walk::visit`] a plain
+/// recursive method rather than a function with eight parameters, and it makes the intermediate
+/// state impossible to observe from outside the resolver.
+#[derive(Debug)]
+struct Walk<'r, 'a> {
+    resolver: &'r Resolver<'a>,
+    installed: &'r InstalledState,
+    graph: ResolutionGraph,
+    visiting: Vec<String>,
+    resolved: BTreeMap<String, (Manifest, PackageEntry, Channel)>,
+}
+
+impl<'r, 'a> Walk<'r, 'a> {
+    fn new(resolver: &'r Resolver<'a>, installed: &'r InstalledState) -> Self {
+        Self {
+            resolver,
+            installed,
+            graph: ResolutionGraph::default(),
+            visiting: Vec::new(),
+            resolved: BTreeMap::new(),
+        }
+    }
+
+    fn visit(
+        &mut self,
+        request: &Request,
+        parent: Option<&str>,
+        depth: usize,
+    ) -> Result<(), ResolverError> {
+        if depth > MAX_DEPTH {
+            return Err(ResolverError::TooDeep(MAX_DEPTH));
+        }
+        if let Some(position) = self.visiting.iter().position(|id| id == &request.id) {
+            let mut chain: Vec<String> = self.visiting.get(position..).unwrap_or_default().to_vec();
+            chain.push(request.id.clone());
+            return Err(ResolverError::Cycle { chain });
+        }
+        if self.graph.contains(&request.id) {
+            // Already resolved: check the requirement is satisfied by the chosen version.
+            if let (Some(requirement), Some(version)) = (
+                request.requirement.as_deref(),
+                self.graph.version_of(&request.id),
+            ) {
+                if !requirement_matches(requirement, version) {
+                    return Err(ResolverError::NoMatchingVersion {
+                        id: request.id.clone(),
+                        requirement: requirement.to_string(),
+                        available: version.to_string(),
+                    });
+                }
+            }
+            return Ok(());
+        }
+
+        let resolver = self.resolver;
+        let (channel, entry) = resolver
+            .registry
+            .resolve(
+                &request.id,
+                resolver.channel,
+                &resolver.system,
+                resolver.allow_fallback,
+            )
+            .map_err(map_lookup_error)?;
+        let entry = entry.clone();
+
+        // A package that conflicts with something already installed or already planned is
+        // rejected before it ever reaches the plan, whatever order it was requested in.
+        Self::check_new_node_conflicts(
+            &request.id,
+            &resolver.registry.manifest(&entry)?,
+            self.installed,
+            &self.graph,
+        )?;
+
+        if let Some(requirement) = &request.requirement {
+            if !requirement_matches(requirement, &entry.version) {
+                let available = resolver
+                    .registry
+                    .versions(&request.id)
+                    .iter()
+                    .map(|(_, e)| e.version.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return Err(ResolverError::NoMatchingVersion {
+                    id: request.id.clone(),
+                    requirement: requirement.clone(),
+                    available,
+                });
+            }
+        }
+
+        let manifest = resolver.registry.manifest(&entry)?;
+        check_identity(&manifest, &entry)?;
+        Self::check_reproducible(&manifest)?;
+        self.resolved.insert(
+            request.id.clone(),
+            (manifest.clone(), entry.clone(), channel),
+        );
+
+        self.visiting.push(request.id.clone());
+        for dependency in &manifest.dependencies {
+            if dependency.kind != DependencyKind::Runtime {
+                continue;
+            }
+            let child = Request {
+                id: dependency.id.to_string(),
+                requirement: dependency.version.clone(),
+            };
+            self.visit(&child, Some(&request.id), depth + 1)?;
+        }
+        self.visiting.pop();
+
+        self.graph.insert(ResolvedNode {
+            id: request.id.clone(),
+            version: entry.version.clone(),
+            manifest_path: entry.manifest_path.clone(),
+            repository: self.resolver.registry.descriptor().id.clone(),
+            channel: channel.to_string(),
+            dependencies: manifest
+                .dependencies
+                .iter()
+                .filter(|d| d.kind == DependencyKind::Runtime)
+                .map(|d| d.id.to_string())
+                .collect(),
+            requested: parent.is_none(),
+        });
+        debug!(id = %request.id, version = %entry.version, "resolved");
+        Ok(())
+    }
+
+}
+
 /// Resolver over one registry.
 #[derive(Debug)]
 pub struct Resolver<'a> {
@@ -119,24 +254,13 @@ impl<'a> Resolver<'a> {
             return Ok(Plan::new(self.channel, self.system.clone()));
         }
 
-        let mut graph = ResolutionGraph::default();
-        let mut visiting: Vec<String> = Vec::new();
-        let mut resolved: BTreeMap<String, (Manifest, PackageEntry, Channel)> = BTreeMap::new();
-
+        let mut walk = Walk::new(self, installed);
         for request in requests {
-            self.visit(
-                request,
-                None,
-                &mut graph,
-                &mut visiting,
-                &mut resolved,
-                installed,
-                0,
-            )?;
+            walk.visit(request, None, 0)?;
         }
+        Self::check_conflicts(&walk.resolved, installed)?;
 
-        self.check_conflicts(&resolved, installed)?;
-
+        let graph = walk.graph;
         let mut plan = Plan::new(self.channel, self.system.clone());
         for id in graph.order() {
             let node = graph
@@ -176,121 +300,7 @@ impl<'a> Resolver<'a> {
         Ok(plan)
     }
 
-    fn visit(
-        &self,
-        request: &Request,
-        parent: Option<&str>,
-        graph: &mut ResolutionGraph,
-        visiting: &mut Vec<String>,
-        resolved: &mut BTreeMap<String, (Manifest, PackageEntry, Channel)>,
-        installed: &InstalledState,
-        depth: usize,
-    ) -> Result<(), ResolverError> {
-        if depth > MAX_DEPTH {
-            return Err(ResolverError::TooDeep(MAX_DEPTH));
-        }
-        if let Some(position) = visiting.iter().position(|id| id == &request.id) {
-            let mut chain: Vec<String> = visiting.get(position..).unwrap_or_default().to_vec();
-            chain.push(request.id.clone());
-            return Err(ResolverError::Cycle { chain });
-        }
-        if graph.contains(&request.id) {
-            // Already resolved: check the requirement is satisfied by the chosen version.
-            if let (Some(requirement), Some(version)) = (
-                request.requirement.as_deref(),
-                graph.version_of(&request.id),
-            ) {
-                if !requirement_matches(requirement, version) {
-                    return Err(ResolverError::NoMatchingVersion {
-                        id: request.id.clone(),
-                        requirement: requirement.to_string(),
-                        available: version.to_string(),
-                    });
-                }
-            }
-            return Ok(());
-        }
-
-        let (channel, entry) = self
-            .registry
-            .resolve(&request.id, self.channel, &self.system, self.allow_fallback)
-            .map_err(map_lookup_error)?;
-        let entry = entry.clone();
-
-        // A package that conflicts with something already installed or already planned is
-        // rejected before it ever reaches the plan, whatever order it was requested in.
-        self.check_new_node_conflicts(
-            &request.id,
-            &self.registry.manifest(&entry)?,
-            installed,
-            graph,
-        )?;
-
-        if let Some(requirement) = &request.requirement {
-            if !requirement_matches(requirement, &entry.version) {
-                let available = self
-                    .registry
-                    .versions(&request.id)
-                    .iter()
-                    .map(|(_, e)| e.version.to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                return Err(ResolverError::NoMatchingVersion {
-                    id: request.id.clone(),
-                    requirement: requirement.clone(),
-                    available,
-                });
-            }
-        }
-
-        let manifest = self.registry.manifest(&entry)?;
-        check_identity(&manifest, &entry)?;
-        self.check_reproducible(&manifest)?;
-        resolved.insert(
-            request.id.clone(),
-            (manifest.clone(), entry.clone(), channel),
-        );
-
-        visiting.push(request.id.clone());
-        for dependency in &manifest.dependencies {
-            if dependency.kind != DependencyKind::Runtime {
-                continue;
-            }
-            let child = Request {
-                id: dependency.id.to_string(),
-                requirement: dependency.version.clone(),
-            };
-            self.visit(
-                &child,
-                Some(&request.id),
-                graph,
-                visiting,
-                resolved,
-                installed,
-                depth + 1,
-            )?;
-        }
-        visiting.pop();
-
-        graph.insert(ResolvedNode {
-            id: request.id.clone(),
-            version: entry.version.clone(),
-            manifest_path: entry.manifest_path.clone(),
-            repository: self.registry.descriptor().id.clone(),
-            channel: channel.to_string(),
-            dependencies: manifest
-                .dependencies
-                .iter()
-                .filter(|d| d.kind == DependencyKind::Runtime)
-                .map(|d| d.id.to_string())
-                .collect(),
-            requested: parent.is_none(),
-        });
-        debug!(id = %request.id, version = %entry.version, "resolved");
-        Ok(())
-    }
-
-    fn check_reproducible(&self, manifest: &Manifest) -> Result<(), ResolverError> {
+    fn check_reproducible(manifest: &Manifest) -> Result<(), ResolverError> {
         if manifest.build.flake.is_local() {
             return Err(ResolverError::NotReproducible {
                 id: manifest.package.id.to_string(),
@@ -307,7 +317,6 @@ impl<'a> Resolver<'a> {
     }
 
     fn check_new_node_conflicts(
-        &self,
         id: &str,
         manifest: &Manifest,
         installed: &InstalledState,
@@ -335,7 +344,6 @@ impl<'a> Resolver<'a> {
     }
 
     fn check_conflicts(
-        &self,
         resolved: &BTreeMap<String, (Manifest, PackageEntry, Channel)>,
         installed: &InstalledState,
     ) -> Result<(), ResolverError> {

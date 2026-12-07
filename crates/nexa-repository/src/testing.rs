@@ -71,7 +71,6 @@ categories = ["development"]
 #[derive(Debug)]
 pub struct FixtureRepo {
     dir: tempfile::TempDir,
-    indexes: std::sync::Mutex<BTreeMap<Channel, ChannelIndex>>,
 }
 
 impl Default for FixtureRepo {
@@ -137,11 +136,7 @@ impl FixtureRepo {
         }
         std::fs::write(root.join("stable").join("README.md"), "fixture\n").ok();
 
-        let indexes = std::sync::Mutex::new(BTreeMap::from([
-            (Channel::Stable, stable),
-            (Channel::Testing, testing),
-        ]));
-        Self { dir, indexes }
+        Self { dir }
     }
 
     /// The repository root.
@@ -187,7 +182,7 @@ fn write_package(
     }
 }
 
-/// Append a manifest to the fixture repository and refresh both indexes.
+/// Append a manifest to the fixture repository and update the channel index.
 ///
 /// The fixture is the shared contract test bed for the resolver and transaction tests, so
 /// this helper is part of the (doc-hidden) public surface of the crate.
@@ -338,20 +333,5 @@ impl FixtureRepo {
             serde_json::to_string_pretty(&index).expect("serialise index"),
         )
         .expect("write index");
-    }
-
-    /// Rewrite index files from the in-memory state.
-    pub fn rebuild_indexes(&self) {
-        let indexes = self
-            .indexes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for (channel, index) in indexes.iter() {
-            std::fs::write(
-                self.path().join(channel.as_str()).join("index.json"),
-                serde_json::to_string_pretty(index).expect("serialise index"),
-            )
-            .expect("write index");
-        }
     }
 }

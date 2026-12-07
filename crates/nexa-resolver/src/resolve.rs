@@ -472,7 +472,6 @@ mod tests {
             &[],
             &[],
         );
-        repo.rebuild_indexes();
 
         let plan = plan_for(&repo, &["prog"]).unwrap();
         let ids: Vec<&str> = plan.steps.iter().map(Step::package).collect();
@@ -509,7 +508,6 @@ mod tests {
             &[("liba", DependencyKind::Runtime, None)],
             &[],
         );
-        repo.rebuild_indexes();
         let err = plan_for(&repo, &["liba"]).unwrap_err();
         match err {
             ResolverError::Cycle { chain } => {
@@ -589,7 +587,6 @@ mod tests {
             &[],
             &[("bash", DependencyKind::Conflict, None)],
         );
-        repo.rebuild_indexes();
 
         let registry = LocalRegistry::open(repo.path()).unwrap();
         let resolver = Resolver::new(&registry, Channel::Stable, "x86_64-linux", false);
@@ -624,7 +621,6 @@ mod tests {
             "1.0.0",
             "path:/home/user/src/local-build",
         );
-        repo.rebuild_indexes();
         let err = plan_for(&repo, &["local-build"]).unwrap_err();
         assert!(matches!(err, ResolverError::NotReproducible { .. }));
     }

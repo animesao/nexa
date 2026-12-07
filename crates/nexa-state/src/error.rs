@@ -61,6 +61,9 @@ pub enum StateError {
 
 impl StateError {
     pub(crate) fn db(path: &std::path::Path, source: rusqlite::Error) -> Self {
-        Self::Database { path: path.to_path_buf(), source }
+        Self::Database {
+            path: path.to_path_buf(),
+            source,
+        }
     }
 }

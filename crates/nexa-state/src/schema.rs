@@ -45,7 +45,10 @@ mod tests {
         std::env::remove_var("NEXA_STATE_DIR");
         std::env::remove_var("XDG_STATE_HOME");
         std::env::set_var("HOME", "/home/tester");
-        assert_eq!(default_state_dir().unwrap(), PathBuf::from("/home/tester/.local/state/nexa"));
+        assert_eq!(
+            default_state_dir().unwrap(),
+            PathBuf::from("/home/tester/.local/state/nexa")
+        );
         std::env::set_var("XDG_STATE_HOME", "/xdg");
         assert_eq!(default_state_dir().unwrap(), PathBuf::from("/xdg/nexa"));
         std::env::set_var("NEXA_STATE_DIR", "/custom");

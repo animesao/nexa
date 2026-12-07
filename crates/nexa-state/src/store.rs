@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
-use rusqlite::{params, Connection, OptionalExtension as _, Row};
+use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
 use crate::error::StateError;
 use crate::history::{
@@ -31,8 +31,10 @@ impl StateStore {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StateError> {
         let path = path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| StateError::Database { path: path.clone(), source: rusqlite::Error::InvalidPath(e.to_string().into()) })?;
+            std::fs::create_dir_all(parent).map_err(|e| StateError::Database {
+                path: path.clone(),
+                source: rusqlite::Error::InvalidPath(e.to_string().into()),
+            })?;
         }
         let mut conn = Connection::open(&path).map_err(|e| StateError::db(&path, e))?;
         Self::configure(&conn, &path)?;
@@ -56,9 +58,12 @@ impl StateStore {
         // WAL keeps readers (a GUI, a second CLI) from blocking writers; `busy_timeout`
         // makes short overlapping CLI invocations wait instead of failing.
         let _ = conn.pragma_update(None, "journal_mode", "WAL");
-        conn.pragma_update(None, "foreign_keys", "ON").map_err(|e| StateError::db(path, e))?;
-        conn.pragma_update(None, "synchronous", "NORMAL").map_err(|e| StateError::db(path, e))?;
-        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| StateError::db(path, e))?;
+        conn.pragma_update(None, "foreign_keys", "ON")
+            .map_err(|e| StateError::db(path, e))?;
+        conn.pragma_update(None, "synchronous", "NORMAL")
+            .map_err(|e| StateError::db(path, e))?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(|e| StateError::db(path, e))?;
         Ok(())
     }
 
@@ -141,7 +146,10 @@ impl StateStore {
             )
             .map_err(|e| StateError::db(&self.path, e))?;
         if changed == 0 {
-            return Err(StateError::NotFound { entity: "running operation", id: operation.to_string() });
+            return Err(StateError::NotFound {
+                entity: "running operation",
+                id: operation.to_string(),
+            });
         }
         Ok(())
     }
@@ -151,7 +159,10 @@ impl StateStore {
     /// # Errors
     /// [`StateError::NotFound`] if the operation does not exist.
     pub fn record_items(&self, operation: i64, items: &[OperationItem]) -> Result<(), StateError> {
-        let tx = self.conn.unchecked_transaction().map_err(|e| StateError::db(&self.path, e))?;
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| StateError::db(&self.path, e))?;
         for (position, item) in items.iter().enumerate() {
             tx.execute(
                 "INSERT INTO operation_items
@@ -238,7 +249,10 @@ impl StateStore {
             )
             .map_err(|e| StateError::db(&self.path, e))?;
         if changed == 0 {
-            return Err(StateError::NotFound { entity: "operation", id: operation.to_string() });
+            return Err(StateError::NotFound {
+                entity: "operation",
+                id: operation.to_string(),
+            });
         }
         Ok(())
     }
@@ -290,7 +304,10 @@ impl StateStore {
             })
             .optional()
             .map_err(|e| StateError::db(&self.path, e))?
-            .ok_or_else(|| StateError::NotFound { entity: "operation", id: id.to_string() })?;
+            .ok_or_else(|| StateError::NotFound {
+                entity: "operation",
+                id: id.to_string(),
+            })?;
 
         let mut item_stmt = self
             .conn
@@ -314,7 +331,12 @@ impl StateStore {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| StateError::db(&self.path, e))?;
 
-        Ok(StoredOperation { entry, plan_json, error, items })
+        Ok(StoredOperation {
+            entry,
+            plan_json,
+            error,
+            items,
+        })
     }
 
     /// Find operations that were left `running` by an interrupted process.
@@ -326,7 +348,9 @@ impl StateStore {
             .conn
             .prepare("SELECT id FROM operations WHERE status = 'running' ORDER BY id")
             .map_err(|e| StateError::db(&self.path, e))?;
-        let rows = stmt.query_map([], |row| row.get::<_, i64>(0)).map_err(|e| StateError::db(&self.path, e))?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, i64>(0))
+            .map_err(|e| StateError::db(&self.path, e))?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row.map_err(|e| StateError::db(&self.path, e))?);
@@ -349,10 +373,15 @@ impl StateStore {
     /// # Errors
     /// Propagates SQL failures.
     pub fn upsert_repository(&self, record: &RepositoryRecord) -> Result<(), StateError> {
-        let channels = serde_json::to_string(&record.channels)
-            .map_err(|e| StateError::Decode { field: "channels", detail: e.to_string() })?;
-        let keys = serde_json::to_string(&record.trusted_keyids)
-            .map_err(|e| StateError::Decode { field: "trusted_keyids", detail: e.to_string() })?;
+        let channels = serde_json::to_string(&record.channels).map_err(|e| StateError::Decode {
+            field: "channels",
+            detail: e.to_string(),
+        })?;
+        let keys =
+            serde_json::to_string(&record.trusted_keyids).map_err(|e| StateError::Decode {
+                field: "trusted_keyids",
+                detail: e.to_string(),
+            })?;
         self.conn
             .execute(
                 "INSERT INTO repositories
@@ -412,7 +441,10 @@ impl StateStore {
             .execute("DELETE FROM repositories WHERE id = ?1", [id])
             .map_err(|e| StateError::db(&self.path, e))?;
         if changed == 0 {
-            return Err(StateError::NotFound { entity: "repository", id: id.to_string() });
+            return Err(StateError::NotFound {
+                entity: "repository",
+                id: id.to_string(),
+            });
         }
         Ok(())
     }
@@ -584,8 +616,12 @@ mod tests {
     #[test]
     fn records_a_complete_operation() {
         let store = store();
-        let id = store.begin_operation(OperationKind::Install, Scope::User, "{}", false).unwrap();
-        store.set_operation_profile(id, "/home/u/.local/state/nexa/profile", Some(3)).unwrap();
+        let id = store
+            .begin_operation(OperationKind::Install, Scope::User, "{}", false)
+            .unwrap();
+        store
+            .set_operation_profile(id, "/home/u/.local/state/nexa/profile", Some(3))
+            .unwrap();
         store
             .record_items(
                 id,
@@ -599,7 +635,9 @@ mod tests {
                 }],
             )
             .unwrap();
-        store.update_item_status(id, "firefox", "applied", None).unwrap();
+        store
+            .update_item_status(id, "firefox", "applied", None)
+            .unwrap();
         store
             .finish_operation_with_generation(id, OperationStatus::Succeeded, None, Some(4))
             .unwrap();
@@ -617,8 +655,12 @@ mod tests {
     fn history_is_newest_first_and_limited() {
         let store = store();
         for _ in 0..3 {
-            let id = store.begin_operation(OperationKind::Sync, Scope::User, "{}", false).unwrap();
-            store.finish_operation(id, OperationStatus::Succeeded, None).unwrap();
+            let id = store
+                .begin_operation(OperationKind::Sync, Scope::User, "{}", false)
+                .unwrap();
+            store
+                .finish_operation(id, OperationStatus::Succeeded, None)
+                .unwrap();
         }
         let history = store.history(2).unwrap();
         assert_eq!(history.len(), 2);
@@ -628,7 +670,9 @@ mod tests {
     #[test]
     fn failed_operations_keep_the_error() {
         let store = store();
-        let id = store.begin_operation(OperationKind::Install, Scope::User, "{}", false).unwrap();
+        let id = store
+            .begin_operation(OperationKind::Install, Scope::User, "{}", false)
+            .unwrap();
         store
             .finish_operation(id, OperationStatus::Failed, Some("build failed: boom"))
             .unwrap();
@@ -640,11 +684,16 @@ mod tests {
     #[test]
     fn unfinished_operations_are_discoverable() {
         let store = store();
-        let id = store.begin_operation(OperationKind::Install, Scope::User, "{}", false).unwrap();
+        let id = store
+            .begin_operation(OperationKind::Install, Scope::User, "{}", false)
+            .unwrap();
         assert_eq!(store.unfinished_operations().unwrap(), vec![id]);
         store.mark_recovered(id, "profile unchanged").unwrap();
         assert!(store.unfinished_operations().unwrap().is_empty());
-        assert_eq!(store.operation(id).unwrap().entry.status, OperationStatus::Recovered);
+        assert_eq!(
+            store.operation(id).unwrap().entry.status,
+            OperationStatus::Recovered
+        );
     }
 
     #[test]
@@ -668,7 +717,9 @@ mod tests {
         store.touch_repository("official").unwrap();
         assert!(store.repositories().unwrap()[0].last_synced_at.is_some());
 
-        store.store_trusted_metadata("official", "root", 1, b"{}", None).unwrap();
+        store
+            .store_trusted_metadata("official", "root", 1, b"{}", None)
+            .unwrap();
         let (version, bytes) = store.trusted_metadata("official", "root").unwrap().unwrap();
         assert_eq!(version, 1);
         assert_eq!(bytes, b"{}");
@@ -676,7 +727,12 @@ mod tests {
         store.remove_repository("official").unwrap();
         assert!(store.repositories().unwrap().is_empty());
         // Trusted metadata is removed with the repository (foreign key cascade).
-        assert!(store.trusted_metadata("official", "root").unwrap().is_none());
+        assert!(
+            store
+                .trusted_metadata("official", "root")
+                .unwrap()
+                .is_none()
+        );
         assert!(matches!(
             store.remove_repository("official"),
             Err(StateError::NotFound { .. })
@@ -692,7 +748,9 @@ mod tests {
     #[test]
     fn diagnostics_are_counted() {
         let store = store();
-        store.record_diagnostic("warn", "net", "offline", None).unwrap();
+        store
+            .record_diagnostic("warn", "net", "offline", None)
+            .unwrap();
         let since = Utc::now() - chrono::Duration::minutes(5);
         assert_eq!(store.diagnostic_count_since(since).unwrap(), 1);
     }
@@ -703,8 +761,12 @@ mod tests {
         let path = dir.path().join("nested/state.sqlite3");
         {
             let store = StateStore::open(&path).unwrap();
-            let id = store.begin_operation(OperationKind::Build, Scope::User, "{}", true).unwrap();
-            store.finish_operation(id, OperationStatus::Succeeded, None).unwrap();
+            let id = store
+                .begin_operation(OperationKind::Build, Scope::User, "{}", true)
+                .unwrap();
+            store
+                .finish_operation(id, OperationStatus::Succeeded, None)
+                .unwrap();
         }
         let store = StateStore::open(&path).unwrap();
         let history = store.history(10).unwrap();

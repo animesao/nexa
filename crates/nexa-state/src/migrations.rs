@@ -10,8 +10,10 @@ use rusqlite::Connection;
 use crate::error::StateError;
 
 /// Migrations, in order; index + 1 is the schema version they produce.
-pub const MIGRATIONS: &[(&str, &str)] =
-    &[("0001_initial", include_str!("../migrations/0001_initial.sql"))];
+pub const MIGRATIONS: &[(&str, &str)] = &[(
+    "0001_initial",
+    include_str!("../migrations/0001_initial.sql"),
+)];
 
 /// Highest schema version this build understands.
 pub const LATEST_SCHEMA: i64 = MIGRATIONS.len() as i64;
@@ -27,7 +29,11 @@ pub fn schema_version(conn: &Connection) -> Result<i64, rusqlite::Error> {
              applied_at TEXT NOT NULL
          );",
     )?;
-    conn.query_row("SELECT COALESCE(MAX(version), 0) FROM schema_migrations", [], |row| row.get(0))
+    conn.query_row(
+        "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+        [],
+        |row| row.get(0),
+    )
 }
 
 /// Apply every migration the database is missing.
@@ -38,7 +44,10 @@ pub fn schema_version(conn: &Connection) -> Result<i64, rusqlite::Error> {
 pub fn apply_migrations(conn: &mut Connection, path: &std::path::Path) -> Result<i64, StateError> {
     let current = schema_version(conn).map_err(|e| StateError::db(path, e))?;
     if current > LATEST_SCHEMA {
-        return Err(StateError::SchemaTooNew { found: current, supported: LATEST_SCHEMA });
+        return Err(StateError::SchemaTooNew {
+            found: current,
+            supported: LATEST_SCHEMA,
+        });
     }
     for (index, (name, sql)) in MIGRATIONS.iter().enumerate() {
         let version = index as i64 + 1;
@@ -54,7 +63,10 @@ pub fn apply_migrations(conn: &mut Connection, path: &std::path::Path) -> Result
             "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
             rusqlite::params![version, chrono::Utc::now().to_rfc3339()],
         )
-        .map_err(|e| StateError::Migration { version, detail: e.to_string() })?;
+        .map_err(|e| StateError::Migration {
+            version,
+            detail: e.to_string(),
+        })?;
         tx.commit().map_err(|e| StateError::db(path, e))?;
         tracing::debug!(version, name, "applied migration");
     }

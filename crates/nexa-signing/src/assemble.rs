@@ -282,8 +282,13 @@ impl SignedChain {
     /// [`SigningError::SelfVerification`] when the produced metadata would be rejected by a
     /// client. This is a bug in the producer, not in the operator's input.
     pub fn verify(&self, now: DateTime<Utc>) -> Result<(), SigningError> {
-        tuf::verify_root(&self.root, Some(&self.root.signed), Some(self.root.signed.version), now)
-            .map_err(|error| SigningError::SelfVerification(format!("root: {error}")))?;
+        tuf::verify_root(
+            &self.root,
+            Some(&self.root.signed),
+            Some(self.root.signed.version),
+            now,
+        )
+        .map_err(|error| SigningError::SelfVerification(format!("root: {error}")))?;
         tuf::verify_update(
             &self.root.signed,
             &self.timestamp,
@@ -302,7 +307,10 @@ impl SignedChain {
     /// Serialisation failures.
     pub fn documents(&self) -> Result<Vec<(String, Vec<u8>)>, SigningError> {
         Ok(vec![
-            ("root.json".into(), serde_json::to_vec_pretty(&self.root).map_err(assembly)?),
+            (
+                "root.json".into(),
+                serde_json::to_vec_pretty(&self.root).map_err(assembly)?,
+            ),
             (
                 "targets.json".into(),
                 serde_json::to_vec_pretty(&self.targets).map_err(assembly)?,
@@ -331,17 +339,12 @@ impl SignedChain {
     }
 }
 
-fn sign_payload<T>(
-    payload: &T,
-    doc_type: &str,
-    key: &KeyPair,
-) -> Result<Signed<T>, SigningError>
+fn sign_payload<T>(payload: &T, doc_type: &str, key: &KeyPair) -> Result<Signed<T>, SigningError>
 where
     T: serde::Serialize + Clone,
 {
-    tuf::sign(payload, doc_type, &[key.signing_key()]).map_err(|error| SigningError::Assembly(
-        format!("signing {doc_type}: {error}"),
-    ))
+    tuf::sign(payload, doc_type, &[key.signing_key()])
+        .map_err(|error| SigningError::Assembly(format!("signing {doc_type}: {error}")))
 }
 
 fn signed_bytes<T: serde::Serialize>(doc: &Signed<T>) -> Result<Vec<u8>, SigningError> {

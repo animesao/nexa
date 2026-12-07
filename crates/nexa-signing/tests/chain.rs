@@ -179,7 +179,9 @@ fn a_world_readable_key_is_refused_rather_than_trusted() {
     let dir = tempfile::tempdir().unwrap();
     let keys = KeySet::generate().unwrap();
     keys.save_to(dir.path()).unwrap();
-    let path = dir.path().join(nexa_signing::keys::file_name(Role::Targets));
+    let path = dir
+        .path()
+        .join(nexa_signing::keys::file_name(Role::Targets));
 
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
@@ -196,7 +198,9 @@ fn a_key_file_that_lies_about_its_id_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let keys = KeySet::generate().unwrap();
     keys.save_to(dir.path()).unwrap();
-    let path = dir.path().join(nexa_signing::keys::file_name(Role::Snapshot));
+    let path = dir
+        .path()
+        .join(nexa_signing::keys::file_name(Role::Snapshot));
 
     // Edit the public key but keep the id: signing with this would produce metadata nobody can
     // verify, so it must be refused at load time rather than at publish time.
@@ -230,7 +234,11 @@ fn a_missing_role_key_is_named_in_the_error() {
     let dir = tempfile::tempdir().unwrap();
     let keys = KeySet::generate().unwrap();
     keys.save_to(dir.path()).unwrap();
-    std::fs::remove_file(dir.path().join(nexa_signing::keys::file_name(Role::Timestamp))).unwrap();
+    std::fs::remove_file(
+        dir.path()
+            .join(nexa_signing::keys::file_name(Role::Timestamp)),
+    )
+    .unwrap();
 
     let error = KeySet::load_from(dir.path()).unwrap_err();
     assert!(matches!(error, SigningError::MissingKey { .. }));
@@ -265,7 +273,10 @@ fn a_rotation_plan_reports_what_it_revokes() {
 
     assert_eq!(plan.to_version, 2);
     assert_eq!(plan.changed_roles, vec![Role::Targets]);
-    assert_eq!(plan.revokes, vec![keys.get(Role::Targets).keyid().to_string()]);
+    assert_eq!(
+        plan.revokes,
+        vec![keys.get(Role::Targets).keyid().to_string()]
+    );
     assert!(!plan.is_refresh_only());
 }
 
@@ -286,7 +297,12 @@ fn writing_a_chain_leaves_a_complete_metadata_directory() {
     let published = nexa_signing::write_chain(dir.path(), &chain).unwrap();
     assert_eq!(published.files.len(), 4);
     assert_eq!(published.versions.targets, Some(1));
-    for name in ["root.json", "targets.json", "snapshot.json", "timestamp.json"] {
+    for name in [
+        "root.json",
+        "targets.json",
+        "snapshot.json",
+        "timestamp.json",
+    ] {
         assert!(
             published.metadata_dir.join(name).exists(),
             "{name} should have been written"

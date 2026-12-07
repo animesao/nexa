@@ -99,13 +99,14 @@ impl KeyPair {
         })?;
         let public = seed_key.public_key().to_hex();
         let keyid = keyid_for_hex(&public);
-        let key = SigningKey::from_seed(keyid.clone(), &seed_key.to_seed_bytes()).map_err(
-            |error| SigningError::Key {
-                role: role.as_str().to_string(),
-                path: PathBuf::from("<generated>"),
-                detail: error.to_string(),
-            },
-        )?;
+        let key =
+            SigningKey::from_seed(keyid.clone(), &seed_key.to_seed_bytes()).map_err(|error| {
+                SigningError::Key {
+                    role: role.as_str().to_string(),
+                    path: PathBuf::from("<generated>"),
+                    detail: error.to_string(),
+                }
+            })?;
         Ok(Self {
             role,
             key,
@@ -159,13 +160,12 @@ impl KeyPair {
         std::fs::create_dir_all(dir).map_err(io(dir))?;
         restrict_dir(dir)?;
         let path = dir.join(file_name(self.role));
-        let body = toml::to_string_pretty(&self.to_key_file()).map_err(|error| {
-            SigningError::Key {
+        let body =
+            toml::to_string_pretty(&self.to_key_file()).map_err(|error| SigningError::Key {
                 role: self.role.as_str().to_string(),
                 path: path.clone(),
                 detail: error.to_string(),
-            }
-        })?;
+            })?;
         write_secret(&path, &body)?;
         Ok(path)
     }
@@ -217,7 +217,10 @@ impl KeyPair {
             return Err(SigningError::Key {
                 role: role.as_str().to_string(),
                 path: path.to_path_buf(),
-                detail: format!("unsupported scheme `{}`; only ed25519 is accepted", file.scheme),
+                detail: format!(
+                    "unsupported scheme `{}`; only ed25519 is accepted",
+                    file.scheme
+                ),
             });
         }
         check_permissions(path)?;
@@ -298,7 +301,10 @@ impl PublicIdentity {
             return Err(SigningError::Key {
                 role: file.role.as_str().to_string(),
                 path: path.to_path_buf(),
-                detail: format!("declared key id {} does not match the public key", file.keyid),
+                detail: format!(
+                    "declared key id {} does not match the public key",
+                    file.keyid
+                ),
             });
         }
         Ok(Self {
@@ -469,7 +475,10 @@ fn check_permissions(path: &Path) -> Result<(), SigningError> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        let mode = std::fs::metadata(path).map_err(io(path))?.permissions().mode();
+        let mode = std::fs::metadata(path)
+            .map_err(io(path))?
+            .permissions()
+            .mode();
         if mode & 0o077 != 0 {
             return Err(SigningError::InsecurePermissions {
                 path: path.to_path_buf(),

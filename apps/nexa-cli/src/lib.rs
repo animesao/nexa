@@ -13,7 +13,7 @@ pub mod config;
 pub mod context;
 pub mod output;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result};
 use clap::Parser as _;
 
 use crate::cli::{Cli, Command, ProfileCommand, RepoCommand};
@@ -23,6 +23,9 @@ use crate::output::Format;
 
 /// Exit code for user errors.
 pub const EXIT_USER: u8 = 1;
+// Any error that escapes argument parsing is, by default, something the user can act on: a
+// missing package, a refused build, an unreachable backend. `EXIT_INTERNAL` is reserved for the
+// error kinds that are genuinely Nexa's fault and is decided in [`exit_code`].
 /// Exit code for usage errors (produced by clap).
 pub const EXIT_USAGE: u8 = 2;
 /// Exit code for internal errors.
@@ -107,13 +110,9 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             .await
             .map(|_report| ()),
         Command::Clean { dry_run } => commands::clean::run(&ctx, &profile, dry_run, format).await,
-        Command::Doctor => {
-            let report = commands::doctor::run(&ctx, &profile, format).await?;
-            if report.has_errors() {
-                bail!("doctor found problems (see above)");
-            }
-            Ok(())
-        }
+        Command::Doctor => commands::doctor::run(&ctx, &profile, format)
+            .await
+            .map(|_report| ()),
         Command::Repo { action } => match action {
             RepoCommand::List => commands::repo::list(&ctx, format),
             RepoCommand::Add {

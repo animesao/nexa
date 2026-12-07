@@ -210,6 +210,7 @@ fn doctor_fails_when_the_backend_is_missing() {
     let output = fixture.run(&["doctor"]);
     output.failed();
     assert!(output.stderr.contains("problems"), "{}", output.stderr);
+    assert!(output.stdout.contains("FAIL  backend"), "{}", output.stdout);
 }
 
 #[test]
@@ -254,10 +255,18 @@ fn repo_registration_is_recorded() {
         "testing",
     ]);
     add.ok();
+    // The configured package source is still the local registry: `repo add` records intent and
+    // says so instead of rewriting configuration behind the user's back.
+    assert!(add.stdout.contains("registered"), "{}", add.stdout);
 
-    let list = fixture.run(&["repo", "list"]);
+    let list = fixture.run(&["--json", "repo", "list"]);
     list.ok();
-    assert!(list.stdout.contains("community-test"), "{}", list.stdout);
+    let rows: serde_json::Value = serde_json::from_str(&list.stdout).expect("valid JSON");
+    let rows = rows.as_array().expect("array");
+    assert_eq!(rows.len(), 1, "{}", list.stdout);
+    assert_eq!(rows[0]["id"], "community-test");
+    assert_eq!(rows[0]["kind"], "community");
+    assert_eq!(rows[0]["channels"][0], "testing");
 
     // Bad input is refused.
     let bad = fixture.run(&["repo", "add", "x", "http://insecure/"]);

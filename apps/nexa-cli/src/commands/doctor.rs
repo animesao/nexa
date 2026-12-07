@@ -245,5 +245,8 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
         };
         output::line(format!("{marker}  {:<16} {}", check.name, check.detail));
     }
+    if report.has_errors() {
+        eprintln!("doctor found problems (see above)");
+    }
     Ok(report)
 }

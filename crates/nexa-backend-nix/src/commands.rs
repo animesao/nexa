@@ -84,6 +84,16 @@ impl NixBackend {
     }
 }
 
+/// Whether a failed profile command failed because the profile does not exist.
+///
+/// `nix profile` reports this on stderr with exit code 1 and no machine-readable marker, so the
+/// documented message is matched. Anything else stays a hard failure: swallowing every
+/// non-zero exit would turn a broken store into "nothing is installed".
+fn looks_absent(stderr: &str) -> bool {
+    let stderr = stderr.to_ascii_lowercase();
+    stderr.contains("does not exist") || stderr.contains("no such file")
+}
+
 #[async_trait]
 impl PackageBackend for NixBackend {
     fn name(&self) -> &'static str {
@@ -300,30 +310,59 @@ impl PackageBackend for NixBackend {
     }
 
     async fn list_installed(&self, profile: &ProfileRef) -> Result<Vec<InstalledPackage>> {
+        // `nix profile list` exits non-zero for a profile that does not exist yet, which is the
+        // normal state before the first install: that is "no packages", not a failure.
         let outcome = self
-            .run(
-                self.base_command()
-                    .arg("profile")
-                    .arg("list")
-                    .arg("--json")
-                    .arg("--profile")
-                    .arg(Self::profile_arg(profile)),
-            )
+            .base_command()
+            .arg("profile")
+            .arg("list")
+            .arg("--json")
+            .arg("--profile")
+            .arg(Self::profile_arg(profile))
+            .run_allow_failure()
             .await?;
+        if outcome.status != 0 {
+            if looks_absent(&outcome.stderr) {
+                debug!(profile = %profile.path.display(), "profile does not exist yet");
+                return Err(BackendError::NotFound {
+                    kind: "profile",
+                    id: Self::profile_arg(profile),
+                });
+            }
+            return Err(BackendError::CommandFailed {
+                program: outcome.program,
+                args: outcome.args,
+                code: outcome.status,
+                stderr: outcome.stderr,
+            });
+        }
         parse::profile_list(&outcome.stdout)
     }
 
     async fn generations(&self, profile: &ProfileRef) -> Result<Vec<Generation>> {
         let outcome = self
-            .run(
-                self.base_command()
-                    .arg("profile")
-                    .arg("history")
-                    .arg("--json")
-                    .arg("--profile")
-                    .arg(Self::profile_arg(profile)),
-            )
+            .base_command()
+            .arg("profile")
+            .arg("history")
+            .arg("--json")
+            .arg("--profile")
+            .arg(Self::profile_arg(profile))
+            .run_allow_failure()
             .await?;
+        if outcome.status != 0 {
+            if looks_absent(&outcome.stderr) {
+                return Err(BackendError::NotFound {
+                    kind: "profile",
+                    id: Self::profile_arg(profile),
+                });
+            }
+            return Err(BackendError::CommandFailed {
+                program: outcome.program,
+                args: outcome.args,
+                code: outcome.status,
+                stderr: outcome.stderr,
+            });
+        }
         parse::profile_history(&outcome.stdout)
     }
 

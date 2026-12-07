@@ -124,7 +124,15 @@ impl<'a> Resolver<'a> {
         let mut resolved: BTreeMap<String, (Manifest, PackageEntry, Channel)> = BTreeMap::new();
 
         for request in requests {
-            self.visit(request, None, &mut graph, &mut visiting, &mut resolved, installed, 0)?;
+            self.visit(
+                request,
+                None,
+                &mut graph,
+                &mut visiting,
+                &mut resolved,
+                installed,
+                0,
+            )?;
         }
 
         self.check_conflicts(&resolved, installed)?;

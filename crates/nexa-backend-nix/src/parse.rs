@@ -240,27 +240,57 @@ pub fn flake_locked_inputs(
     Ok(out)
 }
 
-/// Interpret `nix store verify` exit codes.
+/// What `nix store verify` said about individual paths.
 ///
-/// `0` — everything verified; `1` — at least one path is not trusted/damaged.
-/// Nexa treats stderr containing `cannot verify`/`is untrusted` as damage for the listed
-/// paths rather than as a global failure.
+/// `nix store verify` exits `0` when every path verified and `1` when at least one did not, but
+/// it never says *which* on stdout: the paths appear in stderr. Both kinds of stderr line are
+/// collected here so the caller can tell "this path is gone" from "this path is damaged".
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct VerifyDamage {
+    /// Paths reported as untrusted, corrupted or hash-mismatched.
+    pub damaged: Vec<String>,
+    /// Paths reported as absent from the store.
+    pub absent: Vec<String>,
+}
+
+impl VerifyDamage {
+}
+
+/// Interpret the stderr of `nix store verify`.
 #[must_use]
-pub fn store_verify_damage(stderr: &str) -> Vec<String> {
-    stderr
-        .lines()
-        .filter(|line| {
-            line.contains("is untrusted")
-                || line.contains("cannot verify")
-                || line.contains("is corrupted")
-                || line.contains("hash mismatch")
-        })
-        .filter_map(|line| {
-            line.split_whitespace()
-                .find(|token| token.starts_with("/nix/store/"))
-                .map(|token| token.trim_end_matches(':').to_string())
-        })
-        .collect()
+pub fn store_verify_damage(stderr: &str) -> VerifyDamage {
+    let mut report = VerifyDamage::default();
+    for line in stderr.lines() {
+        let absent = line.contains("does not exist")
+            || line.contains("no such file")
+            || line.contains("is not valid")
+            || line.contains("cannot find");
+        let damaged = line.contains("is untrusted")
+            || line.contains("cannot verify")
+            || line.contains("is corrupted")
+            || line.contains("hash mismatch")
+            || line.contains("is not substitutable");
+        if !absent && !damaged {
+            continue;
+        }
+        let Some(path) = line
+            .split_whitespace()
+            .find(|token| token.starts_with("/nix/store/"))
+            .map(|token| token.trim_end_matches([':', ',']).to_string())
+        else {
+            continue;
+        };
+        if absent {
+            report.absent.push(path);
+        } else {
+            report.damaged.push(path);
+        }
+    }
+    report.damaged.sort();
+    report.damaged.dedup();
+    report.absent.sort();
+    report.absent.dedup();
+    report
 }
 
 fn parse_error(subject: &str, error: serde_json::Error) -> BackendError {
@@ -357,8 +387,22 @@ mod tests {
         let stderr = "warning: /nix/store/0123456789abcdfghijklmnpqrsvwxyz-firefox is untrusted\n\
                       error: /nix/store/0123456789abcdfghijklmnpqrsvwxyz-hello hash mismatch\n\
                       unrelated noise";
-        let damaged = store_verify_damage(stderr);
-        assert_eq!(damaged.len(), 2);
-        assert!(damaged[0].ends_with("firefox"));
+        let report = store_verify_damage(stderr);
+        assert_eq!(report.damaged.len(), 2);
+        assert!(report.damaged[0].ends_with("firefox"));
+        assert!(report.absent.is_empty());
+    }
+
+    #[test]
+    fn tells_a_missing_path_from_a_damaged_one() {
+        let stderr = "error: path '/nix/store/0123456789abcdfghijklmnpqrsvwxyz-gone' does not exist\n\
+                      warning: /nix/store/0123456789abcdfghijklmnpqrsvwxyz-broken is untrusted\n\
+                      error: 1 store paths were not verified";
+        let report = store_verify_damage(stderr);
+        assert_eq!(report.absent.len(), 1);
+        assert!(report.absent[0].ends_with("gone"));
+        assert_eq!(report.damaged.len(), 1);
+        assert!(report.damaged[0].ends_with("broken"));
+        assert!(store_verify_damage("").is_empty());
     }
 }

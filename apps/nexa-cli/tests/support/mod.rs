@@ -46,7 +46,22 @@ case "$cmd" in
   store)
     case "$1" in
       ping) echo "pong" ;;
-      verify) echo "all paths verified" ;;
+      verify)
+        # Nexa learns which paths are gone from this message, not from the filesystem.
+        failed=0
+        for p in "$@"; do
+          case "$p" in
+            /nix/store/*)
+              if ! grep -qx "$p" "$state/store" 2>/dev/null; then
+                echo "error: path '$p' does not exist" >&2
+                failed=1
+              fi
+              ;;
+          esac
+        done
+        [ "$failed" = 0 ] && echo "all paths verified"
+        exit "$failed"
+        ;;
       gc) echo "free 1048576 bytes" ;;
       *) exit 2 ;;
     esac
@@ -64,6 +79,7 @@ case "$cmd" in
       *) echo "unknown attribute $attr" >&2; exit 1 ;;
     esac
     echo "[{\"drvPath\":\"/nix/store/00000000000000000000000000000000-x.drv\",\"outputs\":{\"out\":\"$out\"}}]"
+    echo "$out" >> "$state/store"
     ;;
   profile)
     action="$1"

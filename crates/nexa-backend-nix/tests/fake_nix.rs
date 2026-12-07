@@ -107,6 +107,10 @@ case "$first" in
     case "$second" in
       ping) echo "pong" ;;
       verify)
+        if [ -n "$FAKE_VERIFY_ABSENT" ]; then
+          echo "error: path '@STORE_B@' does not exist" >&2
+          exit 1
+        fi
         if [ -n "$FAKE_VERIFY_FAIL" ]; then
           echo "warning: @STORE_B@ is untrusted" >&2
           exit 1
@@ -290,47 +294,34 @@ async fn rollback_targets_a_generation() {
     assert!(all.contains("--to 1"), "{all}");
 }
 
-/// A real directory at a store path, removed on drop.
-///
-/// The test machine has no Nix store, so a store path is only "present" if the test makes it so.
-struct PresentPath(PathBuf);
-
-impl PresentPath {
-    fn create(path: &str) -> Self {
-        let path = PathBuf::from(path);
-        fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-}
-
-impl Drop for PresentPath {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 #[tokio::test]
 async fn verifies_store_paths_and_detects_damage() {
     let fake = FakeNix::new();
     let backend = fake.backend();
     let good = StorePath::parse(STORE_A).unwrap();
-    // `nix store verify` says nothing about paths that are absent from the store, so the
-    // adapter asks the filesystem. The test therefore has to put the path where it looks.
-    let _present = PresentPath::create(STORE_A);
     let healthy = backend.verify(std::slice::from_ref(&good)).await.unwrap();
     assert!(healthy.is_healthy());
     assert_eq!(healthy.ok.len(), 1);
 
-    // The fixture marks STORE_B as untrusted; it does not exist on disk, so it is "missing".
-    // The failure is requested through the environment the child inherits.
+    // The fixture reports STORE_B as untrusted when asked to fail.
     let bad = StorePath::parse(STORE_B).unwrap();
     let damaged = backend
         .verify_with_env(&[bad], &[("FAKE_VERIFY_FAIL", "1")])
         .await
         .unwrap();
     assert!(!damaged.is_healthy());
-    assert_eq!(damaged.missing.len(), 1);
-    assert!(damaged.corrupt.is_empty());
+    assert_eq!(damaged.corrupt.len(), 1);
+    assert!(damaged.missing.is_empty());
+
+    // A path the store does not have is "missing", not "damaged": the verdict comes from the
+    // message Nix prints, never from the local filesystem.
+    let gone = backend
+        .verify_with_env(&[StorePath::parse(STORE_B).unwrap()], &[("FAKE_VERIFY_ABSENT", "1")])
+        .await
+        .unwrap();
+    assert!(!gone.is_healthy());
+    assert_eq!(gone.missing.len(), 1);
+    assert!(gone.corrupt.is_empty());
 }
 
 #[tokio::test]

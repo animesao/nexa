@@ -86,11 +86,11 @@ impl NixBackend {
 
 /// Turn `nix store verify` output into a per-path verdict.
 ///
-/// `nix store verify` says nothing about a path that is not in the store at all, and it exits
-/// non-zero when *any* path fails, so the verdicts cannot be inferred from the exit code alone.
+/// `nix store verify` exits non-zero when *any* path fails, so per-path verdicts cannot be
+/// inferred from the exit code; they come from the paths named in its stderr.
 fn classify_verification(
     paths: &[StorePath],
-    damaged: &std::collections::BTreeSet<String>,
+    report: &parse::VerifyDamage,
     status: i32,
 ) -> StoreVerification {
     let mut verification = StoreVerification {
@@ -99,9 +99,9 @@ fn classify_verification(
         missing: Vec::new(),
     };
     for path in paths {
-        if !std::path::Path::new(path.as_str()).exists() {
+        if report.absent.iter().any(|absent| absent == path.as_str()) {
             verification.missing.push(path.clone());
-        } else if damaged.contains(path.as_str()) {
+        } else if report.damaged.iter().any(|broken| broken == path.as_str()) {
             verification.corrupt.push(path.clone());
         } else if status == 0 {
             verification.ok.push(path.clone());
@@ -431,12 +431,8 @@ impl PackageBackend for NixBackend {
             runner = runner.arg(path.as_str());
         }
         let outcome = runner.run_allow_failure().await?;
-        let damaged: std::collections::BTreeSet<String> =
-            parse::store_verify_damage(&outcome.stderr)
-                .into_iter()
-                .collect();
-
-        Ok(classify_verification(paths, &damaged, outcome.status))
+        let report = parse::store_verify_damage(&outcome.stderr);
+        Ok(classify_verification(paths, &report, outcome.status))
     }
 
     async fn collect_garbage(&self) -> Result<u64> {
@@ -518,11 +514,8 @@ impl NixBackend {
             runner = runner.arg(path.as_str());
         }
         let outcome = runner.run_allow_failure().await?;
-        let damaged: std::collections::BTreeSet<String> =
-            parse::store_verify_damage(&outcome.stderr)
-                .into_iter()
-                .collect();
-        Ok(classify_verification(paths, &damaged, outcome.status))
+        let report = parse::store_verify_damage(&outcome.stderr);
+        Ok(classify_verification(paths, &report, outcome.status))
     }
 
     /// The pinned Nix version range Nexa is tested against.

@@ -422,6 +422,15 @@ async fn stage_into(
     bytes += descriptor_body.len() as u64;
 
     let metadata_dir = staging.join("metadata");
+    // The root document is fetched and verified once, above; the payload that was accepted is what
+    // gets written, so the copy's root of trust is exactly the one this sync chained from.
+    let root_body = serde_json::to_vec(&metadata.verified.root).map_err(|e| SyncError::Record {
+        path: metadata_dir.join("root.json"),
+        detail: e.to_string(),
+    })?;
+    write_file(&metadata_dir.join("root.json"), &root_body)?;
+    files += 1;
+    bytes += root_body.len() as u64;
     for (name, body) in &metadata.documents {
         write_file(&metadata_dir.join(name), body)?;
         files += 1;
@@ -513,11 +522,19 @@ fn check_digest(
         })
 }
 
+/// Read the root of trust recorded in a local copy.
+///
+/// The copy stores the root *payload*, without its envelope: the envelope's signatures were checked
+/// when the copy was written, and re-checking them here would only re-check what this client
+/// already accepted. What the next sync needs is the payload, because that is what a new root has
+/// to be signed against.
 fn read_root(directory: &Path) -> Result<RootPayload, SyncError> {
     let path = directory.join("metadata/root.json");
     let bytes = std::fs::read(&path).map_err(SyncError::io(&path))?;
-    let signed: Signed<RootPayload> = parse(&bytes, "root")?;
-    Ok(signed.signed)
+    serde_json::from_slice(&bytes).map_err(|e| SyncError::Record {
+        path,
+        detail: format!("the stored root of trust does not parse: {e}"),
+    })
 }
 
 fn parse<T: serde::de::DeserializeOwned>(bytes: &[u8], role: &str) -> Result<T, SyncError> {

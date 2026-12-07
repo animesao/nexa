@@ -31,6 +31,10 @@ pub struct VerifiedMetadata {
     /// The verified view: root, targets, versions.
     pub verified: VerifiedRepository,
     /// The verified documents as `(file name, bytes)`, ready to be written to a local copy.
+    ///
+    /// Root is absent on purpose: a rotation is expressed by the caller (which has the root
+    /// document it accepted), and a root the client synthesised rather than fetched would not be
+    /// a document anyone could verify.
     pub documents: Vec<(&'static str, Vec<u8>)>,
 }
 
@@ -44,6 +48,7 @@ impl VerifiedMetadata {
     /// When the accepted metadata stops being valid: the earliest expiry among the roles.
     #[must_use]
     pub fn expires(&self) -> chrono::DateTime<Utc> {
+        let root_expiry = self.verified.root.expires;
         let texts = &self.documents;
         texts
             .iter()
@@ -62,13 +67,13 @@ impl VerifiedMetadata {
                     .map(|doc| doc.signed.expires),
                 _ => None,
             })
+            .chain(std::iter::once(root_expiry))
             .min()
             .unwrap_or_else(Utc::now)
     }
 }
 
 fn metadata_documents(
-    root: &RootPayload,
     timestamp: &Signed<TimestampPayload>,
     snapshot: &Signed<SnapshotPayload>,
     targets: &Signed<TargetsPayload>,
@@ -76,10 +81,7 @@ fn metadata_documents(
     // The staged copies are re-serialised from the verified payloads rather than stored from the
     // wire, because a client must verify what it writes, not what it read. The serialisation is
     // the canonical one the signatures cover, so a re-verification of the written files succeeds.
-    let mut out = Vec::with_capacity(4);
-    if let Ok(bytes) = serde_json::to_vec(root) {
-        out.push(("root.json", bytes));
-    }
+    let mut out = Vec::with_capacity(3);
     if let Ok(bytes) = serde_json::to_vec(timestamp) {
         out.push(("timestamp.json", bytes));
     }
@@ -340,7 +342,7 @@ impl RemoteRepository {
         let verified =
             tuf::verify_update(&root, &timestamp, &snapshot, &targets, &self.trusted(), now)?;
         self.record(&VerifiedMetadata {
-            documents: metadata_documents(&root, &timestamp, &snapshot, &targets),
+            documents: metadata_documents(&timestamp, &snapshot, &targets),
             verified: verified.clone(),
         });
         Ok(verified)

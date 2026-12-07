@@ -37,7 +37,9 @@ pub fn default_state_dir() -> Result<PathBuf, String> {
         var("XDG_STATE_HOME").as_deref(),
         var("HOME").as_deref(),
     )
-    .ok_or_else(|| "cannot determine a state directory: set NEXA_STATE_DIR, XDG_STATE_HOME or HOME".to_string())
+    .ok_or_else(|| {
+        "cannot determine a state directory: set NEXA_STATE_DIR, XDG_STATE_HOME or HOME".to_string()
+    })
 }
 
 /// Default database path.

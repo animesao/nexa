@@ -174,6 +174,9 @@ async fn a_failed_build_leaves_the_profile_untouched() {
     let history = state.history(10).unwrap();
     assert_eq!(history[0].status, OperationStatus::Failed);
     assert_eq!(history[0].generation_after, None);
+    // A failed build must not look like a crashed process: the row is closed, not left
+    // `running`, or every later `nexa doctor` would report an interrupted install.
+    assert!(state.unfinished_operations().unwrap().is_empty());
 }
 
 #[tokio::test]

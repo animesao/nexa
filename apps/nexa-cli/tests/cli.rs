@@ -65,8 +65,15 @@ fn info_shows_the_manifest_fields() {
     json.ok();
     let parsed: serde_json::Value = serde_json::from_str(&json.stdout).expect("valid JSON");
     assert_eq!(parsed["id"], "firefox");
+    assert_eq!(parsed["version"], "128.0.0");
     assert_eq!(parsed["license"], "MPL-2.0");
-    assert_eq!(parsed["build"]["attribute"], "firefox");
+    assert_eq!(parsed["attribute"], "firefox");
+    assert_eq!(parsed["channel"], "stable");
+    assert!(
+        parsed["flake"].as_str().expect("flake").starts_with("github:NixOS/nixpkgs/"),
+        "{}",
+        parsed["flake"]
+    );
 }
 
 #[test]

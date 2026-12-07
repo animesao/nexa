@@ -90,7 +90,7 @@ case "$cmd" in
           [ -n "$line" ] || continue
           [ "$first" = 1 ] || printf ','
           first=0
-          name="${line##*-}"
+          name=$(basename "$line" | cut -c34-)
           printf '"%s":{"active":true,"storePaths":["%s"],"attrPath":"%s"}' "$name" "$line" "$name"
         done < "$state/profile"
         printf '}}\n'
@@ -115,6 +115,8 @@ case "$cmd" in
         printf ']\n'
         ;;
       add)
+        # Real `nix profile add` creates the profile's directory on first use.
+        mkdir -p "$(dirname "$profile")"
         touch "$state/profile"
         for p in $paths; do
           grep -qx "$p" "$state/profile" || echo "$p" >> "$state/profile"

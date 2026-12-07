@@ -137,21 +137,20 @@ impl<'a> Engine<'a> {
         let operation = self
             .state
             .begin_operation(kind, scope, &plan_json, options.dry_run)?;
-        self.state.set_operation_profile(
-            operation,
-            &self.profile.path.display().to_string(),
-            self.current_generation().await,
-        )?;
 
+        // From here on the operation row exists, so *every* way out - success, backend error,
+        // snapshot failure - must close it. An operation left in `running` looks like a crash
+        // and makes `nexa doctor` report an interrupted install that never happened.
         let mut execution = Execution {
             operation,
-            generation_before: self.current_generation().await,
+            generation_before: None,
             generation_after: None,
             items: placeholder_items(plan, options.dry_run),
             dry_run: options.dry_run,
         };
+        let outcome = self.observe_and_run(plan, options, sink, &mut execution).await;
 
-        match self.run(plan, options, sink, &mut execution).await {
+        match outcome {
             Ok(()) => {
                 self.state
                     .record_items(operation, &stored_items(&execution.items))?;
@@ -187,6 +186,24 @@ impl<'a> Engine<'a> {
                 Err(error)
             }
         }
+    }
+
+    /// Record the profile and its current generation, then run the plan.
+    async fn observe_and_run(
+        &self,
+        plan: &Plan,
+        options: &Options,
+        sink: &dyn ProgressSink,
+        execution: &mut Execution,
+    ) -> Result<(), TransactionError> {
+        let generation = self.current_generation().await;
+        self.state.set_operation_profile(
+            execution.operation,
+            &self.profile.path.display().to_string(),
+            generation,
+        )?;
+        execution.generation_before = generation;
+        self.run(plan, options, sink, execution).await
     }
 
     async fn run(

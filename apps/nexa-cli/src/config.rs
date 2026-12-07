@@ -28,7 +28,22 @@ pub struct Config {
     /// Generation retention handed to the backend.
     #[serde(default = "default_keep")]
     pub keep_generations: u32,
-    /// Backend selection.
+    impl PathsConfig {
+    /// The default configuration file, following XDG.
+    ///
+    /// # Errors
+    /// When neither `XDG_CONFIG_HOME` nor `HOME` is set.
+    pub fn default_config_file() -> Result<std::path::PathBuf> {
+        if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
+            return Ok(std::path::PathBuf::from(dir).join("nexa/config.toml"));
+        }
+        let home = std::env::var_os("HOME")
+            .ok_or_else(|| anyhow::anyhow!("cannot determine a configuration directory: set HOME or XDG_CONFIG_HOME"))?;
+        Ok(std::path::PathBuf::from(home).join(".config/nexa/config.toml"))
+    }
+}
+
+/// Backend selection.
     #[serde(default)]
     pub backend: BackendConfig,
     /// Trust policy overrides.
@@ -46,6 +61,21 @@ pub struct PathsConfig {
     pub cache_dir: Option<String>,
     /// Local registry used as the package source.
     pub registry: Option<String>,
+}
+
+impl PathsConfig {
+    /// The default configuration file, following XDG.
+    ///
+    /// # Errors
+    /// When neither `XDG_CONFIG_HOME` nor `HOME` is set.
+    pub fn default_config_file() -> Result<std::path::PathBuf> {
+        if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
+            return Ok(std::path::PathBuf::from(dir).join("nexa/config.toml"));
+        }
+        let home = std::env::var_os("HOME")
+            .ok_or_else(|| anyhow::anyhow!("cannot determine a configuration directory: set HOME or XDG_CONFIG_HOME"))?;
+        Ok(std::path::PathBuf::from(home).join(".config/nexa/config.toml"))
+    }
 }
 
 /// Backend selection.
@@ -146,6 +176,25 @@ impl Config {
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(error) => Err(error).with_context(|| format!("cannot read {}", path.display())),
+        }
+    }
+
+    /// Load the configuration the user named, or discover the default one.
+    ///
+    /// A file named with `--config` must exist: silently falling back to defaults would hide a
+    /// typo and then behave unlike the file the user believes is in effect.
+    ///
+    /// # Errors
+    /// A missing explicit file, an unreadable file, invalid TOML, or invalid settings.
+    pub fn discover(explicit: Option<&Path>) -> Result<Self> {
+        match explicit {
+            Some(path) => {
+                if !path.exists() {
+                    bail!("configuration file {} does not exist", path.display());
+                }
+                Self::load(path)
+            }
+            None => Self::load(&PathsConfig::default_config_file()?),
         }
     }
 

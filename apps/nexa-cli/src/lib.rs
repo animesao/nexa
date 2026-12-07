@@ -14,7 +14,6 @@ pub mod context;
 pub mod output;
 
 use anyhow::{Context as _, Result};
-use clap::Parser as _;
 
 use crate::cli::{Cli, Command, ProfileCommand, RepoCommand};
 use crate::config::Config;
@@ -22,23 +21,15 @@ use crate::context::Context;
 use crate::output::Format;
 
 /// Exit code for user errors.
+///
+/// This is also the default for any error raised after argument parsing: a missing package, a
+/// refused build, an unreachable backend and a failed health check are all things the user can
+/// act on. [`EXIT_INTERNAL`] is reserved for the error kinds that are Nexa's own fault.
 pub const EXIT_USER: u8 = 1;
-// Any error that escapes argument parsing is, by default, something the user can act on: a
-// missing package, a refused build, an unreachable backend. `EXIT_INTERNAL` is reserved for the
-// error kinds that are genuinely Nexa's fault and is decided in [`exit_code`].
 /// Exit code for usage errors (produced by clap).
 pub const EXIT_USAGE: u8 = 2;
 /// Exit code for internal errors.
 pub const EXIT_INTERNAL: u8 = 3;
-
-/// Parse arguments and run.
-///
-/// # Errors
-/// Whatever the selected command failed with. The caller maps the error to an exit code.
-pub async fn run() -> Result<()> {
-    let cli = Cli::parse();
-    dispatch(cli).await
-}
 
 /// Run an already-parsed command line. Used by tests.
 ///
@@ -48,18 +39,20 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
     init_logging(cli.global.verbose);
     let format = Format::from_flag(cli.global.json);
 
-    let config_path = match &cli.global.config {
-        Some(path) => path.clone(),
-        None => context::Paths::resolve(&Config::default())?.config_file,
-    };
-    let config = Config::load(&config_path)?;
+    // Resolve the path once: `--config` must be honoured by every message that names a file.
+    let config_path = cli
+        .global
+        .config
+        .clone()
+        .map_or_else(crate::config::PathsConfig::default_config_file, Ok)?;
+    let config = Config::discover(Some(&config_path))?;
     let profile = cli
         .global
         .profile
         .clone()
         .unwrap_or_else(|| config.profile.clone());
     context::validate_profile_name(&profile)?;
-    let ctx = Context::new(config).context("cannot initialise")?;
+    let ctx = Context::new(config, &config_path).context("cannot initialise")?;
 
     match cli.command {
         Command::Search { query, channel } => {
@@ -128,7 +121,8 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
         Command::Profile { action } => match action {
             ProfileCommand::List => commands::profile::list(&ctx, format).await,
             ProfileCommand::Show { name } => {
-                context::validate_profile_name(&name)?;
+                context::validate_profile_name(&name)
+                    .with_context(|| "`profile show` needs a valid profile name")?;
                 commands::profile::show(&ctx, &name, format).await
             }
         },
@@ -174,5 +168,7 @@ pub fn exit_code(error: &anyhow::Error) -> u8 {
             return EXIT_USER;
         }
     }
-    EXIT_INTERNAL
+    // Everything else is raised by command code and describes a situation the user can change
+    // (bad configuration, missing source, failed health check), so it is a user error.
+    EXIT_USER
 }

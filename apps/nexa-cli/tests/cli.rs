@@ -209,7 +209,11 @@ fn doctor_fails_when_the_backend_is_missing() {
     std::fs::remove_file(&fixture.nix).unwrap();
     let output = fixture.run(&["doctor"]);
     output.failed();
-    assert!(output.stderr.contains("problems"), "{}", output.stderr);
+    assert!(
+        output.stderr.contains("doctor found problems"),
+        "{}",
+        output.stderr
+    );
     assert!(output.stdout.contains("FAIL  backend"), "{}", output.stdout);
 }
 
@@ -269,9 +273,22 @@ fn repo_registration_is_recorded() {
     assert_eq!(rows[0]["channels"][0], "testing");
 
     // Bad input is refused.
-    let bad = fixture.run(&["repo", "add", "x", "http://insecure/"]);
-    bad.failed();
-    assert!(bad.stderr.contains("https"), "{}", bad.stderr);
+    // Sloppy input is refused before anything is written.
+    let bad_url = fixture.run(&["repo", "add", "ok-id", "http://insecure/"]);
+    bad_url.failed();
+    assert!(bad_url.stderr.contains("https"), "{}", bad_url.stderr);
+
+    let bad_kind = fixture.run(&["repo", "add", "ok-id", "https://example.org/", "--kind", "mine"]);
+    bad_kind.failed();
+    assert!(bad_kind.stderr.contains("unknown repository kind"), "{}", bad_kind.stderr);
+
+    let bad_id = fixture.run(&["repo", "add", "Not An Id", "https://example.org/"]);
+    bad_id.failed();
+    assert!(bad_id.stderr.contains("repository id"), "{}", bad_id.stderr);
+
+    let bad_channel = fixture.run(&["repo", "add", "ok-id", "https://example.org/", "--channel", "beta"]);
+    bad_channel.failed();
+    assert!(bad_channel.stderr.contains("unknown channel"), "{}", bad_channel.stderr);
 
     let remove = fixture.run(&["repo", "remove", "community-test"]);
     remove.ok();

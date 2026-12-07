@@ -33,6 +33,17 @@ impl Paths {
     /// Fails when no home or state directory can be determined, so Nexa never writes to a
     /// relative path.
     pub fn resolve(config: &Config) -> Result<Self> {
+        Self::resolve_with(config, None)
+    }
+
+    /// Like [`Paths::resolve`], but remembering which configuration file was actually read.
+    ///
+    /// Without this, `--config /tmp/x.toml` would report the default path in messages and
+    /// follow the default path for repository registration.
+    ///
+    /// # Errors
+    /// Same as [`Paths::resolve`].
+    pub fn resolve_with(config: &Config, config_file: Option<&Path>) -> Result<Self> {
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let state_dir = match &config.paths.state_dir {
             Some(explicit) => PathBuf::from(explicit),
@@ -50,12 +61,9 @@ impl Paths {
                     .join(".cache/nexa"),
             },
         };
-        let config_file = match std::env::var_os("XDG_CONFIG_HOME") {
-            Some(dir) => PathBuf::from(dir).join("nexa/config.toml"),
-            None => home
-                .as_ref()
-                .context("cannot determine a configuration directory: set HOME or XDG_CONFIG_HOME")?
-                .join(".config/nexa/config.toml"),
+        let config_file = match config_file {
+            Some(explicit) => explicit.to_path_buf(),
+            None => crate::config::PathsConfig::default_config_file()?,
         };
         Ok(Self {
             state_dir,
@@ -106,8 +114,8 @@ impl Context {
     /// # Errors
     /// Fails when paths cannot be determined, the database cannot be opened, the registry is
     /// configured but unreadable, or the backend is not supported.
-    pub fn new(config: Config) -> Result<Self> {
-        let paths = Paths::resolve(&config)?;
+    pub fn new(config: Config, config_file: &Path) -> Result<Self> {
+        let paths = Paths::resolve_with(&config, Some(config_file))?;
         std::fs::create_dir_all(&paths.state_dir)
             .with_context(|| format!("cannot create {}", paths.state_dir.display()))?;
         std::fs::create_dir_all(&paths.cache_dir)
@@ -145,6 +153,18 @@ impl Context {
     #[must_use]
     pub fn paths(&self) -> &Paths {
         &self.paths
+    }
+
+    /// Whether resolution may move to a different channel, and which channels are trusted.
+    #[must_use]
+    pub fn allow_channel_fallback(&self) -> bool {
+        self.config.allow_channel_fallback
+    }
+
+    /// How many profile generations to keep.
+    #[must_use]
+    pub fn keep_generations(&self) -> u32 {
+        self.config.keep_generations
     }
 
     /// The state store.

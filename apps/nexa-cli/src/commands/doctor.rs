@@ -56,7 +56,7 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
     let mut checks = Vec::new();
 
     // 1. Backend identity and version.
-    match ctx.backend().identify().await {
+    let backend_ok = match ctx.backend().identify().await {
         Ok(identity) => {
             let supported = NixVersion::parse(&identity.version)
                 .map(|version| version.is_supported())
@@ -86,6 +86,7 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
                     |dir| dir.display().to_string(),
                 ),
             });
+            supported
         }
         Err(error) => {
             checks.push(Check {
@@ -96,8 +97,9 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
                     MIN_NIX_VERSION
                 ),
             });
+            false
         }
-    }
+    };
 
     // 2. Package source.
     match ctx.registry_opt() {
@@ -165,7 +167,21 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
     // 5. Profile existence and drift.
     let profile = ctx.user_profile(profile_name)?;
     let manager = ProfileManager::new(ctx.backend(), ctx.state(), ctx.paths().layout());
-    match manager.status(&profile).await {
+    // The backend may be unusable, in which case that has already been reported above; a
+    // profile check that repeats the same failure adds noise without adding information.
+    let profile_status = match manager.status(&profile).await {
+        Ok(status) => Ok(status),
+        Err(error) if !backend_ok => {
+            checks.push(Check {
+                name: "profile".into(),
+                level: Level::Warn,
+                detail: format!("not checked: the backend is unavailable ({error})"),
+            });
+            Err(error)
+        }
+        Err(error) => Err(error),
+    };
+    match profile_status {
         Ok(status) if !status.exists => checks.push(Check {
             name: "profile".into(),
             level: Level::Ok,
@@ -246,7 +262,7 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
         output::line(format!("{marker}  {:<16} {}", check.name, check.detail));
     }
     if report.has_errors() {
-        eprintln!("doctor found problems (see above)");
+        output::warn("doctor found problems; fix the FAIL lines above");
     }
     Ok(report)
 }

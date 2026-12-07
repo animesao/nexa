@@ -62,8 +62,8 @@ pub enum Command {
     Info {
         /// Package id.
         package: String,
-        /// Specific version.
-        #[arg(long)]
+        /// Specific version, overriding the channel's latest.
+        #[arg(long, value_name = "SEMVER")]
         version: Option<String>,
         /// Restrict to one channel.
         #[arg(long)]

@@ -440,10 +440,10 @@ fn an_interrupted_operation_is_closed_on_the_next_run() {
     // Simulate a process killed between `begin_operation` and the backend call by opening an
     // operation through the same store the CLI uses and never finishing it.
     {
-        use nexa_state::{OperationKind, StateStore, StoreScope};
+        use nexa_state::{OperationKind, Scope, StateStore};
         let store = StateStore::open(fixture.database()).unwrap();
         store
-            .begin_operation(OperationKind::Install, StoreScope::User, "{}", false)
+            .begin_operation(OperationKind::Install, Scope::User, "{}", false)
             .unwrap();
         assert_eq!(store.unfinished_operations().unwrap().len(), 1);
     }

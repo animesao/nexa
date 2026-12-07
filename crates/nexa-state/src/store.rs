@@ -651,13 +651,13 @@ mod tests {
                     version: Some("128.0.0".into()),
                     store_path: Some("/nix/store/x-firefox".into()),
                     action: "install".into(),
-                    status: "planned".into(),
+                    status: "pending".into(),
                     detail: None,
                 }],
             )
             .unwrap();
         store
-            .update_item_status(id, "firefox", "applied", None)
+            .update_item_status(id, "firefox", "installed", None)
             .unwrap();
         store
             .finish_operation_with_generation(id, OperationStatus::Succeeded, None, Some(4))
@@ -668,7 +668,7 @@ mod tests {
         assert_eq!(operation.entry.generation_before, Some(3));
         assert_eq!(operation.entry.generation_after, Some(4));
         assert_eq!(operation.items.len(), 1);
-        assert_eq!(operation.items[0].status, "applied");
+        assert_eq!(operation.items[0].status, "installed");
         assert!(operation.entry.duration().is_some());
     }
 

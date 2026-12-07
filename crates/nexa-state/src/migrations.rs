@@ -10,10 +10,16 @@ use rusqlite::Connection;
 use crate::error::StateError;
 
 /// Migrations, in order; index + 1 is the schema version they produce.
-pub const MIGRATIONS: &[(&str, &str)] = &[(
-    "0001_initial",
-    include_str!("../migrations/0001_initial.sql"),
-)];
+pub const MIGRATIONS: &[(&str, &str)] = &[
+    (
+        "0001_initial",
+        include_str!("../migrations/0001_initial.sql"),
+    ),
+    (
+        "0002_item_outcomes",
+        include_str!("../migrations/0002_item_outcomes.sql"),
+    ),
+];
 
 /// Highest schema version this build understands.
 pub const LATEST_SCHEMA: i64 = MIGRATIONS.len() as i64;
@@ -87,6 +93,51 @@ mod tests {
         assert_eq!(schema_version(&conn).unwrap(), LATEST_SCHEMA);
         // Idempotent.
         assert_eq!(apply_migrations(&mut conn, path).unwrap(), LATEST_SCHEMA);
+    }
+
+    #[test]
+    fn migrates_existing_item_statuses() {
+        // A database written by the first schema version must upgrade without losing items.
+        let mut conn = Connection::open_in_memory().unwrap();
+        let path = std::path::Path::new("<memory>");
+        conn.execute_batch(MIGRATIONS[0].1).unwrap();
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (1, 'x')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO operations (kind, scope, status, started_at, plan_json)
+             VALUES ('install', 'user', 'succeeded', '2026-01-01T00:00:00Z', '{}')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO operation_items
+                (operation_id, position, package_id, action, status)
+             VALUES (1, 0, 'firefox', 'install', 'applied')",
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(apply_migrations(&mut conn, path).unwrap(), LATEST_SCHEMA);
+        let status: String = conn
+            .query_row("SELECT status FROM operation_items WHERE package_id='firefox'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(status, "installed");
+        // The new vocabulary is accepted and unknown values still are not.
+        conn.execute(
+            "UPDATE operation_items SET status='kept' WHERE package_id='firefox'",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.execute(
+                "UPDATE operation_items SET status='applied' WHERE package_id='firefox'",
+                []
+            )
+            .is_err()
+        );
     }
 
     #[test]

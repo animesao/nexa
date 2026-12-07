@@ -73,7 +73,15 @@ impl NullBackend {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *hash += 1;
-        let digest = format!("{:032x}", u128::from(*hash) * 0x9E37_79B9_7F4A_7C15_u128);
+        // Nix store hashes are 32 characters from a base32 alphabet that omits
+        // `e`, `o`, `u` and `t`; a plain hex digest would be rejected by `StorePath::parse`.
+        const ALPHABET: &[u8; 32] = b"0123456789abcdfghijklmnpqrsvwxyz";
+        let mut digest = String::with_capacity(32);
+        let mut value = u128::from(*hash).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        for _ in 0..32 {
+            digest.push(char::from(ALPHABET[(value & 0x1F) as usize]));
+            value >>= 5;
+        }
         StorePath::parse(format!("/nix/store/{digest}-{name}"))
             .unwrap_or_else(|_| unreachable!("generated store path is always valid"))
     }

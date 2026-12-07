@@ -151,7 +151,7 @@ mod tests {
             PathBuf::from("/home/tester/.local/state/nexa/state.sqlite3")
         );
         assert!(layout.config_file().ends_with("nexa/config.toml"));
-        assert_eq!(layout.system_profile(), PathBuf::from(SYSTEM_PROFILE));
+        assert_eq!(ProfileLayout::system_profile(), PathBuf::from(SYSTEM_PROFILE));
     }
 
     #[test]

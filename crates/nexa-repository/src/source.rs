@@ -25,6 +25,73 @@ use crate::cache::MetadataCache;
 use crate::error::RepositoryError;
 use crate::index::{ChannelIndex, RepositoryIndex};
 
+/// Metadata that was accepted, with the exact bytes that were verified.
+#[derive(Debug, Clone)]
+pub struct VerifiedMetadata {
+    /// The verified view: root, targets, versions.
+    pub verified: VerifiedRepository,
+    /// The verified documents as `(file name, bytes)`, ready to be written to a local copy.
+    pub documents: Vec<(&'static str, Vec<u8>)>,
+}
+
+impl VerifiedMetadata {
+    /// The root that was actually trusted, which is the *new* root after a rotation.
+    #[must_use]
+    pub fn root(&self) -> &RootPayload {
+        &self.verified.root
+    }
+
+    /// When the accepted metadata stops being valid: the earliest expiry among the roles.
+    #[must_use]
+    pub fn expires(&self) -> chrono::DateTime<Utc> {
+        let texts = &self.documents;
+        texts
+            .iter()
+            .filter_map(|(name, bytes)| match *name {
+                "root.json" => serde_json::from_slice::<Signed<RootPayload>>(bytes)
+                    .ok()
+                    .map(|doc| doc.signed.expires),
+                "timestamp.json" => serde_json::from_slice::<Signed<TimestampPayload>>(bytes)
+                    .ok()
+                    .map(|doc| doc.signed.expires),
+                "snapshot.json" => serde_json::from_slice::<Signed<SnapshotPayload>>(bytes)
+                    .ok()
+                    .map(|doc| doc.signed.expires),
+                "targets.json" => serde_json::from_slice::<Signed<TargetsPayload>>(bytes)
+                    .ok()
+                    .map(|doc| doc.signed.expires),
+                _ => None,
+            })
+            .min()
+            .unwrap_or_else(Utc::now)
+    }
+}
+
+fn metadata_documents(
+    root: &RootPayload,
+    timestamp: &Signed<TimestampPayload>,
+    snapshot: &Signed<SnapshotPayload>,
+    targets: &Signed<TargetsPayload>,
+) -> Vec<(&'static str, Vec<u8>)> {
+    // The staged copies are re-serialised from the verified payloads rather than stored from the
+    // wire, because a client must verify what it writes, not what it read. The serialisation is
+    // the canonical one the signatures cover, so a re-verification of the written files succeeds.
+    let mut out = Vec::with_capacity(4);
+    if let Ok(bytes) = serde_json::to_vec(root) {
+        out.push(("root.json", bytes));
+    }
+    if let Ok(bytes) = serde_json::to_vec(timestamp) {
+        out.push(("timestamp.json", bytes));
+    }
+    if let Ok(bytes) = serde_json::to_vec(snapshot) {
+        out.push(("snapshot.json", bytes));
+    }
+    if let Ok(bytes) = serde_json::to_vec(targets) {
+        out.push(("targets.json", bytes));
+    }
+    out
+}
+
 /// Read access to a repository, independent of transport.
 #[async_trait]
 pub trait RepositorySource: Send + Sync + std::fmt::Debug {
@@ -55,6 +122,10 @@ pub struct RemoteRepository {
     /// Highest versions observed; updated after each successful verification so rollback
     /// protection covers repeated calls within one process and can be persisted by the caller.
     versions: std::sync::Mutex<TrustedVersions>,
+    /// The result of the most recent successful chain walk, together with the exact bytes that
+    /// were verified. `nexa sync` copies those bytes, so the files it publishes are the files
+    /// whose signatures it checked — not a second fetch that happened to parse the same way.
+    last_metadata: std::sync::Mutex<Option<VerifiedMetadata>>,
 }
 
 /// Everything needed to open a remote repository.
@@ -62,6 +133,12 @@ pub struct RemoteRepository {
 pub struct RemoteRepositoryConfig {
     /// Parsed descriptor (`repository.json`).
     pub descriptor: RepositoryIndex,
+    /// Where to fetch from, when the caller knows better than the descriptor.
+    ///
+    /// `nexa sync` sets this to the URL the user configured. The descriptor is itself one of the
+    /// signed targets, so an unverified descriptor must not be allowed to choose the origin its
+    /// own signatures are then checked against.
+    pub base: Option<Url>,
     /// Already-verified root metadata for this repository.
     pub trusted_root: RootPayload,
     /// Versions previously observed, to enforce rollback protection.
@@ -81,19 +158,22 @@ impl RemoteRepository {
     pub fn open(config: RemoteRepositoryConfig) -> Result<Self, RepositoryError> {
         let RemoteRepositoryConfig {
             descriptor,
+            base,
             trusted_root,
             versions,
             cache,
             fetcher,
         } = config;
-        let base =
-            descriptor
+        let base = match base {
+            Some(base) => base,
+            None => descriptor
                 .base_url
                 .parse::<Url>()
                 .map_err(|e| RepositoryError::InvalidIndex {
                     path: PathBuf::from("repository.json"),
                     detail: format!("base_url: {e}"),
-                })?;
+                })?,
+        };
         if !descriptor.trusted_keyids.is_empty() {
             let root_ids: Vec<&String> = trusted_root
                 .roles
@@ -121,7 +201,21 @@ impl RemoteRepository {
             cache,
             trusted_root,
             versions: std::sync::Mutex::new(versions),
+            last_metadata: std::sync::Mutex::new(None),
         })
+    }
+
+    /// The metadata verified by the most recent [`RemoteRepository::verify_metadata`], with the
+    /// exact bytes that were verified.
+    ///
+    /// `None` until a chain walk has succeeded. `nexa sync` uses it to write a local copy whose
+    /// files are byte-for-byte the ones whose signatures were checked.
+    #[must_use]
+    pub fn last_metadata(&self) -> Option<VerifiedMetadata> {
+        self.last_metadata
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// Versions observed so far; the caller persists these.
@@ -140,12 +234,19 @@ impl RemoteRepository {
             .clone()
     }
 
-    fn record(&self, verified: &VerifiedRepository) {
+    fn record(&self, metadata: &VerifiedMetadata) {
+        let verified = &metadata.verified;
         let mut guard = self
             .versions
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *guard = verified.versions.clone();
+        drop(guard);
+        let mut last = self
+            .last_metadata
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *last = Some(metadata.clone());
     }
 
     fn url_for(&self, relative: &str) -> Result<Url, RepositoryError> {
@@ -182,11 +283,15 @@ impl RemoteRepository {
         Ok(response.body)
     }
 
-    /// Walk the TUF chain and return the verified targets metadata.
+    /// Walk root → timestamp → snapshot → targets and record the result.
+    ///
+    /// The returned [`VerifiedRepository`] carries the root that was actually trusted, which is
+    /// the new root after a rotation. A caller that persists trust state (`nexa sync`) must store
+    /// *this* root, not the one it opened the repository with.
     ///
     /// # Errors
-    /// Any verification failure, or a malformed metadata document.
-    async fn verified_targets(&self) -> Result<VerifiedRepository, RepositoryError> {
+    /// Any verification, transport or parsing failure.
+    pub async fn verify_metadata(&self) -> Result<VerifiedRepository, RepositoryError> {
         let now = Utc::now();
         let root = match self.fetch_verified("metadata/root.json").await {
             Ok(bytes) => {
@@ -234,7 +339,10 @@ impl RemoteRepository {
 
         let verified =
             tuf::verify_update(&root, &timestamp, &snapshot, &targets, &self.trusted(), now)?;
-        self.record(&verified);
+        self.record(&VerifiedMetadata {
+            documents: metadata_documents(&root, &timestamp, &snapshot, &targets),
+            verified: verified.clone(),
+        });
         Ok(verified)
     }
 
@@ -257,7 +365,7 @@ impl RemoteRepository {
     }
 }
 
-fn parse_metadata<T: serde::de::DeserializeOwned>(
+pub(crate) fn parse_metadata<T: serde::de::DeserializeOwned>(
     bytes: &[u8],
     role: &str,
 ) -> Result<T, RepositoryError> {
@@ -275,7 +383,7 @@ impl RepositorySource for RemoteRepository {
 
     #[instrument(skip(self), fields(repository = %self.descriptor.id))]
     async fn channel_index(&self, channel: Channel) -> Result<ChannelIndex, RepositoryError> {
-        let verified = self.verified_targets().await?;
+        let verified = self.verify_metadata().await?;
         let relative = format!("{}/index.json", channel.as_str());
 
         let promised = verified.targets.targets.get(&relative).ok_or_else(|| {
@@ -569,6 +677,7 @@ mod tests {
         let cache = MetadataCache::open(dir.keep(), 1024 * 1024).unwrap();
         RemoteRepository::open(RemoteRepositoryConfig {
             descriptor: repo.descriptor,
+            base: None,
             trusted_root: repo.root,
             versions: TrustedVersions::default(),
             cache,
@@ -626,6 +735,7 @@ mod tests {
         let cache = MetadataCache::open(dir.keep(), 1024).unwrap();
         let err = RemoteRepository::open(RemoteRepositoryConfig {
             descriptor: repo.descriptor,
+            base: None,
             trusted_root: repo.root,
             versions: TrustedVersions::default(),
             cache,

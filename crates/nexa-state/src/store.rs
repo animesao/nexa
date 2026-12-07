@@ -8,8 +8,8 @@ use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
 use crate::error::StateError;
 use crate::history::{
-    HistoryEntry, OperationItem, OperationKind, OperationStatus, RepositoryRecord, Scope,
-    StoredOperation,
+    HistoryEntry, OperationItem, OperationKind, OperationStatus, RepositoryRecord,
+    RepositoryTrust, Scope, StoredOperation,
 };
 use crate::migrations;
 
@@ -455,6 +455,103 @@ impl StateStore {
         let changed = self
             .conn()?
             .execute("DELETE FROM repositories WHERE id = ?1", [id])
+            .map_err(|e| StateError::db(&self.path, e))?;
+        if changed == 0 {
+            return Err(StateError::NotFound {
+                entity: "repository",
+                id: id.to_string(),
+            });
+        }
+        Ok(())
+    }
+
+    /// The trust state recorded for a repository.
+    ///
+    /// # Errors
+    /// Propagates SQL failures.
+    pub fn repository_trust(&self, id: &str) -> Result<Option<RepositoryTrust>, StateError> {
+        self.conn()?
+            .query_row(
+                "SELECT trusted_root, versions, metadata_fetched_at, root_fingerprints,
+                        trust_on_first_use
+                   FROM repositories WHERE id = ?1",
+                [id],
+                |row| {
+                    let fetched: Option<String> = row.get(2)?;
+                    let fingerprints: String = row.get(3)?;
+                    Ok(RepositoryTrust {
+                        trusted_root: row.get(0)?,
+                        versions: row.get(1)?,
+                        metadata_fetched_at: fetched.as_deref().and_then(|t| parse_time(t).ok()),
+                        root_fingerprints: serde_json::from_str(&fingerprints).unwrap_or_default(),
+                        trust_on_first_use: row.get::<_, i64>(4)? != 0,
+                    })
+                },
+            )
+            .optional()
+            .map_err(|e| StateError::db(&self.path, e))
+    }
+
+    /// Record the trust state that a successful sync established.
+    ///
+    /// Written in one statement so a crash cannot leave a new root beside stale versions,
+    /// which would be read as a rollback on the next run.
+    ///
+    /// # Errors
+    /// [`StateError::NotFound`] when the repository is not registered, plus SQL failures.
+    pub fn set_repository_trust(
+        &self,
+        id: &str,
+        trust: &RepositoryTrust,
+        synced_at: chrono::DateTime<Utc>,
+    ) -> Result<(), StateError> {
+        let fingerprints =
+            serde_json::to_string(&trust.root_fingerprints).map_err(|e| StateError::Decode {
+                field: "root_fingerprints",
+                detail: e.to_string(),
+            })?;
+        let changed = self
+            .conn()?
+            .execute(
+                "UPDATE repositories
+                    SET trusted_root = ?2,
+                        versions = ?3,
+                        metadata_fetched_at = ?4,
+                        root_fingerprints = ?5,
+                        trust_on_first_use = ?6,
+                        last_synced_at = ?7
+                  WHERE id = ?1",
+                params![
+                    id,
+                    trust.trusted_root,
+                    trust.versions,
+                    trust.metadata_fetched_at.map(|t| t.to_rfc3339()),
+                    fingerprints,
+                    i64::from(trust.trust_on_first_use),
+                    synced_at.to_rfc3339(),
+                ],
+            )
+            .map_err(|e| StateError::db(&self.path, e))?;
+        if changed == 0 {
+            return Err(StateError::NotFound {
+                entity: "repository",
+                id: id.to_string(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Set only the first-use flag, before a sync attempts to establish trust.
+    ///
+    /// # Errors
+    /// [`StateError::NotFound`] when the repository is not registered, plus SQL failures.
+    pub fn set_trust_on_first_use(&self, id: &str, allowed: bool) -> Result<(), StateError> {
+        let changed = self
+            .conn()?
+            .execute(
+                "UPDATE repositories SET trust_on_first_use = ?2 WHERE id = ?1",
+                params![id, i64::from(allowed)],
+            )
             .map_err(|e| StateError::db(&self.path, e))?;
         if changed == 0 {
             return Err(StateError::NotFound {

@@ -257,3 +257,22 @@ pub struct RepositoryRecord {
     /// Last successful sync.
     pub last_synced_at: Option<DateTime<Utc>>,
 }
+
+/// Trust state for one repository, as established by a successful `nexa sync`.
+///
+/// This is cached belief rather than authority: [`Self::trusted_root`] is a complete root
+/// metadata document that was accepted once, and every later update is verified against it.
+/// The stored versions are what make a rollback detectable across process restarts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepositoryTrust {
+    /// The accepted root metadata document, verbatim, or `None` before the first sync.
+    pub trusted_root: Option<Vec<u8>>,
+    /// JSON-encoded TUF versions last verified (`TrustedVersions`).
+    pub versions: Option<String>,
+    /// When `current` was last swapped in.
+    pub metadata_fetched_at: Option<DateTime<Utc>>,
+    /// SHA-256 fingerprints of root keys that have been trusted, most recent last.
+    pub root_fingerprints: Vec<String>,
+    /// Whether the first root may be accepted without a pre-shared fingerprint.
+    pub trust_on_first_use: bool,
+}

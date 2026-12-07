@@ -9,3 +9,6 @@ result
 *.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm
+
+# Test key material, if anyone ever points a key set here.
+target/test-keys/

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/nexa-backend", "crates/nexa-manifest", "crates/nexa-security", "crates/nexa-network", "crates/nexa-repository", "crates/nexa-state", "crates/nexa-backend-nix", "crates/nexa-profiles", "crates/nexa-resolver", "crates/nexa-transaction", "apps/nexa-cli"]
+members = ["crates/nexa-signing", "crates/nexa-backend", "crates/nexa-manifest", "crates/nexa-security", "crates/nexa-network", "crates/nexa-repository", "crates/nexa-state", "crates/nexa-backend-nix", "crates/nexa-profiles", "crates/nexa-resolver", "crates/nexa-transaction", "apps/nexa-cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -24,6 +24,7 @@ nexa-backend-nix = { path = "crates/nexa-backend-nix" }
 nexa-profiles = { path = "crates/nexa-profiles" }
 nexa-state = { path = "crates/nexa-state" }
 nexa-network = { path = "crates/nexa-network" }
+nexa-signing = { path = "crates/nexa-signing" }
 nexa-testkit = { path = "crates/nexa-testkit" }
 
 # Third-party (pinned; update deliberately, see DECISIONS.md D-002)

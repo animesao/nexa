@@ -40,6 +40,12 @@ pub enum Role {
 }
 
 impl Role {
+    /// Every role, in the order an operator rotates them.
+    ///
+    /// Kept on the type so key sets, payload builders and tooling iterate the same list; a new
+    /// role added to the enum and forgotten here is caught by the `all_roles_is_complete` test.
+    pub const ALL_ROLES: [Self; 4] = [Self::Root, Self::Targets, Self::Snapshot, Self::Timestamp];
+
     /// File name of the role's metadata.
     #[must_use]
     pub fn file_name(self) -> &'static str {

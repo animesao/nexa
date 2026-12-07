@@ -13,3 +13,7 @@ alternatives and the migration path. Accepted RFCs are implemented in the code t
 | [004](004-transactions.md) | Build-then-apply transactions | accepted |
 | [005](005-profiles-and-generations.md) | Profiles, generations and drift | accepted |
 | [006](006-cli-surface.md) | CLI surface and command gating | accepted |
+| [007](007-signing-and-key-management.md) | Signing and key management | accepted |
+| [008](008-remote-synchronisation.md) | Remote repository synchronisation | accepted |
+| [009](009-publishing-pipeline.md) | Package publishing pipeline | accepted |
+| [010](010-nixos-integration.md) | NixOS integration and `nexa system` | proposed |

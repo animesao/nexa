@@ -402,6 +402,7 @@ mod tests {
         assert!(report.absent[0].ends_with("gone"));
         assert_eq!(report.damaged.len(), 1);
         assert!(report.damaged[0].ends_with("broken"));
-        assert!(store_verify_damage("").is_empty());
+        let nothing = store_verify_damage("");
+        assert!(nothing.damaged.is_empty() && nothing.absent.is_empty());
     }
 }

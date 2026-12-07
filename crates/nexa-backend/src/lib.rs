@@ -7,7 +7,7 @@
 //!
 //! ```
 //! use nexa_backend::model::StorePath;
-//! let path = StorePath::parse("/nix/store/0123456789abcdef0123456789abcdef-firefox-128.0").unwrap();
+//! let path = StorePath::parse("/nix/store/0123456789abcdfghijklmnpqrsvwxyz-firefox-128.0").unwrap();
 //! assert_eq!(path.name(), "firefox-128.0");
 //! ```
 

@@ -23,6 +23,11 @@ use crate::error::BackendError;
 #[serde(try_from = "String", into = "String")]
 pub struct StorePath(String);
 
+/// Nix uses a base32 alphabet that omits `e`, `o`, `u` and `t` to avoid ambiguity.
+fn is_nix_base32(byte: u8) -> bool {
+    matches!(byte, b'0'..=b'9' | b'a'..=b'd' | b'f'..=b'n' | b'p'..=b's' | b'v'..=b'z')
+}
+
 impl StorePath {
     /// Parse and validate a store path.
     ///
@@ -402,7 +407,7 @@ mod tests {
 
     use super::*;
 
-    const GOOD: &str = "/nix/store/0123456789abcdef0123456789abcdef-firefox-128.0";
+    const GOOD: &str = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-firefox-128.0";
 
     #[test]
     fn accepts_well_formed_store_path() {
@@ -421,11 +426,12 @@ mod tests {
     fn rejects_bad_hash_component() {
         assert!(StorePath::parse("/nix/store/short-firefox").is_err());
         assert!(StorePath::parse("/nix/store/0123456789abcdef0123456789abcdeZ-firefox-1").is_err());
+        assert!(StorePath::parse("/nix/store/0123456789abcdef0123456789abcdef-firefox-1").is_err());
     }
 
     #[test]
     fn rejects_missing_name() {
-        assert!(StorePath::parse("/nix/store/0123456789abcdef0123456789abcdef-").is_err());
+        assert!(StorePath::parse("/nix/store/0123456789abcdfghijklmnpqrsvwxyz-").is_err());
     }
 
     #[test]

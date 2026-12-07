@@ -480,9 +480,11 @@ fn verify_promise(entry: &MetaEntry, bytes: &[u8]) -> Result<(), SecurityError> 
         });
     }
     let expected = Digest::parse(&entry.sha256)?;
-    expected.verify(&Digest::sha256(bytes)).map_err(|_| SecurityError::Inconsistent {
-        role: "metadata digest".into(),
-    })
+    expected
+        .verify(&Digest::sha256(bytes))
+        .map_err(|_| SecurityError::Inconsistent {
+            role: "metadata digest".into(),
+        })
 }
 
 /// Verify a downloaded artefact against a targets entry.

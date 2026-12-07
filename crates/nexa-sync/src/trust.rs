@@ -52,12 +52,12 @@ impl TrustState {
             None => None,
         };
         let versions = match &record.versions {
-            Some(text) => serde_json::from_str::<TrustedVersions>(text).map_err(|e| {
-                SyncError::Record {
+            Some(text) => {
+                serde_json::from_str::<TrustedVersions>(text).map_err(|e| SyncError::Record {
                     path: std::path::PathBuf::from("<state:versions>"),
                     detail: format!("the stored metadata versions do not parse: {e}"),
-                }
-            })?,
+                })?
+            }
             None => TrustedVersions::default(),
         };
         let mut fingerprints = pinned_fingerprints.to_vec();
@@ -115,10 +115,7 @@ impl TrustState {
 ///
 /// # Errors
 /// Propagates [`TrustRefusal`].
-pub fn ensure_first_root(
-    id: &str,
-    refusal: TrustRefusal,
-) -> Result<(), SyncError> {
+pub fn ensure_first_root(id: &str, refusal: TrustRefusal) -> Result<(), SyncError> {
     Err(SyncError::Untrusted {
         id: id.to_string(),
         source: refusal,

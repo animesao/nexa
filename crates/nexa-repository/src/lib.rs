@@ -25,4 +25,6 @@ pub use index::matches_query;
 pub use index::{ChannelIndex, FORMAT_VERSION, PackageEntry, RepositoryIndex, RepositoryKind};
 pub use registry::LocalRegistry;
 pub use source::{RemoteRepository, RepositorySource, VerifiedMetadata};
-pub use trust::{FirstUse, TrustRefusal, accept_first_root, root_fingerprint, root_key_fingerprints};
+pub use trust::{
+    FirstUse, TrustRefusal, accept_first_root, root_fingerprint, root_key_fingerprints,
+};

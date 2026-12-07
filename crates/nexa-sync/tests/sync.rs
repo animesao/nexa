@@ -15,13 +15,13 @@
 use chrono::Utc;
 use nexa_manifest::Channel;
 use nexa_publish_core::Publication;
-use nexa_publish_core::pipeline::{PublishRequest, publish, promote};
+use nexa_publish_core::pipeline::{PublishRequest, promote, publish};
 use nexa_publish_core::repo::Repository;
 use nexa_repository::LocalRegistry;
 use nexa_repository::index::RepositoryKind;
 use nexa_repository::trust::root_fingerprint;
-use nexa_security::tuf::Signed;
 use nexa_security::tuf::RootPayload;
+use nexa_security::tuf::Signed;
 use nexa_signing::ExpiryPolicy;
 use nexa_signing::keys::KeySet;
 use nexa_state::RepositoryRecord;
@@ -150,9 +150,15 @@ async fn a_verified_repository_becomes_a_local_copy() {
 
     let outcome = sync(&req).await.unwrap();
     assert!(outcome.changed);
-    assert!(!outcome.root_rotated, "a first sync adopts, it does not rotate");
+    assert!(
+        !outcome.root_rotated,
+        "a first sync adopts, it does not rotate"
+    );
     assert_eq!(outcome.channels, vec![Channel::Testing, Channel::Stable]);
-    assert!(outcome.files >= 8, "descriptor, 4 metadata, 2 index, 2 manifests");
+    assert!(
+        outcome.files >= 8,
+        "descriptor, 4 metadata, 2 index, 2 manifests"
+    );
 
     // The client reads the copy exactly as it reads any registry.
     let copy = offline(&req.store, "nexa-test", Utc::now(), false).unwrap();
@@ -177,14 +183,19 @@ async fn the_copy_holds_the_verified_metadata_documents() {
     let copy = offline(&req.store, "nexa-test", Utc::now(), false).unwrap();
     for role in ["root", "targets", "snapshot", "timestamp"] {
         assert!(
-            copy.directory().join(format!("metadata/{role}.json")).exists(),
+            copy.directory()
+                .join(format!("metadata/{role}.json"))
+                .exists(),
             "{role} missing from the copy"
         );
     }
     // The copy is the same root of trust the remote publishes, byte for byte.
     let local = std::fs::read(copy.directory().join("metadata/root.json")).unwrap();
     let remote = std::fs::read(published.root.join("metadata/root.json")).unwrap();
-    assert_eq!(serde_json::from_slice::<serde_json::Value>(&local).unwrap(), serde_json::from_slice::<serde_json::Value>(&remote).unwrap());
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&local).unwrap(),
+        serde_json::from_slice::<serde_json::Value>(&remote).unwrap()
+    );
 }
 
 #[tokio::test]

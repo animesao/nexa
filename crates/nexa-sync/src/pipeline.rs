@@ -20,7 +20,7 @@ use nexa_repository::index::RepositoryIndex;
 use nexa_repository::source::{RemoteRepository, RemoteRepositoryConfig, VerifiedMetadata};
 use nexa_repository::trust::root_fingerprint;
 use nexa_security::hash::Digest;
-use nexa_security::tuf::{Signed, RootPayload, TrustedVersions};
+use nexa_security::tuf::{RootPayload, Signed, TrustedVersions};
 use nexa_state::RepositoryRecord;
 
 use crate::error::SyncError;
@@ -137,12 +137,7 @@ pub async fn sync(request: &SyncRequest) -> Result<SyncOutcome, SyncError> {
     let id = request.repository.id.clone();
     request.store.recover(&id)?;
 
-    let (fetcher, base) = fetcher_for(
-        &id,
-        &request.repository.url,
-        request.max_body_bytes,
-        true,
-    )?;
+    let (fetcher, base) = fetcher_for(&id, &request.repository.url, request.max_body_bytes, true)?;
 
     let cached = request.store.current(&id)?;
     let state = match &cached {
@@ -276,9 +271,7 @@ pub async fn sync(request: &SyncRequest) -> Result<SyncOutcome, SyncError> {
 ///
 /// # Errors
 /// The first failure, with the outcomes collected so far returned alongside it.
-pub async fn sync_all(
-    requests: &[SyncRequest],
-) -> (Vec<SyncOutcome>, Option<SyncError>) {
+pub async fn sync_all(requests: &[SyncRequest]) -> (Vec<SyncOutcome>, Option<SyncError>) {
     let mut outcomes = Vec::new();
     for request in requests {
         match sync(request).await {
@@ -319,10 +312,13 @@ struct BodyReader {
 
 impl BodyReader {
     async fn read(&self, relative: &str) -> Result<Vec<u8>, SyncError> {
-        let url = self.base.join(relative).map_err(|e| SyncError::Inconsistent {
-            id: self.id.clone(),
-            detail: format!("cannot join `{relative}`: {e}"),
-        })?;
+        let url = self
+            .base
+            .join(relative)
+            .map_err(|e| SyncError::Inconsistent {
+                id: self.id.clone(),
+                detail: format!("cannot join `{relative}`: {e}"),
+            })?;
         let response = self.fetcher.get(&url, None).await?;
         if response.body.len() as u64 > self.max_body_bytes {
             return Err(SyncError::Refused {
@@ -335,15 +331,13 @@ impl BodyReader {
             });
         }
         // Cache bodies so a re-run of a failed sync does not re-download the whole repository.
-        self.cache.put(url.as_str(), &response.body, &(None, None))?;
+        self.cache
+            .put(url.as_str(), &response.body, &(None, None))?;
         Ok(response.body)
     }
 }
 
-async fn fetch_descriptor(
-    reader: &BodyReader,
-    id: &str,
-) -> Result<RepositoryIndex, SyncError> {
+async fn fetch_descriptor(reader: &BodyReader, id: &str) -> Result<RepositoryIndex, SyncError> {
     let bytes = reader.read("repository.json").await?;
     let text = std::str::from_utf8(&bytes).map_err(|_| SyncError::Inconsistent {
         id: id.to_string(),
@@ -443,12 +437,13 @@ async fn stage_into(
         // Every manifest the index names is a target; copy the ones this repository serves and
         // check each against the signed digest. A manifest in the index but absent from targets is
         // a repository bug, and copying it unverified would defeat the point of syncing.
-        let index = nexa_repository::ChannelIndex::parse(std::str::from_utf8(&body).map_err(
-            |_| SyncError::Inconsistent {
-                id: descriptor.id.clone(),
-                detail: format!("`{relative}` is not UTF-8"),
-            },
-        )?)?;
+        let index =
+            nexa_repository::ChannelIndex::parse(std::str::from_utf8(&body).map_err(|_| {
+                SyncError::Inconsistent {
+                    id: descriptor.id.clone(),
+                    detail: format!("`{relative}` is not UTF-8"),
+                }
+            })?)?;
         for entry in &index.packages {
             let promised = metadata
                 .verified

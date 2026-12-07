@@ -164,16 +164,16 @@ impl RemoteRepository {
             cache,
             fetcher,
         } = config;
-        let base = match base {
-            Some(base) => base,
-            None => descriptor
-                .base_url
-                .parse::<Url>()
-                .map_err(|e| RepositoryError::InvalidIndex {
-                    path: PathBuf::from("repository.json"),
-                    detail: format!("base_url: {e}"),
+        let base =
+            match base {
+                Some(base) => base,
+                None => descriptor.base_url.parse::<Url>().map_err(|e| {
+                    RepositoryError::InvalidIndex {
+                        path: PathBuf::from("repository.json"),
+                        detail: format!("base_url: {e}"),
+                    }
                 })?,
-        };
+            };
         if !descriptor.trusted_keyids.is_empty() {
             let root_ids: Vec<&String> = trusted_root
                 .roles

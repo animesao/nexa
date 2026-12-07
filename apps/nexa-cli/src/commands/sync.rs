@@ -89,7 +89,10 @@ pub async fn run(
         );
     }
     let selected: Vec<_> = if all || only.is_empty() {
-        records.into_iter().filter(|record| record.enabled).collect()
+        records
+            .into_iter()
+            .filter(|record| record.enabled)
+            .collect()
     } else {
         let mut picked = Vec::new();
         for id in only {

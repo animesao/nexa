@@ -26,8 +26,8 @@ pub mod store;
 
 pub use error::StateError;
 pub use history::{
-    HistoryEntry, OperationItem, OperationKind, OperationStatus, RepositoryRecord,
-    RepositoryTrust, Scope, StoredOperation,
+    HistoryEntry, OperationItem, OperationKind, OperationStatus, RepositoryRecord, RepositoryTrust,
+    Scope, StoredOperation,
 };
 pub use migrations::{LATEST_SCHEMA, apply_migrations, schema_version};
 pub use store::StateStore;

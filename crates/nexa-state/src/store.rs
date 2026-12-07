@@ -8,8 +8,8 @@ use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
 use crate::error::StateError;
 use crate::history::{
-    HistoryEntry, OperationItem, OperationKind, OperationStatus, RepositoryRecord,
-    RepositoryTrust, Scope, StoredOperation,
+    HistoryEntry, OperationItem, OperationKind, OperationStatus, RepositoryRecord, RepositoryTrust,
+    Scope, StoredOperation,
 };
 use crate::migrations;
 
@@ -398,12 +398,11 @@ impl StateStore {
                 field: "trusted_keyids",
                 detail: e.to_string(),
             })?;
-        let fingerprints = serde_json::to_string(&record.root_fingerprints).map_err(|e| {
-            StateError::Decode {
+        let fingerprints =
+            serde_json::to_string(&record.root_fingerprints).map_err(|e| StateError::Decode {
                 field: "root_fingerprints",
                 detail: e.to_string(),
-            }
-        })?;
+            })?;
         self.conn()?
             .execute(
                 "INSERT INTO repositories

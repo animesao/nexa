@@ -203,13 +203,15 @@ impl Context {
     /// When there is neither a configured `paths.registry` nor a verified local copy left by
     /// `nexa sync`.
     pub fn registry(&self) -> Result<&LocalRegistry> {
-        self.registry.as_ref().ok_or_else(|| match &self.source_note {
-            Some(note) => anyhow::anyhow!("{note}"),
-            None => anyhow::anyhow!(
-                "no package source configured; set `paths.registry` in {} or run `nexa sync`",
-                self.paths.config_file.display()
-            ),
-        })
+        self.registry
+            .as_ref()
+            .ok_or_else(|| match &self.source_note {
+                Some(note) => anyhow::anyhow!("{note}"),
+                None => anyhow::anyhow!(
+                    "no package source configured; set `paths.registry` in {} or run `nexa sync`",
+                    self.paths.config_file.display()
+                ),
+            })
     }
 
     /// The registry, if one is configured.
@@ -255,8 +257,8 @@ fn resolve_source(
     state: &StateStore,
 ) -> Result<(Option<LocalRegistry>, Option<String>)> {
     if let Some(root) = &config.paths.registry {
-        let registry = LocalRegistry::open(root)
-            .with_context(|| format!("cannot read registry at {root}"))?;
+        let registry =
+            LocalRegistry::open(root).with_context(|| format!("cannot read registry at {root}"))?;
         return Ok((Some(registry), None));
     }
     let store = nexa_sync::Store::new(paths.cache_dir.clone());
@@ -300,9 +302,8 @@ fn resolve_source(
         )),
         1 => {
             let (record, copy) = usable.remove(0);
-            let registry = LocalRegistry::open(copy.directory()).with_context(|| {
-                format!("the local copy of `{}` is damaged", record.id)
-            })?;
+            let registry = LocalRegistry::open(copy.directory())
+                .with_context(|| format!("the local copy of `{}` is damaged", record.id))?;
             Ok((Some(registry), None))
         }
         _ => {

@@ -68,9 +68,7 @@ pub fn list(ctx: &Context, format: Format) -> Result<()> {
                 metadata_synced_at: copy
                     .as_ref()
                     .map(|copy| copy.record().synced_at.to_rfc3339()),
-                metadata_expires: copy
-                    .as_ref()
-                    .map(|copy| copy.record().expires.to_rfc3339()),
+                metadata_expires: copy.as_ref().map(|copy| copy.record().expires.to_rfc3339()),
                 metadata_expired: copy.as_ref().is_some_and(|copy| copy.is_expired(now)),
             }
         })
@@ -95,7 +93,10 @@ pub fn list(ctx: &Context, format: Format) -> Result<()> {
             row.kind
         ));
         match &row.metadata_synced_at {
-            None => output::note(format!("{} has no verified local copy; run `nexa sync {}`", row.id, row.id)),
+            None => output::note(format!(
+                "{} has no verified local copy; run `nexa sync {}`",
+                row.id, row.id
+            )),
             Some(synced) if row.metadata_expired => output::note(format!(
                 "{} metadata is EXPIRED (synced {synced}); run `nexa sync {}`",
                 row.id, row.id

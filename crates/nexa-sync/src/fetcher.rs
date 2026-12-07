@@ -89,12 +89,12 @@ impl Fetcher for FileFetcher {
                     elapsed: started.elapsed(),
                 })
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(
-                NetworkError::Status {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                Err(NetworkError::Status {
                     url: url.to_string(),
                     status: 404,
-                },
-            ),
+                })
+            }
             Err(error) => Err(NetworkError::Transport {
                 url: url.to_string(),
                 detail: error.to_string(),
@@ -135,7 +135,11 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("metadata")).unwrap();
         std::fs::write(dir.path().join("metadata/root.json"), b"{}").unwrap();
         let fetcher = FileFetcher::new(dir.path()).unwrap();
-        let url = Url::parse(&format!("file://{}/metadata/root.json", dir.path().display())).unwrap();
+        let url = Url::parse(&format!(
+            "file://{}/metadata/root.json",
+            dir.path().display()
+        ))
+        .unwrap();
         let response = fetcher.get(&url, None).await.unwrap();
         assert_eq!(response.body, b"{}");
         assert_eq!(response.status, 200);

@@ -78,11 +78,10 @@ impl VerifiedCopy {
             }
             Err(source) => return Err(SyncError::Io { path, source }),
         };
-        let record: SyncRecord =
-            serde_json::from_str(&text).map_err(|e| SyncError::Record {
-                path: path.clone(),
-                detail: e.to_string(),
-            })?;
+        let record: SyncRecord = serde_json::from_str(&text).map_err(|e| SyncError::Record {
+            path: path.clone(),
+            detail: e.to_string(),
+        })?;
         if record.format != RECORD_FORMAT {
             return Err(SyncError::Record {
                 path,
@@ -134,7 +133,11 @@ impl VerifiedCopy {
     /// # Errors
     /// [`SyncError::OfflineExpired`] when the copy has expired and `allow_expired` is false;
     /// [`SyncError::Repository`] when the tree itself is damaged.
-    pub fn registry(&self, now: DateTime<Utc>, allow_expired: bool) -> Result<LocalRegistry, SyncError> {
+    pub fn registry(
+        &self,
+        now: DateTime<Utc>,
+        allow_expired: bool,
+    ) -> Result<LocalRegistry, SyncError> {
         if !allow_expired && self.is_expired(now) {
             return Err(SyncError::OfflineExpired {
                 id: self.record.repository.clone(),
@@ -360,10 +363,7 @@ mod tests {
         )
         .unwrap();
         store.commit("r").unwrap();
-        assert!(matches!(
-            store.current("r"),
-            Err(SyncError::Record { .. })
-        ));
+        assert!(matches!(store.current("r"), Err(SyncError::Record { .. })));
     }
 
     #[test]

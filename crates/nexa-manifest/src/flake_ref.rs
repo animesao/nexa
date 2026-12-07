@@ -183,6 +183,13 @@ impl fmt::Display for FlakeRef {
     }
 }
 
+impl TryFrom<String> for FlakeRef {
+    type Error = FlakeRefError;
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value)
+    }
+}
+
 impl From<FlakeRef> for String {
     fn from(value: FlakeRef) -> Self {
         value.raw

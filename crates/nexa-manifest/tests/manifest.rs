@@ -12,7 +12,7 @@ fn loads_and_validates_the_firefox_fixture() {
         Manifest::load_validated(fixture(&format!("tests/fixtures/firefox.toml")))
             .expect("firefox fixture should be valid");
     assert_eq!(manifest.package.id.as_str(), "firefox");
-    assert_eq!(manifest.package.version.to_string(), "128.0");
+    assert_eq!(manifest.package.version.to_string(), "128.0.0");
     assert_eq!(manifest.compatibility.systems.len(), 2);
     assert_eq!(manifest.dependencies.len(), 2);
     assert!(

@@ -115,7 +115,7 @@ pub fn run(
             .map(ToString::to_string)
             .collect(),
         homepage: manifest.package.homepage.clone(),
-        manifest_sha256: entry.manifest_sha256.clone(),
+        manifest_sha256: entry.manifest_sha256,
     };
 
     let system = ctx.system();

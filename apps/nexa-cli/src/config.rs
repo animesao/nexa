@@ -182,6 +182,16 @@ impl Config {
     }
 }
 
+impl Default for BackendConfig {
+    fn default() -> Self {
+        Self {
+            name: default_backend(),
+            nix_binary: default_nix_binary(),
+            command_timeout_secs: default_timeout(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -251,15 +261,5 @@ allow_channels = ["testing", "edge"]
         let path = dir.path().join("config.toml");
         std::fs::create_dir(&path).unwrap();
         assert!(Config::load(&path).is_err());
-    }
-}
-
-impl Default for BackendConfig {
-    fn default() -> Self {
-        Self {
-            name: default_backend(),
-            nix_binary: default_nix_binary(),
-            command_timeout_secs: default_timeout(),
-        }
     }
 }

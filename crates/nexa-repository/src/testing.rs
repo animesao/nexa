@@ -275,7 +275,7 @@ channel = "{channel}"
 
 [build]
 flake = "{flake}"
-attribute = "{id}"
+attribute = "{attribute}"
 
 [metadata]
 maintainer = "Nexa Test"

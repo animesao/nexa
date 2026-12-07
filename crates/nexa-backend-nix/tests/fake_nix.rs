@@ -39,24 +39,30 @@ impl FakeNix {
         let log = dir.path().join("argv.log");
         let body = r#"#!/bin/sh
 echo "$@" >> "@LOG@"
-export FAKE_PROFILE_STATE="@DIR@/profile-state"
-first="$1"
-# Skip global options to find the real subcommand.
+# Consume global options; record whether the required experimental features were passed.
 args=""
 skip=0
+seen_experimental=0
 for a in "$@"; do
-  if [ "$skip" = "1" ]; then skip=0; continue; fi
+  if [ "$skip" = "1" ]; then
+    case "$a" in *nix-command*) seen_experimental=1 ;; esac
+    skip=0
+    continue
+  fi
   case "$a" in
     --extra-experimental-features|--store|--option) skip=1; continue ;;
+    --version) echo "nix (Nix) 2.24.9"; exit 0 ;;
     --*) continue ;;
+    *) args="$args|$a" ;;
   esac
-  first="$a"
-  break
 done
+if [ "$seen_experimental" = "0" ]; then
+  echo "warning: experimental Nix features were not enabled explicitly" >&2
+  exit 9
+fi
+first=$(echo "$args" | cut -d'|' -f2)
+second=$(echo "$args" | cut -d'|' -f3)
 case "$first" in
-  --version)
-    echo "nix (Nix) 2.24.9"
-    ;;
   eval)
     echo '{"name":"firefox","version":"128.0.0","description":"Mozilla Firefox web browser"}'
     ;;
@@ -67,8 +73,7 @@ case "$first" in
     echo '[{"path":"@STORE_A@","nar_size":4096}]'
     ;;
   profile)
-    sub="$2"
-    case "$sub" in
+    case "$second" in
       list)
         echo '{"elements":{"firefox":{"active":true,"storePaths":["@STORE_A@"],"attrPath":"firefox"},"hello":{"active":true,"storePaths":["@STORE_B@"],"attrPath":"hello"}}}'
         ;;
@@ -79,14 +84,13 @@ case "$first" in
         echo "{}"
         ;;
       *)
-        echo "unknown profile subcommand $sub" >&2
+        echo "unknown profile subcommand $second" >&2
         exit 2
         ;;
     esac
     ;;
   store)
-    sub="$2"
-    case "$sub" in
+    case "$second" in
       ping) echo "pong" ;;
       verify)
         if [ -n "$FAKE_VERIFY_FAIL" ]; then
@@ -276,9 +280,15 @@ async fn verifies_store_paths_and_detects_damage() {
     assert_eq!(healthy.ok.len(), 1);
 
     // The fixture marks STORE_B as untrusted; it does not exist on disk, so it is "missing".
+    // The failure is requested through the environment the child inherits.
     let bad = StorePath::parse(STORE_B).unwrap();
-    let damaged = backend.verify(&[bad]).await.unwrap();
+    let damaged = backend
+        .verify_with_env(&[bad], &[("FAKE_VERIFY_FAIL", "1")])
+        .await
+        .unwrap();
     assert!(!damaged.is_healthy());
+    assert_eq!(damaged.missing.len(), 1);
+    assert!(damaged.corrupt.is_empty());
 }
 
 #[tokio::test]

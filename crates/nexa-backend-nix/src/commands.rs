@@ -438,6 +438,53 @@ impl NixBackend {
         parse::flake_locked_inputs(&outcome.stdout)
     }
 
+    /// Verify store paths with extra environment variables.
+    ///
+    /// Test-only seams live on the adapter rather than in the trait, so the production
+    /// interface stays minimal.
+    ///
+    /// # Errors
+    /// Propagates command failures; damage is reported in the result.
+    pub async fn verify_with_env(
+        &self,
+        paths: &[StorePath],
+        env: &[(&str, &str)],
+    ) -> Result<StoreVerification> {
+        if paths.is_empty() {
+            return Ok(StoreVerification { ok: Vec::new(), corrupt: Vec::new(), missing: Vec::new() });
+        }
+        let mut runner = self
+            .base_command()
+            .arg("store")
+            .arg("verify")
+            .arg("--recursive");
+        for (key, value) in env {
+            runner = runner.env(*key, *value);
+        }
+        for path in paths {
+            runner = runner.arg(path.as_str());
+        }
+        let outcome = runner.run_allow_failure().await?;
+        let damaged: std::collections::BTreeSet<String> =
+            parse::store_verify_damage(&outcome.stderr).into_iter().collect();
+        let mut verification =
+            StoreVerification { ok: Vec::new(), corrupt: Vec::new(), missing: Vec::new() };
+        for path in paths {
+            if damaged.contains(path.as_str()) {
+                if std::path::Path::new(path.as_str()).exists() {
+                    verification.corrupt.push(path.clone());
+                } else {
+                    verification.missing.push(path.clone());
+                }
+            } else if outcome.status == 0 {
+                verification.ok.push(path.clone());
+            } else {
+                verification.corrupt.push(path.clone());
+            }
+        }
+        Ok(verification)
+    }
+
     /// The pinned Nix version range Nexa is tested against.
     #[must_use]
     pub fn supported_version_range() -> &'static str {

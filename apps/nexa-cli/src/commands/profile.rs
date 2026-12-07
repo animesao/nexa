@@ -34,14 +34,11 @@ pub async fn list(ctx: &Context, format: Format) -> Result<()> {
         Ok(read) => {
             for item in read {
                 let item = item?;
-                // A profile is a symlink to a store path, so the entry's own type says
-                // "symlink"; follow it (or accept a dangling link, which is what a profile
-                // looks like after the store was garbage-collected) and skip everything else.
-                let is_profile = match item.metadata() {
-                    Ok(metadata) => metadata.is_dir(),
-                    Err(_) => item.file_type().is_ok_and(|kind| kind.is_symlink()),
-                };
-                if !is_profile {
+                // A profile is normally a symlink to a store path, so the entry is accepted
+                // either way: as a symlink, or as a plain directory (which is what the Nix API
+                // layout and the test fixtures use). Every other entry is skipped.
+                let symlink = item.file_type().is_ok_and(|kind| kind.is_symlink());
+                if !symlink && !item.metadata().is_ok_and(|metadata| metadata.is_dir()) {
                     continue;
                 }
                 let Some(name) = item.file_name().to_str().map(ToString::to_string) else {

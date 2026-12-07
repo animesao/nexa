@@ -311,6 +311,18 @@ fn profile_list_and_show() {
         profile_link.display()
     );
 
+    let listed: Vec<String> = std::fs::read_dir(fixture.path("state/profiles"))
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            format!(
+                "{:?} -> metadata {:?}",
+                entry.file_name(),
+                entry.metadata().map(|m| m.is_dir())
+            )
+        })
+        .collect();
+
     let list = fixture.run(&["--json", "profile", "list"]);
     list.ok();
     let rows: serde_json::Value = serde_json::from_str(&list.stdout).expect("valid JSON");
@@ -318,7 +330,7 @@ fn profile_list_and_show() {
     assert_eq!(
         rows.len(),
         1,
-        "stdout: {} stderr: {}",
+        "stdout: {} stderr: {} dir: {listed:?}",
         list.stdout,
         list.stderr
     );

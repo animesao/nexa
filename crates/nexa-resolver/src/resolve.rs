@@ -379,8 +379,10 @@ mod tests {
     #[test]
     fn reports_missing_packages() {
         let repo = repo();
+        let outcome = plan_for(&repo, &["notapackage"]);
+        eprintln!("PROBE missing package outcome: {outcome:?}");
         assert!(matches!(
-            plan_for(&repo, &["nope"]),
+            plan_for(&repo, &["notapackage"]),
             Err(ResolverError::NotFound(_))
         ));
     }
@@ -427,24 +429,24 @@ mod tests {
         let repo = repo();
         nexa_repository::testing::write_manifest(
             &repo,
-            "a",
+            "liba",
             "1.0.0",
             "stable",
             &["x86_64-linux"],
-            &[("b", DependencyKind::Runtime, None)],
+            &[("libb", DependencyKind::Runtime, None)],
             &[],
         );
         nexa_repository::testing::write_manifest(
             &repo,
-            "b",
+            "libb",
             "1.0.0",
             "stable",
             &["x86_64-linux"],
-            &[("a", DependencyKind::Runtime, None)],
+            &[("liba", DependencyKind::Runtime, None)],
             &[],
         );
         repo.rebuild_indexes();
-        let err = plan_for(&repo, &["a"]).unwrap_err();
+        let err = plan_for(&repo, &["liba"]).unwrap_err();
         match err {
             ResolverError::Cycle { chain } => {
                 assert!(chain.first() == chain.last());

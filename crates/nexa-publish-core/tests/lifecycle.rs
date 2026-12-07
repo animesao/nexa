@@ -126,9 +126,8 @@ fn publishing_signs_metadata_that_the_verifier_accepts() {
     )
     .unwrap();
 
-    let read = |name: &str| {
-        std::fs::read_to_string(dir.path().join("metadata").join(name)).unwrap()
-    };
+    let read =
+        |name: &str| std::fs::read_to_string(dir.path().join("metadata").join(name)).unwrap();
     let root: Signed<RootPayload> = serde_json::from_str(&read("root.json")).unwrap();
     let timestamp: Signed<TimestampPayload> =
         serde_json::from_str(&read("timestamp.json")).unwrap();

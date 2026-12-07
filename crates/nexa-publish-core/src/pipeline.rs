@@ -248,6 +248,15 @@ pub fn resign(
         }
     }
 
+    // A package published to two channels has one manifest and two index entries. The targets
+    // document is keyed by path, so signing every (channel, entry) pair as-is would emit the same
+    // id twice; the digest is identical, so keeping the first is keeping the file's identity.
+    targets.sort_by(|left, right| left.id.cmp(&right.id));
+    targets.dedup_by(|next, kept| {
+        debug_assert_eq!(next.sha256, kept.sha256, "two channels disagree about {}", kept.id);
+        next.id == kept.id
+    });
+
     let previous = previous_versions(repository);
     let chain = sign_chain(
         keys,

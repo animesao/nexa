@@ -260,6 +260,11 @@ impl Repository {
     ///
     /// # Errors
     /// Parse failures.
+    /// Every entry in every channel, without assuming different channels agree on a package.
+    ///
+    /// Promotion moves an entry from one channel to another, so the same id and version appear
+    /// twice with identical content. The metadata needs both appearances: a targets document has
+    /// one entry per path, and the path is the manifest, which promotion does not copy.
     pub fn all_entries(&self) -> Result<Vec<(Channel, PackageEntry)>, PublishError> {
         let descriptor = self.descriptor()?;
         let mut out = Vec::new();

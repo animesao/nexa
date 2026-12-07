@@ -170,26 +170,27 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
     // The backend may be unusable, in which case that has already been reported above; a
     // profile check that repeats the same failure adds noise without adding information.
     let profile_status = match manager.status(&profile).await {
-        Ok(status) => Ok(status),
+        Ok(status) => Some(status),
         Err(error) if !backend_ok => {
             checks.push(Check {
                 name: "profile".into(),
                 level: Level::Warn,
                 detail: format!("not checked: the backend is unavailable ({error})"),
             });
-            Err(error)
+            None
         }
-        Err(error) => Err(error),
+        Err(error) => return Err(error.into()),
     };
     match profile_status {
-        Ok(status) if !status.exists => checks.push(Check {
+        None => {}
+        Some(status) if !status.exists => checks.push(Check {
             name: "profile".into(),
             level: Level::Ok,
             detail: format!(
                 "profile `{profile_name}` does not exist yet; the first install will create it"
             ),
         }),
-        Ok(status) => {
+        Some(status) => {
             let drift = manager.reconcile(&profile).await?;
             checks.push(Check {
                 name: "profile".into(),
@@ -215,11 +216,6 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
                 });
             }
         }
-        Err(error) => checks.push(Check {
-            name: "profile".into(),
-            level: Level::Error,
-            detail: error.to_string(),
-        }),
     }
 
     // 6. Policy.

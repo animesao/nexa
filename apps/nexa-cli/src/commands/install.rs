@@ -110,11 +110,6 @@ pub async fn run(
         output::note("nothing to do");
         return Ok(());
     }
-    if dry_run {
-        output::note("dry run: nothing was built or installed");
-        return Ok(());
-    }
-
     let options = if dry_run {
         Options::dry_run()
     } else {
@@ -126,6 +121,9 @@ pub async fn run(
         .await
         .context("install failed; the profile was not changed")?;
 
+    if dry_run {
+        output::note("dry run: nothing was built or installed");
+    }
     if format.is_json() {
         return output::json(&execution);
     }

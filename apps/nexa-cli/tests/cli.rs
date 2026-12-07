@@ -84,10 +84,11 @@ fn a_dry_run_installs_nothing() {
     output.ok();
     assert!(output.stdout.contains("install"), "{}", output.stdout);
     assert!(fixture.profile_paths().is_empty());
-    // The dry run is still recorded.
+    // The dry run is still recorded, marked as such.
     let history = fixture.run(&["history"]);
     history.ok();
     assert!(history.stdout.contains("install"), "{}", history.stdout);
+    assert!(history.stdout.contains("(dry run)"), "{}", history.stdout);
 }
 
 #[test]
@@ -222,13 +223,21 @@ fn deps_shows_the_dependency_tree() {
     let fixture = Fixture::new();
     let output = fixture.run(&["deps", "firefox"]);
     output.ok();
-    // `firefox` has no runtime dependencies in the fixture repository.
-    assert!(output.stdout.is_empty() || output.stdout.contains("firefox"));
+    // `firefox` has no runtime dependencies in the fixture repository, so the tree is its root
+    // plus a note explaining why it stops there.
+    assert!(output.stdout.contains("firefox 128.0.0"), "{}", output.stdout);
     assert!(
         output.stderr.contains("no runtime dependencies"),
         "{}",
         output.stderr
     );
+
+    let json = fixture.run(&["--json", "deps", "firefox"]);
+    json.ok();
+    let parsed: serde_json::Value = serde_json::from_str(&json.stdout).expect("valid JSON");
+    assert_eq!(parsed["id"], "firefox");
+    assert_eq!(parsed["version"], "128.0.0");
+    assert!(parsed["dependencies"].as_array().expect("array").is_empty());
 }
 
 #[test]

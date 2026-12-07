@@ -32,8 +32,9 @@ pub fn run(ctx: &Context, id: &str, format: Format) -> Result<()> {
     );
     let plan = resolver.plan(&[Request::new(id)], &InstalledState::default())?;
 
-    // The resolver's graph is not exposed by the plan, so rebuild it from the plan's nodes:
-    // each node lists its runtime dependencies, which is exactly the tree to print.
+    // Rebuild the tree from the plan's nodes: each node lists its runtime dependencies, which is
+    // exactly the tree to print, and the requested package is the tree's root even when it has
+    // no dependencies at all.
     let mut nodes: std::collections::BTreeMap<String, (String, Vec<String>)> =
         std::collections::BTreeMap::new();
     for step in &plan.steps {
@@ -46,15 +47,16 @@ pub fn run(ctx: &Context, id: &str, format: Format) -> Result<()> {
         }
     }
     let graph = Graph { nodes: &nodes };
-    let tree = graph.node(id);
+    let tree = graph.node(id).ok_or_else(|| {
+        anyhow::anyhow!("`{id}` is not part of the plan for this system; nothing to show")
+    })?;
 
     if format.is_json() {
         return output::json(&tree);
     }
-    let Some(tree) = tree else {
+    if tree.dependencies.is_empty() {
         output::note(format!("`{id}` has no runtime dependencies"));
-        return Ok(());
-    };
+    }
     print_tree(&tree, 0);
     Ok(())
 }

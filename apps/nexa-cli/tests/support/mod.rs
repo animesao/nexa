@@ -19,9 +19,9 @@ use std::process::Command;
 /// First store path the fake hands out (firefox 128).
 pub const FIREFOX_128: &str = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-firefox-128.0.0";
 /// Second store path the fake hands out (firefox 129).
-pub const FIREFOX_129: &str = "/nix/store/0bcdefghijklmnpqrsvwxyz0123456789-firefox-129.0.0";
+pub const FIREFOX_129: &str = "/nix/store/1b2c3d4f5g6h7j8k9l0m1n2p3q4r5s6v-firefox-129.0.0";
 /// Store path for hello.
-pub const HELLO: &str = "/nix/store/0cdefghijklmnpqrsvwxyz0123456789a-hello-1.0.0";
+pub const HELLO: &str = "/nix/store/2c3d4f5g6h7j8k9l0m1n2p3q4r5s6v0x-hello-1.0.0";
 
 const SCRIPT: &str = r#"#!/bin/sh
 set -eu

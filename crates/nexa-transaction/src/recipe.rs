@@ -28,21 +28,21 @@ impl RecipeSource for nexa_repository::LocalRegistry {
         // the same package on `edge`. Resolution already picked a version; the build itself is
         // pinned by the manifest's flake revision, so a fallback here cannot silently change
         // what gets installed without changing the manifest that produced it.
-        let mut chosen: Option<DerivationSpec> = None;
         for channel in Channel::ALL {
             let Ok((_, entry)) = self.resolve(id, *channel, system, false) else {
                 continue;
             };
             let manifest = self.manifest(entry)?;
-            chosen = Some(DerivationSpec {
-                flake: manifest.build.flake.raw.clone(),
-                attribute: manifest.build.attribute.clone(),
-                locked_inputs: manifest.build.locked_inputs.clone(),
+            // `manifest` is a local, freshly deserialised value: moving its fields out is the
+            // cheapest correct translation and avoids three clones.
+            return Ok(DerivationSpec {
+                flake: manifest.build.flake.raw,
+                attribute: manifest.build.attribute,
+                locked_inputs: manifest.build.locked_inputs,
                 drv_path: None,
             });
-            break;
         }
-        chosen.ok_or_else(|| TransactionError::Recipe {
+        Err(TransactionError::Recipe {
             id: id.to_string(),
             detail: format!("no manifest for `{id}` supports `{system}`"),
         })

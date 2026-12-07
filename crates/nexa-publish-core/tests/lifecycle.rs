@@ -163,7 +163,18 @@ fn republishing_identical_content_is_a_no_op() {
     let repo = repository(dir.path());
     let text = manifest("1.0.0", "testing");
     publish_to(&keys, &repo, &text, Channel::Testing).unwrap();
-    publish_to(&keys, &repo, &text, Channel::Stable).unwrap();
+    // Promotion is the one way a manifest's bytes end up named by two channels, so it is what
+    // exercises "one target per path" while the idempotency check stays on the original channel.
+    promote(
+        &keys,
+        &repo,
+        "hello",
+        "1.0.0",
+        Channel::Testing,
+        Channel::Stable,
+        &ExpiryPolicy::default(),
+    )
+    .unwrap();
     let second = publish_to(&keys, &repo, &text, Channel::Testing).unwrap();
     assert!(
         !second.changed,

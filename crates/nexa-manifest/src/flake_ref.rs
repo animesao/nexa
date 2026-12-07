@@ -173,6 +173,12 @@ impl FlakeRef {
     }
 }
 
+/// The length at which a revision is a full commit rather than an abbreviation.
+///
+/// `is_commit_like` accepts short revisions because a manifest is readable input; publication
+/// requires a full one, because an abbreviation can become ambiguous as a repository grows.
+pub const FULL_REVISION_LEN: usize = 40;
+
 fn is_commit_like(value: &str) -> bool {
     value.len() >= 7 && value.len() <= 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }

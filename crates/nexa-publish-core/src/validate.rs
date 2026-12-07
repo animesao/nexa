@@ -30,7 +30,7 @@ pub const TARGET_SYSTEMS: &[&str] = &["x86_64-linux", "aarch64-linux"];
 
 /// Minimum length of a flake revision. Short revisions are ambiguous references, and a package
 /// manager cannot pin them.
-const REVISION_LEN: usize = 40;
+const REVISION_LEN: usize = nexa_manifest::FULL_REVISION_LEN;
 
 /// Check a manifest against every publication requirement.
 ///
@@ -58,12 +58,16 @@ pub fn validate(manifest: &Manifest) -> Result<Validated, PublishError> {
     // A flake reference must name a full revision. A branch name would mean the bytes of a
     // published package could change without the manifest changing, which breaks every
     // guarantee the digest chain makes.
-    let flake = &manifest.build.flake.raw;
-    let revision = flake.rsplit('/').next().unwrap_or_default();
-    if !revision.chars().all(|c| c.is_ascii_hexdigit()) || revision.len() < REVISION_LEN {
+    let flake = &manifest.build.flake;
+    let full = flake
+        .revision
+        .as_deref()
+        .is_some_and(|revision| revision.len() >= REVISION_LEN);
+    if !full {
         return Err(refuse(format!(
-            "flake `{flake}` does not pin a full {REVISION_LEN}-character revision; a branch or \
-             tag can point at different code tomorrow"
+            "flake `{}` does not pin a full {REVISION_LEN}-character revision; a short revision \
+             or a branch can point at different code tomorrow",
+            flake.raw
         )));
     }
 
@@ -145,8 +149,10 @@ maintainer = "Test"
     }
 
     #[test]
-    fn refuses_a_flake_on_a_branch() {
-        let error = validate(&manifest_with("github:NixOS/nixpkgs/nixos-unstable")).unwrap_err();
+    fn refuses_a_short_revision() {
+        // A short revision parses — it is a legitimate thing to write in a manifest — but it is
+        // an ambiguous reference, so publication refuses it.
+        let error = validate(&manifest_with("github:NixOS/nixpkgs/1a2b3c4")).unwrap_err();
         assert!(error.to_string().contains("does not pin"), "{error}");
     }
 

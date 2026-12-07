@@ -40,7 +40,7 @@ mod validate;
 
 pub use diagnostic::{Diagnostic, DiagnosticCode, Severity};
 pub use error::ManifestError;
-pub use flake_ref::FlakeRef;
+pub use flake_ref::{FlakeRef, FULL_REVISION_LEN};
 pub use id::{PackageId, PackageIdError};
 pub use license::{License, LicenseFamily};
 pub use manifest::{

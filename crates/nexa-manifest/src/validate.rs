@@ -45,8 +45,7 @@ pub fn validate(manifest: &Manifest) -> Result<ValidationOutcome, ManifestError>
     validate_build(manifest, &mut out);
     validate_metadata(manifest, &mut out);
 
-    if let Some(first_error) = out.iter().position(Diagnostic::is_error) {
-        let _ = first_error;
+    if out.iter().any(Diagnostic::is_error) {
         return Err(ManifestError::Invalid { diagnostics: out });
     }
     Ok(ValidationOutcome { diagnostics: out })
@@ -424,6 +423,13 @@ pub fn deps_of<'a>(
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )]
+
     use super::*;
     use crate::manifest::Manifest;
 

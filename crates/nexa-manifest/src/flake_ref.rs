@@ -175,6 +175,13 @@ impl From<FlakeRef> for String {
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )]
+
     use super::*;
 
     const REV: &str = "0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7";

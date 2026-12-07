@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 
-use crate::error::{BackendError, Result};
+use crate::error::Result;
 use crate::model::{
     AppliedChange, AttributeCandidate, AttributeQuery, BackendIdentity, BuildOutput, BuildRequest,
     Generation, InstallRequest, InstalledPackage, PackageInfo, ProfileRef, ProgressSink,
@@ -110,7 +110,10 @@ pub trait StoreLocation {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
     use super::*;
+    use crate::error::BackendError;
     use crate::testing::NullBackend;
 
     #[tokio::test]

@@ -393,6 +393,13 @@ impl ProgressSink for () {
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )]
+
     use super::*;
 
     const GOOD: &str = "/nix/store/0123456789abcdef0123456789abcdef-firefox-128.0";

@@ -832,8 +832,11 @@ mod tests {
     fn root_rollback_is_rejected() {
         let now = Utc::now();
         let fx = fixture(now);
-        let err = verify_root(&fx.root, None, Some(1), now).unwrap_err();
-        assert!(matches!(err, SecurityError::Rollback { .. }));
+        // Equal version: the client already has this root, so it verifies again.
+        assert!(verify_root(&fx.root, None, Some(1), now).is_ok());
+        // A strictly older version must never be accepted.
+        let err = verify_root(&fx.root, None, Some(2), now).unwrap_err();
+        assert!(matches!(err, SecurityError::Rollback { offered: 1, trusted: 2, .. }));
     }
 
     #[test]

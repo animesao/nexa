@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize as _;
 
-use nexa_security::error::SecurityError;
 use nexa_security::signing::SigningKey;
 use nexa_security::tuf::Role;
 
@@ -309,8 +308,8 @@ impl PublicIdentity {
         }
         Ok(Self {
             role: file.role,
-            keyid: file.keyid,
-            public: file.public,
+            keyid: file.keyid.clone(),
+            public: file.public.clone(),
         })
     }
 
@@ -487,13 +486,4 @@ fn check_permissions(path: &Path) -> Result<(), SigningError> {
         }
     }
     Ok(())
-}
-
-/// Turn a security error into a signing error without inventing a variant for it.
-pub(crate) fn security(role: Role, error: SecurityError) -> SigningError {
-    SigningError::Key {
-        role: role.as_str().to_string(),
-        path: PathBuf::from("<key>"),
-        detail: error.to_string(),
-    }
 }

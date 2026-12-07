@@ -101,6 +101,13 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         let path = std::path::Path::new("<memory>");
         conn.execute_batch(MIGRATIONS[0].1).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (
+                 version    INTEGER PRIMARY KEY,
+                 applied_at TEXT NOT NULL
+             );",
+        )
+        .unwrap();
         conn.execute(
             "INSERT INTO schema_migrations (version, applied_at) VALUES (1, 'x')",
             [],

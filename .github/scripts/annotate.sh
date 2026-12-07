@@ -15,7 +15,9 @@ sed -E 's/\x1b\[[0-9;]*[a-zA-Z]//g; s/^[0-9T:.-]+Z //' "$log" > "$clean"
 # well under GitHub's 64 KiB limit.
 {
   grep -nE '^(error|warning)(\[|:)|^\s+-->|^\s+\||^\s+= (note|help)|^Diff in|^-{3}|^\+{3}' "$clean" \
-    | head -n 400
+    | head -n 300
+  echo "---- failing tests ----"
+  grep -E '^test .* \.\.\. FAILED|^---- .* stdout ----|panicked at|assertion .* failed|^ *left:|^ *right:|^ *thread ' "$clean" | head -n 120
   echo "---- tail ----"
   tail -n 120 "$clean"
 } | awk 'BEGIN{RS=""} {print}' | head -c 500000 > "${clean}.annot"

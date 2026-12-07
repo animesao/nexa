@@ -71,6 +71,7 @@ categories = ["development"]
 #[derive(Debug)]
 pub struct FixtureRepo {
     dir: tempfile::TempDir,
+    indexes: std::sync::Mutex<BTreeMap<Channel, ChannelIndex>>,
 }
 
 impl Default for FixtureRepo {
@@ -136,7 +137,8 @@ impl FixtureRepo {
         }
         std::fs::write(root.join("stable").join("README.md"), "fixture\n").ok();
 
-        Self { dir }
+        let indexes = BTreeMap::from([(Channel::Stable, stable), (Channel::Testing, testing)]);
+        Self { dir, indexes }
     }
 
     /// The repository root.
@@ -188,5 +190,153 @@ fn write_package(
         summary,
         extra: BTreeMap::new(),
         published_at: Some(Utc::now()),
+    }
+}
+
+/// Append a manifest to the fixture repository and refresh both indexes.
+///
+/// The fixture is the shared contract test bed for the resolver and transaction tests, so
+/// this helper is part of the (doc-hidden) public surface of the crate.
+pub fn write_manifest(
+    repo: &FixtureRepo,
+    id: &str,
+    version: &str,
+    channel: &str,
+    systems: &[&str],
+    dependencies: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
+    conflicts: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
+) {
+    write_manifest_inner(repo, id, version, channel, systems, dependencies, conflicts, None);
+}
+
+/// Append a manifest with an explicit build flake (used to test reproducibility checks).
+pub fn write_manifest_with_flake(
+    repo: &FixtureRepo,
+    id: &str,
+    version: &str,
+    flake: &str,
+) {
+    write_manifest_inner(
+        repo,
+        id,
+        version,
+        "stable",
+        &["x86_64-linux"],
+        &[],
+        &[],
+        Some(flake),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_manifest_inner(
+    repo: &FixtureRepo,
+    id: &str,
+    version: &str,
+    channel: &str,
+    systems: &[&str],
+    dependencies: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
+    conflicts: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
+    flake: Option<&str>,
+) {
+    use nexa_manifest::DependencyKind;
+
+    let flake = flake
+        .map_or("github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7".to_string(), ToString::to_string);
+    let systems_toml = systems
+        .iter()
+        .map(|s| format!("\"{s}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut text = format!(
+        r#"schema = 1
+
+[package]
+id = "{id}"
+name = "{id}"
+version = "{version}"
+description = "Fixture package {id}"
+license = "MIT"
+
+[compatibility]
+systems = [{systems_toml}]
+
+[repository]
+channel = "{channel}"
+
+[build]
+flake = "{flake}"
+attribute = "{id}"
+
+[metadata]
+maintainer = "Nexa Test"
+categories = ["development"]
+"#
+    );
+    for (dep_id, kind, requirement) in dependencies.iter().chain(conflicts.iter()) {
+        let kind = match kind {
+            DependencyKind::Runtime => "runtime",
+            DependencyKind::Build => "build",
+            DependencyKind::Optional => "optional",
+            DependencyKind::Conflict => "conflict",
+        };
+        text.push_str(&format!("\n[[dependencies]]\nid = \"{dep_id}\"\nkind = \"{kind}\"\n"));
+        if let Some(requirement) = requirement {
+            text.push_str(&format!("version = \"{requirement}\"\n"));
+        }
+    }
+
+    let relative = format!("{channel}/{id}/{version}/package.toml");
+    let path = repo.file(&relative);
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("package dir");
+    std::fs::write(&path, &text).expect("write manifest");
+
+    let entry = PackageEntry {
+        id: id.to_string(),
+        version: version.parse().expect("semver"),
+        systems: systems.iter().map(ToString::to_string).collect(),
+        manifest_sha256: Digest::sha256(text.as_bytes()).to_string(),
+        manifest_path: relative,
+        artefact_path: None,
+        artefact_sha256: None,
+        artefact_size: None,
+        summary: Some(format!("Fixture package {id}")),
+        extra: BTreeMap::new(),
+        published_at: Some(Utc::now()),
+    };
+    repo.append_entry(Channel::parse(channel).expect("known channel"), entry);
+}
+
+impl FixtureRepo {
+    /// Append an entry to a channel index and rewrite all index files.
+    pub fn append_entry(&self, channel: Channel, entry: PackageEntry) {
+        let mut indexes = self.indexes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(index) = indexes.get_mut(&channel) {
+            index.packages.retain(|existing| {
+                !(existing.id == entry.id && existing.version == entry.version)
+            });
+            index.packages.push(entry);
+        }
+        for (channel, index) in indexes.iter() {
+            let channel_dir = self.path().join(channel.as_str());
+            std::fs::create_dir_all(&channel_dir).expect("channel dir");
+            std::fs::write(
+                channel_dir.join("index.json"),
+                serde_json::to_string_pretty(index).expect("serialise index"),
+            )
+            .expect("write index");
+        }
+    }
+
+    /// Rewrite index files from the in-memory state.
+    pub fn rebuild_indexes(&self) {
+        let indexes = self.indexes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (channel, index) in indexes.iter() {
+            std::fs::write(
+                self.path().join(channel.as_str()).join("index.json"),
+                serde_json::to_string_pretty(index).expect("serialise index"),
+            )
+            .expect("write index");
+        }
     }
 }

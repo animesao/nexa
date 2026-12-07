@@ -316,7 +316,7 @@ mod tests {
     use chrono::{Duration, Utc};
     use nexa_network::{FetchResponse, NetworkError};
     use nexa_security::signing::SigningKey;
-    use nexa_security::tuf::{MetaEntry, Role, RoleDef, TargetEntry, sign};
+    use nexa_security::tuf::{KeyEntry, MetaEntry, Role, RoleDef, TargetEntry, sign};
 
     use super::*;
     use crate::index::{PackageEntry, RepositoryKind};

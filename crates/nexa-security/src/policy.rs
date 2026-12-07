@@ -121,7 +121,12 @@ impl TrustPolicy {
     ///
     /// # Errors
     /// [`SecurityError::Policy`] when the package is not permitted.
-    pub fn check_package(&self, id: &str, license: &License, unfree: bool) -> Result<(), SecurityError> {
+    pub fn check_package(
+        &self,
+        id: &str,
+        license: &License,
+        unfree: bool,
+    ) -> Result<(), SecurityError> {
         if self.allow_unfree {
             return Ok(());
         }
@@ -169,14 +174,22 @@ mod tests {
 
         assert!(policy.check_package("firefox", &mit, false).is_ok());
         assert!(policy.check_package("editor", &gpl, false).is_ok());
-        assert!(policy.check_package("dropbox", &proprietary, false).is_err());
+        assert!(
+            policy
+                .check_package("dropbox", &proprietary, false)
+                .is_err()
+        );
         assert!(policy.check_package("steam", &mit, true).is_err());
 
         let permissive = TrustPolicy {
             allow_unfree: true,
             ..TrustPolicy::default()
         };
-        assert!(permissive.check_package("dropbox", &proprietary, false).is_ok());
+        assert!(
+            permissive
+                .check_package("dropbox", &proprietary, false)
+                .is_ok()
+        );
         assert!(permissive.check_package("steam", &mit, true).is_ok());
     }
 

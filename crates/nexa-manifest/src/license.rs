@@ -88,7 +88,9 @@ impl License {
                 continue;
             }
             let after_with = index > 0 && tokens.get(index - 1) == Some(&"WITH");
-            let shaped = token.chars().all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
+            let shaped = token
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
             if !(after_with && shaped) {
                 return Err(format!("unknown licence identifier `{token}`"));
             }

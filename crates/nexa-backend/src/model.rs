@@ -58,10 +58,7 @@ impl StorePath {
             subject: "store path".into(),
             detail: format!("`{base}` is missing the `<hash>-<name>` prefix"),
         })?;
-        let hash_ok = hash.len() == 32
-            && hash
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'd' | b'f' | b'g'..=b'z'));
+        let hash_ok = hash.len() == 32 && hash.bytes().all(is_nix_base32);
         if !hash_ok {
             return Err(BackendError::Parse {
                 subject: "store path".into(),

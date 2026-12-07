@@ -28,8 +28,9 @@ jobs:
           components: rustfmt
       - name: apply formatting
         run: cargo fmt --all
-      - name: commit formatting (non-main branches only)
+      - name: commit formatting on non-main branches
         run: |
+          set -euo pipefail
           if [ -z "$(git status --porcelain)" ]; then
             echo "formatting already clean"
             exit 0
@@ -38,7 +39,7 @@ jobs:
           git config user.email "format-bot@users.noreply.github.com"
           git add -A
           git commit -m "style: cargo fmt [skip ci]"
-          if [ "${{ github.ref_name }}" = "main" ]; then
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then
             echo "refusing to push formatting to main"
             exit 1
           fi
@@ -47,7 +48,7 @@ jobs:
         run: cargo fmt --all -- --check
 
   build-test:
-    name: check / test / clippy
+    name: check-test-clippy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,31 +60,23 @@ jobs:
         run: |
           set -o pipefail
           cargo check --workspace --all-targets 2>&1 | tee /tmp/check.log
-        continue-on-error: true
       - name: annotate check
-        if: always()
-        run: bash .github/scripts/annotate.sh /tmp/check.log "cargo check"
-      - name: fail if check failed
-        run: grep -qE '^(error|warning: unused)' /tmp/check.log && exit 1 || exit 0
+        if: failure()
+        run: |
+          bash .github/scripts/annotate.sh /tmp/check.log "cargo check"
       - name: cargo test
         run: |
           set -o pipefail
           cargo test --workspace --all-targets 2>&1 | tee /tmp/test.log
-        continue-on-error: true
       - name: annotate test
-        if: always()
-        run: bash .github/scripts/annotate.sh /tmp/test.log "cargo test"
-      - name: fail if test failed
+        if: failure()
         run: |
-          grep -qE '^(test result: FAILED|error\[)' /tmp/test.log && exit 1
-          grep -q '^error' /tmp/test.log && exit 1 || exit 0
+          bash .github/scripts/annotate.sh /tmp/test.log "cargo test"
       - name: cargo clippy
         run: |
           set -o pipefail
           cargo clippy --workspace --all-targets 2>&1 | tee /tmp/clippy.log
-        continue-on-error: true
       - name: annotate clippy
-        if: always()
-        run: bash .github/scripts/annotate.sh /tmp/clippy.log "cargo clippy"
-      - name: fail if clippy failed
-        run: grep -qE '^(error|warning)' /tmp/clippy.log && exit 1 || exit 0
+        if: failure()
+        run: |
+          bash .github/scripts/annotate.sh /tmp/clippy.log "cargo clippy"

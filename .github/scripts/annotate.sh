@@ -17,7 +17,7 @@ sed -E 's/\x1b\[[0-9;]*[a-zA-Z]//g; s/^[0-9T:.-]+Z //' "$log" > "$clean"
   grep -nE '^(error|warning)(\[|:)|^\s+-->|^\s+\||^\s+= (note|help)|^Diff in|^-{3}|^\+{3}' "$clean" \
     | head -n 300
   echo "---- failing tests ----"
-  grep -A2 -E '^test .* \.\.\. FAILED|^---- .* stdout ----' "$clean" | grep -vE '^--$' | head -n 160
+  sed -n '/^failures:$/,$p' "$clean" | grep -vE '^\s*(Compiling|Downloading|Downloaded|Locking|Updating)' | head -n 120
   echo "---- tail ----"
   tail -n 120 "$clean"
 } | awk 'BEGIN{RS=""} {print}' | head -c 500000 > "${clean}.annot"

@@ -1,0 +1,346 @@
+//! Parsers for the JSON documents `nix` emits.
+//!
+//! Each parser is written against a deliberately narrow subset of the documented schema and
+//! fails loudly on anything unexpected, so a Nix upgrade that changes output shapes produces
+//! a clear error instead of silently mis-parsing.
+
+use nexa_backend::BackendError;
+use nexa_backend::model::{InstalledPackage, StorePath};
+use serde::Deserialize;
+
+/// One element of `nix profile list --json` in Nix >= 2.19:
+/// `{"elements": {name: {"storePaths": [...], "originalUrl": ..., "attrPath": ...}}}`
+#[derive(Debug, Deserialize)]
+struct ProfileList {
+    elements: std::collections::BTreeMap<String, ProfileElement>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProfileElement {
+    #[serde(default)]
+    store_paths: Vec<String>,
+    #[serde(default)]
+    original_url: Option<String>,
+    #[serde(default)]
+    attr_path: Option<String>,
+    #[serde(default)]
+    active: Option<bool>,
+}
+
+/// Parse `nix profile list --json`.
+///
+/// # Errors
+/// [`BackendError::Parse`] when the document does not match the expected shape.
+pub fn profile_list(json: &str) -> Result<Vec<InstalledPackage>, BackendError> {
+    let document: ProfileList = serde_json::from_str(json).map_err(|e| parse_error("nix profile list", e))?;
+    let mut out = Vec::with_capacity(document.elements.len());
+    for (name, element) in document.elements {
+        if element.active == Some(false) {
+            continue;
+        }
+        let store_path = element
+            .store_paths
+            .iter()
+            .find(|p| StorePath::parse((*p).clone()).is_ok())
+            .and_then(|p| StorePath::parse(p.clone()).ok());
+        let display = element
+            .attr_path
+            .or(element.original_url)
+            .unwrap_or_else(|| name.clone());
+        out.push(InstalledPackage { name: display, store_path });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+/// One entry of `nix profile history --json` (array form) or the object form.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryEntry {
+    #[serde(default)]
+    generation: Option<u64>,
+    #[serde(default)]
+    created: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    active: Option<bool>,
+}
+
+/// Parse `nix profile history --json`.
+///
+/// Nix emits an object map (`{"generations": [...]}`) in some versions and an array in
+/// others; both documented shapes are accepted.
+///
+/// # Errors
+/// [`BackendError::Parse`] for anything else.
+pub fn profile_history(json: &str) -> Result<Vec<nexa_backend::model::Generation>, BackendError> {
+    let entries: Vec<HistoryEntry> = match serde_json::from_str::<Vec<HistoryEntry>>(json) {
+        Ok(list) => list,
+        Err(_) => {
+            #[derive(Deserialize)]
+            struct Wrapped {
+                generations: Vec<HistoryEntry>,
+            }
+            let wrapped: Wrapped =
+                serde_json::from_str(json).map_err(|e| parse_error("nix profile history", e))?;
+            wrapped.generations
+        }
+    };
+    let mut generations: Vec<nexa_backend::model::Generation> = entries
+        .into_iter()
+        .enumerate()
+        .map(|(index, entry)| nexa_backend::model::Generation {
+            number: entry.generation.unwrap_or(index as u64 + 1),
+            created: entry
+                .created
+                .as_deref()
+                .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+                .map(|t| t.with_timezone(&chrono::Utc)),
+            path: entry.path.and_then(|p| StorePath::parse(p).ok()),
+            current: entry.active.unwrap_or(false),
+        })
+        .collect();
+    generations.sort_by(|a, b| b.number.cmp(&a.number));
+    Ok(generations)
+}
+
+/// `nix path-info --json` — an array with one object per queried path.
+#[derive(Debug, Deserialize)]
+struct PathInfo {
+    #[serde(default)]
+    nar_size: Option<u64>,
+    #[serde(default)]
+    path: Option<String>,
+}
+
+/// Parse `nix path-info --json` for sizes.
+///
+/// # Errors
+/// [`BackendError::Parse`] for malformed output.
+pub fn path_info_sizes(json: &str) -> Result<std::collections::BTreeMap<String, u64>, BackendError> {
+    let items: Vec<PathInfo> =
+        serde_json::from_str(json).map_err(|e| parse_error("nix path-info", e))?;
+    let mut out = std::collections::BTreeMap::new();
+    for item in items {
+        if let (Some(path), Some(size)) = (item.path, item.nar_size) {
+            out.insert(path, size);
+        }
+    }
+    Ok(out)
+}
+
+/// Parse `nix build --json` output: an array of `{"outputs": {"out": "/nix/store/..."}}`.
+///
+/// # Errors
+/// [`BackendError::Parse`] when there is no usable output path.
+pub fn build_outputs(json: &str) -> Result<Vec<StorePath>, BackendError> {
+    #[derive(Debug, Deserialize)]
+    struct BuildResult {
+        #[serde(default)]
+        outputs: std::collections::BTreeMap<String, String>,
+        #[serde(default)]
+        drv_path: Option<String>,
+    }
+    let results: Vec<BuildResult> =
+        serde_json::from_str(json).map_err(|e| parse_error("nix build", e))?;
+    let mut paths: Vec<StorePath> = Vec::new();
+    for result in results {
+        // `out` first, then anything else deterministically.
+        let mut outputs: Vec<(String, String)> = result.outputs.into_iter().collect();
+        outputs.sort_by(|a, b| {
+            let rank = |key: &str| u8::from(key != "out");
+            rank(&a.0).cmp(&rank(&b.0)).then_with(|| a.0.cmp(&b.0))
+        });
+        for (_, value) in outputs {
+            let path = StorePath::parse(value.clone()).map_err(|_| BackendError::Parse {
+                subject: "nix build output".into(),
+                detail: format!("`{value}` is not a store path"),
+            })?;
+            if !paths.contains(&path) {
+                paths.push(path);
+            }
+        }
+    }
+    if paths.is_empty() {
+        return Err(BackendError::Parse {
+            subject: "nix build output".into(),
+            detail: "the build produced no output paths".into(),
+        });
+    }
+    Ok(paths)
+}
+
+/// Parse `nix flake metadata --json` into `{input: revision}`.
+///
+/// # Errors
+/// [`BackendError::Parse`] for malformed output.
+pub fn flake_locked_inputs(json: &str) -> Result<std::collections::BTreeMap<String, String>, BackendError> {
+    #[derive(Debug, Deserialize)]
+    struct Metadata {
+        #[serde(default)]
+        locks: std::collections::BTreeMap<String, LockedNode>,
+        #[serde(default)]
+        nodes: std::collections::BTreeMap<String, LockedNode>,
+    }
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct LockedNode {
+        #[serde(default)]
+        locked: Option<LockedRef>,
+        #[serde(default)]
+        original: Option<LockedRef>,
+    }
+    #[derive(Debug, Deserialize)]
+    struct LockedRef {
+        #[serde(default)]
+        rev: Option<String>,
+        #[serde(default)]
+        nar_hash: Option<String>,
+        #[serde(default)]
+        r#type: Option<String>,
+        #[serde(default)]
+        owner: Option<String>,
+        #[serde(default)]
+        repo: Option<String>,
+    }
+
+    let metadata: Metadata =
+        serde_json::from_str(json).map_err(|e| parse_error("nix flake metadata", e))?;
+    let mut out = std::collections::BTreeMap::new();
+    let source = if metadata.locks.is_empty() { metadata.nodes } else { metadata.locks };
+    for (name, node) in source {
+        if let Some(locked) = node.locked {
+            if let Some(rev) = locked.rev {
+                out.insert(name, rev);
+            } else if let Some(hash) = locked.nar_hash {
+                out.insert(name, format!("narHash:{}", hash));
+            } else if let (Some(owner), Some(repo)) = (locked.owner, locked.repo) {
+                out.insert(name, format!("{owner}/{repo}"));
+            } else if let Some(kind) = locked.r#type {
+                out.insert(name, kind);
+            }
+        } else if let Some(original) = node.original {
+            if let Some(rev) = original.rev {
+                out.insert(name, rev);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Interpret `nix store verify` exit codes.
+///
+/// `0` — everything verified; `1` — at least one path is not trusted/damaged.
+/// Nexa treats stderr containing `cannot verify`/`is untrusted` as damage for the listed
+/// paths rather than as a global failure.
+#[must_use]
+pub fn store_verify_damage(stderr: &str) -> Vec<String> {
+    stderr
+        .lines()
+        .filter(|line| {
+            line.contains("is untrusted")
+                || line.contains("cannot verify")
+                || line.contains("is corrupted")
+                || line.contains("hash mismatch")
+        })
+        .filter_map(|line| {
+            line.split_whitespace()
+                .find(|token| token.starts_with("/nix/store/"))
+                .map(|token| token.trim_end_matches(':').to_string())
+        })
+        .collect()
+}
+
+fn parse_error(subject: &str, error: serde_json::Error) -> BackendError {
+    BackendError::Parse { subject: subject.to_string(), detail: error.to_string() }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+    use super::*;
+
+    const STORE: &str = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz";
+
+    #[test]
+    fn parses_profile_list() {
+        let json = format!(
+            r#"{{"elements": {{
+                "firefox": {{"active": true, "storePaths": ["{STORE}-firefox-128.0.0"], "attrPath": "firefox"}},
+                "hello": {{"storePaths": ["{STORE}-hello-2.12.1"], "originalUrl": "nixpkgs#hello"}}
+            }}}}"#
+        );
+        let packages = profile_list(&json).unwrap();
+        assert_eq!(packages.len(), 2);
+        assert_eq!(packages[0].name, "firefox");
+        assert_eq!(packages[1].name, "nixpkgs#hello");
+        assert!(packages[0].store_path.is_some());
+    }
+
+    #[test]
+    fn skips_inactive_elements() {
+        let json = format!(
+            r#"{{"elements": {{"old": {{"active": false, "storePaths": ["{STORE}-old"]}}}}}}"#
+        );
+        assert!(profile_list(&json).unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejects_malformed_profile_list() {
+        assert!(profile_list("[]").is_err());
+        assert!(profile_list("{}").is_err());
+    }
+
+    #[test]
+    fn parses_history_array_and_object_forms() {
+        let array = format!(
+            r#"[{{"generation": 2, "created": "2026-12-01T10:00:00Z", "path": "{STORE}-profile", "active": true}},
+                {{"generation": 1, "created": "2026-11-01T10:00:00Z"}}]"#
+        );
+        let generations = profile_history(&array).unwrap();
+        assert_eq!(generations.len(), 2);
+        assert_eq!(generations[0].number, 2);
+        assert!(generations[0].current);
+
+        let wrapped = format!(r#"{{"generations": [{{"generation": 3}}]}}"#);
+        assert_eq!(profile_history(&wrapped).unwrap()[0].number, 3);
+    }
+
+    #[test]
+    fn parses_build_outputs_including_multi_output() {
+        let json = format!(
+            r#"[{{"drvPath": "/nix/store/x.drv", "outputs": {{"out": "{STORE}-firefox", "dev": "{STORE}-firefox-dev"}}}}]"#
+        );
+        let outputs = build_outputs(&json).unwrap();
+        assert_eq!(outputs.len(), 2);
+        assert!(outputs[0].name().ends_with("firefox"));
+        assert!(build_outputs("[]").is_err());
+    }
+
+    #[test]
+    fn parses_path_info() {
+        let json = format!(r#"[{{"path": "{STORE}-firefox", "nar_size": 1234}}]"#);
+        let sizes = path_info_sizes(&json).unwrap();
+        assert_eq!(sizes.values().next().copied(), Some(1234));
+    }
+
+    #[test]
+    fn parses_locked_inputs() {
+        let json = r#"{"locks": {"nixpkgs": {"locked": {"rev": "abc123", "narHash": "sha256-x"}, "original": {"type": "github"}}}}"#;
+        let inputs = flake_locked_inputs(json).unwrap();
+        assert_eq!(inputs.get("nixpkgs").map(String::as_str), Some("abc123"));
+    }
+
+    #[test]
+    fn detects_store_damage_lines() {
+        let stderr = "warning: /nix/store/0123456789abcdfghijklmnpqrsvwxyz-firefox is untrusted\n\
+                      error: /nix/store/0123456789abcdfghijklmnpqrsvwxyz-hello hash mismatch\n\
+                      unrelated noise";
+        let damaged = store_verify_damage(stderr);
+        assert_eq!(damaged.len(), 2);
+        assert!(damaged[0].ends_with("firefox"));
+    }
+}

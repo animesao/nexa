@@ -318,26 +318,26 @@ categories = ["development"]
 
 impl FixtureRepo {
     /// Append an entry to a channel index and rewrite all index files.
+    ///
+    /// The index is re-read from disk first, so a fixture written by any helper (including
+    /// one that rewrote the files directly) is never clobbered by stale in-memory state.
     pub fn append_entry(&self, channel: Channel, entry: PackageEntry) {
-        let mut indexes = self
-            .indexes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(index) = indexes.get_mut(&channel) {
-            index
-                .packages
-                .retain(|existing| !(existing.id == entry.id && existing.version == entry.version));
-            index.packages.push(entry);
-        }
-        for (channel, index) in indexes.iter() {
-            let channel_dir = self.path().join(channel.as_str());
-            std::fs::create_dir_all(&channel_dir).expect("channel dir");
-            std::fs::write(
-                channel_dir.join("index.json"),
-                serde_json::to_string_pretty(index).expect("serialise index"),
-            )
-            .expect("write index");
-        }
+        let channel_dir = self.path().join(channel.as_str());
+        std::fs::create_dir_all(&channel_dir).expect("channel dir");
+        let index_path = channel_dir.join("index.json");
+        let mut index: ChannelIndex = std::fs::read_to_string(&index_path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .expect("channel index must exist and parse");
+        index
+            .packages
+            .retain(|existing| !(existing.id == entry.id && existing.version == entry.version));
+        index.packages.push(entry);
+        std::fs::write(
+            &index_path,
+            serde_json::to_string_pretty(&index).expect("serialise index"),
+        )
+        .expect("write index");
     }
 
     /// Rewrite index files from the in-memory state.

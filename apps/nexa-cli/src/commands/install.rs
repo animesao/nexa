@@ -153,23 +153,15 @@ fn check_policy(ctx: &Context, plan: &Plan) -> Result<()> {
                 continue;
             }
         };
-        let entry = nexa_repository::PackageEntry {
-            id: node.id.clone(),
-            version: node.version.clone(),
-            systems: Vec::new(),
-            manifest_sha256: String::new(),
-            manifest_path: node.manifest_path.clone(),
-            artefact_path: None,
-            artefact_sha256: None,
-            artefact_size: None,
-            summary: None,
-            extra: std::collections::BTreeMap::new(),
-            published_at: None,
-        };
-        // The manifest is already verified by the resolver; read it again for the licence and
-        // the unfree flag, which only matter at install time.
+        // The plan records the channel each node came from; re-resolve through the registry so
+        // the manifest is read through the same digest check the resolver used.
+        let channel = nexa_manifest::Channel::parse(&node.channel)
+            .with_context(|| format!("plan names an unknown channel `{}`", node.channel))?;
+        let (_, entry) = registry
+            .resolve(&node.id, channel, &plan.system, false)
+            .with_context(|| format!("cannot re-read manifest for `{}`", node.id))?;
         let manifest = registry
-            .manifest(&entry)
+            .manifest(entry)
             .with_context(|| format!("cannot re-read manifest for `{}`", node.id))?;
         policy
             .check_package(

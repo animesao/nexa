@@ -155,10 +155,11 @@ pub fn normalise_entry_path(raw: &str) -> Result<String, SecurityError> {
     }
     let mut parts: Vec<&str> = Vec::new();
     for part in raw.split('/') {
-        match part {
-            "" | "." => continue,
-            ".." => return reject("parent-directory component"),
-            p => parts.push(p),
+        if part == ".." {
+            return reject("parent-directory component");
+        }
+        if !part.is_empty() && part != "." {
+            parts.push(part);
         }
     }
     if parts.is_empty() {
@@ -362,7 +363,6 @@ pub fn inspect_tar_reader(
     allowed_absolute_prefix: Option<&str>,
 ) -> Result<Inspection, SecurityError> {
     let mut archive = tar::Archive::new(reader);
-    archive.set_overwrite(false);
     let raw_entries = archive
         .entries()
         .map_err(|e| SecurityError::MalformedArchive(e.to_string()))?;

@@ -336,13 +336,13 @@ pub fn canonical_bytes<T: Serialize>(payload: &T) -> Result<Vec<u8>, SecurityErr
 ///
 /// # Errors
 /// Propagates serialisation errors.
-pub fn sign<T: Serialize>(
+pub fn sign<T>(
     payload: &T,
     doc_type: &str,
     keys: &[&crate::signing::SigningKey],
 ) -> Result<Signed<T>, SecurityError>
 where
-    T: Clone,
+    T: Serialize + Clone,
 {
     let bytes = canonical_bytes(payload)?;
     let signatures = keys

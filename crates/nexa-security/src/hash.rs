@@ -201,21 +201,18 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 fn base64_encode(input: &[u8]) -> String {
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
-        let b0 = u32::from(chunk[0]);
-        let b1 = chunk.get(1).copied().map_or(0, u32::from);
-        let b2 = chunk.get(2).copied().map_or(0, u32::from);
-        let n = (b0 << 16) | (b1 << 8) | b2;
-        out.push(B64[(n >> 18 & 63) as usize] as char);
-        out.push(B64[(n >> 12 & 63) as usize] as char);
-        if chunk.len() > 1 {
-            out.push(B64[(n >> 6 & 63) as usize] as char);
-        } else {
-            out.push('=');
-        }
-        if chunk.len() > 2 {
-            out.push(B64[(n & 63) as usize] as char);
-        } else {
-            out.push('=');
+        let mut buffer = [0_u8; 3];
+        buffer[..chunk.len()].copy_from_slice(chunk);
+        let n = (u32::from(buffer[0]) << 16) | (u32::from(buffer[1]) << 8) | u32::from(buffer[2]);
+        let sextets = [(n >> 18) & 63, (n >> 12) & 63, (n >> 6) & 63, n & 63];
+        for (index, sextet) in sextets.iter().enumerate() {
+            if index <= chunk.len() {
+                if let Some(symbol) = B64.get(*sextet as usize) {
+                    out.push(char::from(*symbol));
+                }
+            } else {
+                out.push('=');
+            }
         }
     }
     out
@@ -224,28 +221,28 @@ fn base64_encode(input: &[u8]) -> String {
 fn base64_decode(input: &str) -> Option<Vec<u8>> {
     let mut values = Vec::with_capacity(input.len());
     for byte in input.bytes() {
-        match byte {
-            b'A'..=b'Z' => values.push(byte - b'A'),
-            b'a'..=b'z' => values.push(byte - b'a' + 26),
-            b'0'..=b'9' => values.push(byte - b'0' + 52),
-            b'+' => values.push(62),
-            b'/' => values.push(63),
-            b'=' => {}
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => continue,
             _ => return None,
-        }
+        };
+        values.push(value);
     }
     if values.len() % 4 == 1 {
         return None;
     }
     let mut out = Vec::with_capacity(values.len() * 3 / 4);
     for chunk in values.chunks(4) {
-        if chunk.len() < 2 {
-            return None;
-        }
-        let n = (u32::from(chunk[0]) << 18)
-            | (u32::from(chunk[1]) << 12)
-            | (u32::from(chunk.get(2).copied().unwrap_or(0)) << 6)
-            | u32::from(chunk.get(3).copied().unwrap_or(0));
+        let mut quad = [0_u8; 4];
+        quad[..chunk.len()].copy_from_slice(chunk);
+        let n = (u32::from(quad[0]) << 18)
+            | (u32::from(quad[1]) << 12)
+            | (u32::from(quad[2]) << 6)
+            | u32::from(quad[3]);
         out.push((n >> 16 & 0xff) as u8);
         if chunk.len() > 2 {
             out.push((n >> 8 & 0xff) as u8);

@@ -76,25 +76,21 @@ impl License {
         if ACCEPTED.iter().any(|(id, _)| *id == expr) {
             return Ok(Self(expr.to_string()));
         }
-        // Validate composite expressions token by token.
-        for token in expr.split_ascii_whitespace() {
-            match token {
-                "AND" | "OR" | "WITH" => continue,
-                // Exceptions are free-form identifiers after WITH; accept anything with an
-                // SPDX-shaped name.
-                t if t.starts_with("LicenseRef-") => continue,
-                t => {
-                    let known = ACCEPTED.iter().any(|(id, _)| *id == t);
-                    let exception = t
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
-                    if !known && !exception {
-                        return Err(format!("unknown licence identifier `{t}`"));
-                    }
-                    if !known && !expr.contains(" WITH ") {
-                        return Err(format!("unknown licence identifier `{t}`"));
-                    }
-                }
+        // Validate composite expressions token by token. Operators and `LicenseRef-*`
+        // tokens are structural; everything else must be a known SPDX identifier unless it
+        // follows a `WITH` exception clause.
+        let tokens: Vec<&str> = expr.split_ascii_whitespace().collect();
+        for (index, token) in tokens.iter().enumerate() {
+            if matches!(*token, "AND" | "OR" | "WITH") || token.starts_with("LicenseRef-") {
+                continue;
+            }
+            if ACCEPTED.iter().any(|(id, _)| id == &token) {
+                continue;
+            }
+            let after_with = index > 0 && tokens.get(index - 1) == Some(&"WITH");
+            let shaped = token.chars().all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
+            if !(after_with && shaped) {
+                return Err(format!("unknown licence identifier `{token}`"));
             }
         }
         Ok(Self(expr.to_string()))

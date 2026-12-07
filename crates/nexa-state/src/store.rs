@@ -514,7 +514,7 @@ impl StateStore {
         &self,
         id: &str,
         trust: &RepositoryTrust,
-        synced_at: chrono::DateTime<Utc>,
+        synced_at: DateTime<Utc>,
     ) -> Result<(), StateError> {
         let fingerprints =
             serde_json::to_string(&trust.root_fingerprints).map_err(|e| StateError::Decode {

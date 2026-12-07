@@ -155,7 +155,7 @@ impl<'a> ProfileManager<'a> {
             );
             let generations = std::mem::take(&mut report.missing_generations);
             report.drift.push(Drift::UnrecordedGenerations {
-                profile: status.path.clone(),
+                profile: status.path,
                 generations,
             });
         }

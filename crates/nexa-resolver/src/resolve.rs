@@ -321,9 +321,15 @@ fn map_lookup_error(error: nexa_repository::RepositoryError) -> ResolverError {
     use nexa_repository::RepositoryError as Repo;
     match error {
         Repo::PackageNotFound(id) => ResolverError::NotFound(id),
-        Repo::NotAvailable { id, channel, system } => {
-            ResolverError::Incompatible { id, system, channel }
-        }
+        Repo::NotAvailable {
+            id,
+            channel,
+            system,
+        } => ResolverError::Incompatible {
+            id,
+            system,
+            channel,
+        },
         other => ResolverError::Repository(other),
     }
 }

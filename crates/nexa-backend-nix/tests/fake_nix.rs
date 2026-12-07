@@ -289,11 +289,33 @@ async fn rollback_targets_a_generation() {
     assert!(all.contains("--to 1"), "{all}");
 }
 
+/// A real directory at a store path, removed on drop.
+///
+/// The test machine has no Nix store, so a store path is only "present" if the test makes it so.
+struct PresentPath(std::path::PathBuf);
+
+impl PresentPath {
+    fn create(path: &str) -> Self {
+        let path = std::path::PathBuf::from(path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for PresentPath {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 #[tokio::test]
 async fn verifies_store_paths_and_detects_damage() {
     let fake = FakeNix::new();
     let backend = fake.backend();
     let good = StorePath::parse(STORE_A).unwrap();
+    // `nix store verify` says nothing about paths that are absent from the store, so the
+    // adapter asks the filesystem. The test therefore has to put the path where it looks.
+    let _present = PresentPath::create(STORE_A);
     let healthy = backend.verify(std::slice::from_ref(&good)).await.unwrap();
     assert!(healthy.is_healthy());
     assert_eq!(healthy.ok.len(), 1);

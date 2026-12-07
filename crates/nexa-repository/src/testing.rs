@@ -168,32 +168,24 @@ fn write_package(
         .replace("{version}", version)
         .replace("{channel}", channel);
     let relative = format!("{channel}/{id}/{version}/package.toml");
-    let path = root.join(&relative);
+    let path = repo.file(&relative);
     std::fs::create_dir_all(path.parent().expect("parent")).expect("package dir");
     std::fs::write(&path, &text).expect("write manifest");
 
-    let summary = text
-        .lines()
-        .find(|line| line.starts_with("description = "))
-        .map(|line| {
-            line.trim_start_matches("description = \"")
-                .trim_end_matches('"')
-                .to_string()
-        });
-
-    PackageEntry {
+    let entry = PackageEntry {
         id: id.to_string(),
         version: version.parse().expect("semver"),
-        systems: vec!["x86_64-linux".into(), "aarch64-linux".into()],
+        systems: systems.iter().map(ToString::to_string).collect(),
         manifest_sha256: Digest::sha256(text.as_bytes()).to_string(),
         manifest_path: relative,
         artefact_path: None,
         artefact_sha256: None,
         artefact_size: None,
-        summary,
+        summary: Some(format!("Fixture package {id}")),
         extra: BTreeMap::new(),
         published_at: Some(Utc::now()),
-    }
+    };
+    repo.append_entry(Channel::parse(channel).expect("known channel"), entry);
 }
 
 /// Append a manifest to the fixture repository and refresh both indexes.
@@ -305,32 +297,24 @@ categories = ["development"]
     text.insert_str(metadata_header, &dependency_tables);
 
     let relative = format!("{channel}/{id}/{version}/package.toml");
-    let path = root.join(&relative);
+    let path = repo.file(&relative);
     std::fs::create_dir_all(path.parent().expect("parent")).expect("package dir");
     std::fs::write(&path, &text).expect("write manifest");
 
-    let summary = text
-        .lines()
-        .find(|line| line.starts_with("description = "))
-        .map(|line| {
-            line.trim_start_matches("description = \"")
-                .trim_end_matches('"')
-                .to_string()
-        });
-
-    PackageEntry {
+    let entry = PackageEntry {
         id: id.to_string(),
         version: version.parse().expect("semver"),
-        systems: vec!["x86_64-linux".into(), "aarch64-linux".into()],
+        systems: systems.iter().map(ToString::to_string).collect(),
         manifest_sha256: Digest::sha256(text.as_bytes()).to_string(),
         manifest_path: relative,
         artefact_path: None,
         artefact_sha256: None,
         artefact_size: None,
-        summary,
+        summary: Some(format!("Fixture package {id}")),
         extra: BTreeMap::new(),
         published_at: Some(Utc::now()),
-    }
+    };
+    repo.append_entry(Channel::parse(channel).expect("known channel"), entry);
 }
 
 impl FixtureRepo {

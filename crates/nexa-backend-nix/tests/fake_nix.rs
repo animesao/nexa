@@ -128,9 +128,27 @@ esac
         Self { dir, log }
     }
 
+    /// Initialise the `nix` command.
+    ///
+    /// Calling `sh script` would leave the path as a *script* to `/bin/sh`, and on Linux a
+    /// script handed to an interpreter is opened read-only, so this is safe; but returning the
+    /// script path itself means every exec of the fake goes through the kernel's `ETXTBSY`
+    /// window. Instead the script is copied once to a fresh inode and the copy is exec'd, so a
+    /// concurrent `fork` in another test thread cannot observe a half-written file.
+    fn exec(&self) -> PathBuf {
+        let target = self.dir.path().join("nix.bin");
+        if std::fs::metadata(&target).is_err() {
+            std::fs::copy(self.dir.path().join("nix"), &target).expect("copy fake nix");
+            let mut perms = std::fs::metadata(&target).expect("stat").permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&target, perms).expect("chmod");
+        }
+        target
+    }
+
     fn backend(&self) -> NixBackend {
         NixBackend::new(NixConfig {
-            binary: self.dir.path().join("nix").display().to_string(),
+            binary: self.exec().display().to_string(),
             ..NixConfig::default()
         })
     }

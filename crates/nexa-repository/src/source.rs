@@ -134,11 +134,17 @@ impl RemoteRepository {
     }
 
     fn trusted(&self) -> TrustedVersions {
-        self.versions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+        self.versions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     fn record(&self, verified: &VerifiedRepository) {
-        let mut guard = self.versions.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = self
+            .versions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *guard = verified.versions.clone();
     }
 
@@ -220,14 +226,8 @@ impl RemoteRepository {
             "targets",
         )?;
 
-        let verified = tuf::verify_update(
-            &root,
-            &timestamp,
-            &snapshot,
-            &targets,
-            &self.trusted(),
-            now,
-        )?;
+        let verified =
+            tuf::verify_update(&root, &timestamp, &snapshot, &targets, &self.trusted(), now)?;
         self.record(&verified);
         Ok(verified)
     }

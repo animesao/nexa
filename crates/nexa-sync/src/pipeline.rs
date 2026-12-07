@@ -187,9 +187,7 @@ pub async fn sync(request: &SyncRequest) -> Result<SyncOutcome, SyncError> {
         fetcher: fetcher.clone(),
         base: base.clone(),
         max_body_bytes: request.max_body_bytes,
-        cache: MetadataCache::with_default_limit(
-            request.store.repository_dir(&id).join("http-cache"),
-        ),
+        cache: open_cache(&request.store, &id)?,
     };
 
     let descriptor = fetch_descriptor(&body_reader, &id).await?;
@@ -217,9 +215,7 @@ pub async fn sync(request: &SyncRequest) -> Result<SyncOutcome, SyncError> {
         base: Some(base.clone()),
         trusted_root: trusted_root.clone(),
         versions: state.versions.clone(),
-        cache: MetadataCache::with_default_limit(
-            request.store.repository_dir(&id).join("http-cache"),
-        ),
+        cache: open_cache(&request.store, &id)?,
         fetcher: fetcher.clone(),
     })?;
     let verified = remote.verify_metadata().await?;
@@ -305,6 +301,16 @@ pub fn offline(
         });
     }
     Ok(copy)
+}
+
+/// Open (creating if needed) the small HTTP cache beside a repository's copies.
+///
+/// It holds conditional-request validators and the bytes of files that were already verified, so a
+/// re-run does not download a repository twice. `nexa sync` never *reads* from it without
+/// verifying: the cache is an optimisation, not a source of truth.
+fn open_cache(store: &Store, id: &str) -> Result<MetadataCache, SyncError> {
+    let root = store.repository_dir(id).join("http-cache");
+    MetadataCache::open(root, nexa_repository::cache::DEFAULT_CACHE_LIMIT).map_err(SyncError::from)
 }
 
 struct BodyReader {

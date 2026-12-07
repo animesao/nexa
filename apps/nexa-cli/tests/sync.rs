@@ -59,7 +59,12 @@ fn sync_refuses_an_unpinned_first_root_and_names_the_fingerprint() {
         sync.stderr
     );
     // Nothing was installed.
-    assert!(!fixture.cache_dir.join("repositories/signed/current").exists());
+    assert!(
+        !fixture
+            .cache_dir
+            .join("repositories/signed/current")
+            .exists()
+    );
 }
 
 #[test]
@@ -97,7 +102,10 @@ fn sync_with_a_pinned_fingerprint_makes_a_usable_local_copy() {
     assert_eq!(repositories[0]["id"], "signed");
     assert_eq!(repositories[0]["changed"], true);
     assert_eq!(repositories[0]["root_rotated"], false);
-    assert_eq!(repositories[0]["root_fingerprint"], repo.fingerprint.as_str());
+    assert_eq!(
+        repositories[0]["root_fingerprint"],
+        repo.fingerprint.as_str()
+    );
     assert!(repositories[0]["targets_version"].as_u64().unwrap_or(0) >= 1);
     assert!(parsed["error"].is_null());
 
@@ -168,11 +176,7 @@ fn a_sync_with_no_registered_repository_explains_what_to_do() {
     let fixture = Fixture::new();
     let sync = fixture.run(&["sync"]);
     sync.failed();
-    assert!(
-        sync.stderr.contains("nexa repo add"),
-        "{}",
-        sync.stderr
-    );
+    assert!(sync.stderr.contains("nexa repo add"), "{}", sync.stderr);
 }
 
 #[test]

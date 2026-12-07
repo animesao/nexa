@@ -451,7 +451,11 @@ impl NixBackend {
         env: &[(&str, &str)],
     ) -> Result<StoreVerification> {
         if paths.is_empty() {
-            return Ok(StoreVerification { ok: Vec::new(), corrupt: Vec::new(), missing: Vec::new() });
+            return Ok(StoreVerification {
+                ok: Vec::new(),
+                corrupt: Vec::new(),
+                missing: Vec::new(),
+            });
         }
         let mut runner = self
             .base_command()
@@ -466,9 +470,14 @@ impl NixBackend {
         }
         let outcome = runner.run_allow_failure().await?;
         let damaged: std::collections::BTreeSet<String> =
-            parse::store_verify_damage(&outcome.stderr).into_iter().collect();
-        let mut verification =
-            StoreVerification { ok: Vec::new(), corrupt: Vec::new(), missing: Vec::new() };
+            parse::store_verify_damage(&outcome.stderr)
+                .into_iter()
+                .collect();
+        let mut verification = StoreVerification {
+            ok: Vec::new(),
+            corrupt: Vec::new(),
+            missing: Vec::new(),
+        };
         for path in paths {
             if damaged.contains(path.as_str()) {
                 if std::path::Path::new(path.as_str()).exists() {

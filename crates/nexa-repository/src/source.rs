@@ -17,8 +17,8 @@ use nexa_manifest::Channel;
 use nexa_network::{Conditional, Fetcher, Url};
 use nexa_security::hash::Digest;
 use nexa_security::tuf::{
-    self, KeyEntry, RootPayload, Signed, SnapshotPayload, TargetEntry, TargetsPayload,
-    TimestampPayload, TrustedVersions, VerifiedRepository,
+    self, RootPayload, Signed, SnapshotPayload, TargetEntry, TargetsPayload, TimestampPayload,
+    TrustedVersions, VerifiedRepository,
 };
 
 use crate::cache::MetadataCache;

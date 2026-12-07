@@ -83,7 +83,10 @@ async fn reconciles_unrecorded_generations() {
     let report = manager.reconcile(&profile).await.unwrap();
     assert!(!report.is_clean());
     assert_eq!(report.missing_generations, vec![2, 1]);
-    assert!(matches!(report.drift[0], Drift::UnrecordedGenerations { .. }));
+    assert!(matches!(
+        report.drift[0],
+        Drift::UnrecordedGenerations { .. }
+    ));
     assert!(report.drift[0].describe().contains("2 generation(s)"));
 
     // Record generation 2, then only generation 1 remains unknown - the state store is a cache

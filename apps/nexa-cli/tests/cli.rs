@@ -278,17 +278,39 @@ fn repo_registration_is_recorded() {
     bad_url.failed();
     assert!(bad_url.stderr.contains("https"), "{}", bad_url.stderr);
 
-    let bad_kind = fixture.run(&["repo", "add", "ok-id", "https://example.org/", "--kind", "mine"]);
+    let bad_kind = fixture.run(&[
+        "repo",
+        "add",
+        "ok-id",
+        "https://example.org/",
+        "--kind",
+        "mine",
+    ]);
     bad_kind.failed();
-    assert!(bad_kind.stderr.contains("unknown repository kind"), "{}", bad_kind.stderr);
+    assert!(
+        bad_kind.stderr.contains("unknown repository kind"),
+        "{}",
+        bad_kind.stderr
+    );
 
     let bad_id = fixture.run(&["repo", "add", "Not An Id", "https://example.org/"]);
     bad_id.failed();
     assert!(bad_id.stderr.contains("repository id"), "{}", bad_id.stderr);
 
-    let bad_channel = fixture.run(&["repo", "add", "ok-id", "https://example.org/", "--channel", "beta"]);
+    let bad_channel = fixture.run(&[
+        "repo",
+        "add",
+        "ok-id",
+        "https://example.org/",
+        "--channel",
+        "beta",
+    ]);
     bad_channel.failed();
-    assert!(bad_channel.stderr.contains("unknown channel"), "{}", bad_channel.stderr);
+    assert!(
+        bad_channel.stderr.contains("unknown channel"),
+        "{}",
+        bad_channel.stderr
+    );
 
     let remove = fixture.run(&["repo", "remove", "community-test"]);
     remove.ok();

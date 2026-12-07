@@ -58,7 +58,9 @@ impl PathsConfig {
             return Ok(std::path::PathBuf::from(dir).join("nexa/config.toml"));
         }
         let home = std::env::var_os("HOME").ok_or_else(|| {
-            anyhow::anyhow!("cannot determine a configuration directory: set HOME or XDG_CONFIG_HOME")
+            anyhow::anyhow!(
+                "cannot determine a configuration directory: set HOME or XDG_CONFIG_HOME"
+            )
         })?;
         Ok(std::path::PathBuf::from(home).join(".config/nexa/config.toml"))
     }

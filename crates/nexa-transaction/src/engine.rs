@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 
 use nexa_backend::{
-    BuildRequest, InstalledPackage, InstallRequest, PackageBackend, ProfileRef, ProgressSink,
+    BuildRequest, InstallRequest, InstalledPackage, PackageBackend, ProfileRef, ProgressSink,
     RemoveRequest, StorePath,
 };
 use nexa_resolver::{Plan, SystemChange};
@@ -167,7 +167,9 @@ impl<'a> Engine<'a> {
                         break;
                     }
                 }
-                let _ = self.state.record_items(operation, &stored_items(&execution.items));
+                let _ = self
+                    .state
+                    .record_items(operation, &stored_items(&execution.items));
                 self.state.finish_operation_with_generation(
                     operation,
                     OperationStatus::Failed,
@@ -313,9 +315,7 @@ impl<'a> Engine<'a> {
             let SystemChange::Remove { id, .. } = change else {
                 continue;
             };
-            let present = installed
-                .iter()
-                .any(|package| names_package(package, id));
+            let present = installed.iter().any(|package| names_package(package, id));
             if !present {
                 return Err(TransactionError::StalePlan {
                     detail: format!(
@@ -396,7 +396,9 @@ fn placeholder_items(plan: &Plan, dry_run: bool) -> Vec<ItemOutcome> {
                 SystemChange::Install { node, .. } => {
                     (node.id.clone(), Some(node.version.to_string()), "install")
                 }
-                SystemChange::Upgrade { id, to, .. } => (id.clone(), Some(to.to_string()), "upgrade"),
+                SystemChange::Upgrade { id, to, .. } => {
+                    (id.clone(), Some(to.to_string()), "upgrade")
+                }
                 SystemChange::Keep { id, version, .. } => {
                     (id.clone(), Some(version.to_string()), "keep")
                 }

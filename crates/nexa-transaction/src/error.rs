@@ -56,9 +56,10 @@ impl TransactionError {
     #[must_use]
     pub fn is_user_error(&self) -> bool {
         match self {
-            Self::Cancelled | Self::Recipe { .. } | Self::StalePlan { .. } | Self::NoOutput { .. } => {
-                true
-            }
+            Self::Cancelled
+            | Self::Recipe { .. }
+            | Self::StalePlan { .. }
+            | Self::NoOutput { .. } => true,
             Self::State(_) | Self::Repository(_) => false,
             Self::Backend(error) => matches!(
                 error,

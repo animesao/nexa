@@ -3,7 +3,14 @@
 //! Every test here uses keys generated into a temp directory at run time. There is no committed
 //! key material and no fixture that could accidentally become a real root.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    // Indexing a map or slice in a test names the thing being tested more directly than a
+    // `get(..).expect(..)` chain; a wrong lookup is a test bug with a clear panic message.
+    clippy::indexing_slicing
+)]
 
 use std::collections::BTreeMap;
 use std::path::Path;

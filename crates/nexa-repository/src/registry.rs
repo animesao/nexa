@@ -195,16 +195,12 @@ impl LocalRegistry {
             });
         }
 
-        let bytes = std::fs::read(&canonical).map_err(|source| RepositoryError::Io {
-            path: canonical.clone(),
-            source,
-        })?;
-        let expected = nexa_security::hash::Digest::parse(&entry.manifest_sha256)?;
-        expected.verify(&Digest::sha256(&bytes)).map_err(|_| {
-            RepositoryError::ManifestMismatch {
-                id: entry.id.clone(),
-            }
-        })?;
+        let bytes = std::fs::read(&canonical)
+            .map_err(|source| RepositoryError::Io { path: canonical.clone(), source })?;
+        let expected = Digest::parse(&entry.manifest_sha256)?;
+        expected
+            .verify(&Digest::sha256(&bytes))
+            .map_err(|_| RepositoryError::ManifestMismatch { id: entry.id.clone() })?;
 
         let text = String::from_utf8(bytes).map_err(|_| RepositoryError::InvalidIndex {
             path: canonical.clone(),

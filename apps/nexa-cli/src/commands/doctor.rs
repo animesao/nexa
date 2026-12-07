@@ -1,7 +1,6 @@
 //! `nexa doctor` - is this machine able to install software, and is what is installed healthy?
 
 use anyhow::Result;
-use nexa_backend::PackageBackend as _;
 use nexa_backend_nix::MIN_NIX_VERSION;
 use nexa_backend_nix::NixVersion;
 use nexa_profiles::ProfileManager;

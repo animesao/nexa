@@ -1,7 +1,6 @@
 //! `nexa rollback` - switch a profile to an earlier generation.
 
 use anyhow::{Context as _, Result};
-use nexa_backend::PackageBackend as _;
 use nexa_backend::model::RollbackRequest;
 use nexa_state::{OperationKind, OperationStatus, Scope as StoreScope};
 

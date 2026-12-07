@@ -1,7 +1,6 @@
 //! `nexa remove` - drop packages from a profile.
 
 use anyhow::{Context as _, Result, bail};
-use nexa_backend::PackageBackend as _;
 use nexa_resolver::{InstalledState, Plan};
 use nexa_transaction::{Engine, Options};
 

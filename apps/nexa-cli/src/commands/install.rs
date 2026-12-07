@@ -1,7 +1,6 @@
 //! `nexa install` / `nexa upgrade` - resolve, review, apply.
 
 use anyhow::{Context as _, Result};
-use nexa_backend::PackageBackend as _;
 use nexa_resolver::{InstalledState, Plan, Request, Resolver};
 use nexa_transaction::{Engine, Options};
 

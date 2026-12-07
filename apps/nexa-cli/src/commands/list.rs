@@ -4,7 +4,6 @@
 //! not be able to claim a package is present.
 
 use anyhow::Result;
-use nexa_backend::PackageBackend as _;
 use serde::Serialize;
 
 use crate::context::Context;

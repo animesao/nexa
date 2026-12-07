@@ -1,7 +1,6 @@
 //! `nexa clean` - garbage-collect store paths no profile references.
 
 use anyhow::Result;
-use nexa_backend::PackageBackend as _;
 use nexa_state::{OperationKind, OperationStatus, Scope as StoreScope};
 
 use crate::context::Context;

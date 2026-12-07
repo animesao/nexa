@@ -1,7 +1,6 @@
 //! `nexa profile list` / `nexa profile show`.
 
 use anyhow::Result;
-use nexa_backend::PackageBackend as _;
 use nexa_profiles::ProfileManager;
 use serde::Serialize;
 

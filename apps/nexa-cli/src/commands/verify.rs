@@ -1,7 +1,6 @@
 //! `nexa verify` - check that installed store paths are intact.
 
 use anyhow::Result;
-use nexa_backend::PackageBackend as _;
 use nexa_backend::StorePath;
 use nexa_state::{OperationKind, OperationStatus, Scope as StoreScope};
 use serde::Serialize;

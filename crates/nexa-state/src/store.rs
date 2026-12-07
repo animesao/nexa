@@ -1,6 +1,7 @@
 //! The state store.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
@@ -14,11 +15,13 @@ use crate::migrations;
 
 /// A SQLite-backed store.
 ///
-/// All methods take `&self`; the connection is not shared across threads (the CLI is
-/// single-threaded for state access), and callers that need concurrency open their own store.
+/// All methods take `&self`. The connection lives behind a [`Mutex`] because `rusqlite::Connection`
+/// is `Send` but not `Sync`, while callers (the transaction engine, profile manager, GUI) hold a
+/// `&StateStore` across `await` points. The lock is only ever held for the duration of one
+/// statement, so it serialises writes without serialising whole operations.
 #[derive(Debug)]
 pub struct StateStore {
-    conn: Connection,
+    conn: Mutex<Connection>,
     path: PathBuf,
 }
 
@@ -39,7 +42,10 @@ impl StateStore {
         let mut conn = Connection::open(&path).map_err(|e| StateError::db(&path, e))?;
         Self::configure(&conn, &path)?;
         migrations::apply_migrations(&mut conn, &path)?;
-        Ok(Self { conn, path })
+        Ok(Self {
+            conn: Mutex::new(conn),
+            path,
+        })
     }
 
     /// An in-memory store, for tests and `--state :memory:`.
@@ -51,7 +57,10 @@ impl StateStore {
         let mut conn = Connection::open_in_memory().map_err(|e| StateError::db(&path, e))?;
         Self::configure(&conn, &path)?;
         migrations::apply_migrations(&mut conn, &path)?;
-        Ok(Self { conn, path })
+        Ok(Self {
+            conn: Mutex::new(conn),
+            path,
+        })
     }
 
     fn configure(conn: &Connection, path: &Path) -> Result<(), StateError> {
@@ -73,6 +82,15 @@ impl StateStore {
         &self.path
     }
 
+    /// Borrow the connection for one statement.
+    fn conn(&self) -> Result<MutexGuard<'_, Connection>, StateError> {
+        self.conn
+            .lock()
+            .map_err(|_| StateError::Corrupt {
+                detail: "state store lock poisoned by a panicking writer".to_string(),
+            })
+    }
+
     /// Run `PRAGMA integrity_check`.
     ///
     /// # Errors
@@ -80,7 +98,7 @@ impl StateStore {
     /// the pragma itself cannot run.
     pub fn integrity_check(&self) -> Result<(), StateError> {
         let report: String = self
-            .conn
+            .conn()?
             .query_row("PRAGMA integrity_check", [], |row| row.get(0))
             .map_err(|e| StateError::db(&self.path, e))?;
         if report == "ok" {
@@ -95,7 +113,7 @@ impl StateStore {
     /// # Errors
     /// Propagates SQL failures.
     pub fn schema_version(&self) -> Result<i64, StateError> {
-        migrations::schema_version(&self.conn).map_err(|e| StateError::db(&self.path, e))
+        migrations::schema_version(&self.conn()?).map_err(|e| StateError::db(&self.path, e))
     }
 
     // ---- operations -------------------------------------------------------
@@ -111,7 +129,7 @@ impl StateStore {
         plan_json: &str,
         dry_run: bool,
     ) -> Result<i64, StateError> {
-        self.conn
+        self.conn()?
             .execute(
                 "INSERT INTO operations (kind, scope, status, started_at, plan_json, dry_run)
                  VALUES (?1, ?2, 'running', ?3, ?4, ?5)",
@@ -124,7 +142,7 @@ impl StateStore {
                 ],
             )
             .map_err(|e| StateError::db(&self.path, e))?;
-        Ok(self.conn.last_insert_rowid())
+        Ok(self.conn()?.last_insert_rowid())
     }
 
     /// Attach the target profile and starting generation to an operation.
@@ -138,7 +156,7 @@ impl StateStore {
         generation_before: Option<u64>,
     ) -> Result<(), StateError> {
         let changed = self
-            .conn
+            .conn()?
             .execute(
                 "UPDATE operations SET profile = ?2, generation_before = ?3
                  WHERE id = ?1 AND status = 'running'",
@@ -159,8 +177,8 @@ impl StateStore {
     /// # Errors
     /// [`StateError::NotFound`] if the operation does not exist.
     pub fn record_items(&self, operation: i64, items: &[OperationItem]) -> Result<(), StateError> {
-        let tx = self
-            .conn
+        let conn = self.conn()?;
+        let tx = conn
             .unchecked_transaction()
             .map_err(|e| StateError::db(&self.path, e))?;
         for (position, item) in items.iter().enumerate() {
@@ -196,7 +214,7 @@ impl StateStore {
         status: &str,
         detail: Option<&str>,
     ) -> Result<(), StateError> {
-        self.conn
+        self.conn()?
             .execute(
                 "UPDATE operation_items SET status = ?3, detail = COALESCE(?4, detail)
                  WHERE operation_id = ?1 AND package_id = ?2",
@@ -231,7 +249,7 @@ impl StateStore {
         generation_after: Option<u64>,
     ) -> Result<(), StateError> {
         let changed = self
-            .conn
+            .conn()?
             .execute(
                 "UPDATE operations
                     SET status = ?2,
@@ -262,8 +280,8 @@ impl StateStore {
     /// # Errors
     /// Propagates SQL failures.
     pub fn history(&self, limit: u32) -> Result<Vec<HistoryEntry>, StateError> {
-        let mut stmt = self
-            .conn
+        let conn = self.conn()?;
+        let mut stmt = conn
             .prepare(
                 "SELECT id, kind, scope, status, started_at, finished_at, profile,
                         generation_before, generation_after, dry_run
@@ -287,8 +305,8 @@ impl StateStore {
     /// # Errors
     /// [`StateError::NotFound`] if the operation does not exist.
     pub fn operation(&self, id: i64) -> Result<StoredOperation, StateError> {
-        let mut stmt = self
-            .conn
+        let conn = self.conn()?;
+        let mut stmt = conn
             .prepare(
                 "SELECT id, kind, scope, status, started_at, finished_at, profile,
                         generation_before, generation_after, dry_run, plan_json, error
@@ -309,8 +327,7 @@ impl StateStore {
                 id: id.to_string(),
             })?;
 
-        let mut item_stmt = self
-            .conn
+        let mut item_stmt = conn
             .prepare(
                 "SELECT package_id, version, store_path, action, status, detail
                    FROM operation_items WHERE operation_id = ?1 ORDER BY position",
@@ -344,8 +361,8 @@ impl StateStore {
     /// # Errors
     /// Propagates SQL failures.
     pub fn unfinished_operations(&self) -> Result<Vec<i64>, StateError> {
-        let mut stmt = self
-            .conn
+        let conn = self.conn()?;
+        let mut stmt = conn
             .prepare("SELECT id FROM operations WHERE status = 'running' ORDER BY id")
             .map_err(|e| StateError::db(&self.path, e))?;
         let rows = stmt
@@ -382,7 +399,7 @@ impl StateStore {
                 field: "trusted_keyids",
                 detail: e.to_string(),
             })?;
-        self.conn
+        self.conn()?
             .execute(
                 "INSERT INTO repositories
                    (id, url, kind, channels, trusted_keyids, enabled, added_at, last_synced_at)
@@ -414,8 +431,8 @@ impl StateStore {
     /// # Errors
     /// Propagates SQL failures.
     pub fn repositories(&self) -> Result<Vec<RepositoryRecord>, StateError> {
-        let mut stmt = self
-            .conn
+        let conn = self.conn()?;
+        let mut stmt = conn
             .prepare(
                 "SELECT id, url, kind, channels, trusted_keyids, enabled, added_at, last_synced_at
                    FROM repositories ORDER BY id",
@@ -437,7 +454,7 @@ impl StateStore {
     /// [`StateError::NotFound`] if it is not registered.
     pub fn remove_repository(&self, id: &str) -> Result<(), StateError> {
         let changed = self
-            .conn
+            .conn()?
             .execute("DELETE FROM repositories WHERE id = ?1", [id])
             .map_err(|e| StateError::db(&self.path, e))?;
         if changed == 0 {
@@ -454,7 +471,7 @@ impl StateStore {
     /// # Errors
     /// Propagates SQL failures.
     pub fn touch_repository(&self, id: &str) -> Result<(), StateError> {
-        self.conn
+        self.conn()?
             .execute(
                 "UPDATE repositories SET last_synced_at = ?2 WHERE id = ?1",
                 params![id, Utc::now().to_rfc3339()],
@@ -477,7 +494,7 @@ impl StateStore {
         bytes: &[u8],
         expires_at: Option<DateTime<Utc>>,
     ) -> Result<(), StateError> {
-        self.conn
+        self.conn()?
             .execute(
                 "INSERT INTO trusted_metadata (repository, role, version, bytes, fetched_at, expires_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -508,7 +525,7 @@ impl StateStore {
         repository: &str,
         role: &str,
     ) -> Result<Option<(u64, Vec<u8>)>, StateError> {
-        self.conn
+        self.conn()?
             .query_row(
                 "SELECT version, bytes FROM trusted_metadata WHERE repository = ?1 AND role = ?2",
                 params![repository, role],
@@ -531,7 +548,7 @@ impl StateStore {
         message: &str,
         context: Option<&str>,
     ) -> Result<(), StateError> {
-        self.conn
+        self.conn()?
             .execute(
                 "INSERT INTO diagnostics (recorded_at, level, code, message, context)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -547,7 +564,7 @@ impl StateStore {
     /// Propagates SQL failures.
     pub fn diagnostic_count_since(&self, since: DateTime<Utc>) -> Result<u64, StateError> {
         let count: i64 = self
-            .conn
+            .conn()?
             .query_row(
                 "SELECT COUNT(*) FROM diagnostics WHERE recorded_at >= ?1",
                 [since.to_rfc3339()],

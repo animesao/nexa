@@ -99,7 +99,7 @@ impl KeyPair {
         let public = seed_key.public_key().to_hex();
         let keyid = keyid_for_hex(&public);
         let key =
-            SigningKey::from_seed(keyid.clone(), &seed_key.to_seed_bytes()).map_err(|error| {
+            SigningKey::from_seed(keyid, &seed_key.to_seed_bytes()).map_err(|error| {
                 SigningError::Key {
                     role: role.as_str().to_string(),
                     path: PathBuf::from("<generated>"),
@@ -390,7 +390,7 @@ impl KeySet {
     /// # Errors
     /// Any key or I/O error.
     pub fn save_to(&self, dir: &Path) -> Result<(), SigningError> {
-        for pair in self.iter() {
+        for pair in self.signing_order() {
             pair.save(dir)?;
         }
         Ok(())
@@ -407,9 +407,9 @@ impl KeySet {
         }
     }
 
-    /// All four keys, in signing order.
+    /// All four keys, in signing order (targets, snapshot, timestamp, root).
     #[must_use]
-    pub fn iter(&self) -> [&KeyPair; 4] {
+    pub fn signing_order(&self) -> [&KeyPair; 4] {
         [&self.targets, &self.snapshot, &self.timestamp, &self.root]
     }
 

@@ -84,11 +84,9 @@ impl StateStore {
 
     /// Borrow the connection for one statement.
     fn conn(&self) -> Result<MutexGuard<'_, Connection>, StateError> {
-        self.conn
-            .lock()
-            .map_err(|_| StateError::Corrupt {
-                detail: "state store lock poisoned by a panicking writer".to_string(),
-            })
+        self.conn.lock().map_err(|_| StateError::Corrupt {
+            detail: "state store lock poisoned by a panicking writer".to_string(),
+        })
     }
 
     /// Run `PRAGMA integrity_check`.

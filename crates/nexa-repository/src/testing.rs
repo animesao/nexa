@@ -1,5 +1,8 @@
 //! Test helpers: a fixture repository generated on disk.
 
+// Fixture construction is test-only code; a panic here means the test setup is broken.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;

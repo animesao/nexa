@@ -94,7 +94,9 @@ impl Published {
 
 fn manifest(version: &str, channel: &str) -> String {
     format!(
-        r#"[package]
+        r#"schema = 1
+
+[package]
 id = "hello"
 name = "Hello"
 version = "{version}"

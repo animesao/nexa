@@ -20,7 +20,10 @@ impl Installable {
     ///
     /// # Errors
     /// [`BackendError::Parse`] for an unsafe attribute or an empty/unsafe flake reference.
-    pub fn new(flake: impl Into<String>, attribute: impl Into<String>) -> Result<Self, BackendError> {
+    pub fn new(
+        flake: impl Into<String>,
+        attribute: impl Into<String>,
+    ) -> Result<Self, BackendError> {
         let flake = flake.into();
         let attribute = attribute.into();
         if flake.trim().is_empty() || flake.starts_with('-') || flake.contains('\0') {
@@ -80,7 +83,12 @@ fn is_safe_attribute(attr: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )]
 
     use super::*;
 
@@ -89,7 +97,10 @@ mod tests {
     #[test]
     fn renders_references() {
         let installable = Installable::new(FLAKE, "python3Packages.requests").unwrap();
-        assert_eq!(installable.reference(), format!("{FLAKE}#python3Packages.requests"));
+        assert_eq!(
+            installable.reference(),
+            format!("{FLAKE}#python3Packages.requests")
+        );
         assert_eq!(
             installable.field("version").unwrap(),
             format!("{FLAKE}#python3Packages.requests.version")
@@ -98,8 +109,17 @@ mod tests {
 
     #[test]
     fn rejects_argument_injection() {
-        for bad in ["firefox --option substituters http://evil", "-p", "", "a..b", "1abc"] {
-            assert!(Installable::new(FLAKE, bad).is_err(), "{bad:?} should be rejected");
+        for bad in [
+            "firefox --option substituters http://evil",
+            "-p",
+            "",
+            "a..b",
+            "1abc",
+        ] {
+            assert!(
+                Installable::new(FLAKE, bad).is_err(),
+                "{bad:?} should be rejected"
+            );
         }
         assert!(Installable::new("--option", "firefox").is_err());
         assert!(Installable::new("", "firefox").is_err());

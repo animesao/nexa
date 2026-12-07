@@ -33,7 +33,8 @@ struct ProfileElement {
 /// # Errors
 /// [`BackendError::Parse`] when the document does not match the expected shape.
 pub fn profile_list(json: &str) -> Result<Vec<InstalledPackage>, BackendError> {
-    let document: ProfileList = serde_json::from_str(json).map_err(|e| parse_error("nix profile list", e))?;
+    let document: ProfileList =
+        serde_json::from_str(json).map_err(|e| parse_error("nix profile list", e))?;
     let mut out = Vec::with_capacity(document.elements.len());
     for (name, element) in document.elements {
         if element.active == Some(false) {
@@ -48,7 +49,10 @@ pub fn profile_list(json: &str) -> Result<Vec<InstalledPackage>, BackendError> {
             .attr_path
             .or(element.original_url)
             .unwrap_or_else(|| name.clone());
-        out.push(InstalledPackage { name: display, store_path });
+        out.push(InstalledPackage {
+            name: display,
+            store_path,
+        });
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)
@@ -119,7 +123,9 @@ struct PathInfo {
 ///
 /// # Errors
 /// [`BackendError::Parse`] for malformed output.
-pub fn path_info_sizes(json: &str) -> Result<std::collections::BTreeMap<String, u64>, BackendError> {
+pub fn path_info_sizes(
+    json: &str,
+) -> Result<std::collections::BTreeMap<String, u64>, BackendError> {
     let items: Vec<PathInfo> =
         serde_json::from_str(json).map_err(|e| parse_error("nix path-info", e))?;
     let mut out = std::collections::BTreeMap::new();
@@ -176,7 +182,9 @@ pub fn build_outputs(json: &str) -> Result<Vec<StorePath>, BackendError> {
 ///
 /// # Errors
 /// [`BackendError::Parse`] for malformed output.
-pub fn flake_locked_inputs(json: &str) -> Result<std::collections::BTreeMap<String, String>, BackendError> {
+pub fn flake_locked_inputs(
+    json: &str,
+) -> Result<std::collections::BTreeMap<String, String>, BackendError> {
     #[derive(Debug, Deserialize)]
     struct Metadata {
         #[serde(default)]
@@ -209,7 +217,11 @@ pub fn flake_locked_inputs(json: &str) -> Result<std::collections::BTreeMap<Stri
     let metadata: Metadata =
         serde_json::from_str(json).map_err(|e| parse_error("nix flake metadata", e))?;
     let mut out = std::collections::BTreeMap::new();
-    let source = if metadata.locks.is_empty() { metadata.nodes } else { metadata.locks };
+    let source = if metadata.locks.is_empty() {
+        metadata.nodes
+    } else {
+        metadata.locks
+    };
     for (name, node) in source {
         if let Some(locked) = node.locked {
             if let Some(rev) = locked.rev {
@@ -254,12 +266,20 @@ pub fn store_verify_damage(stderr: &str) -> Vec<String> {
 }
 
 fn parse_error(subject: &str, error: serde_json::Error) -> BackendError {
-    BackendError::Parse { subject: subject.to_string(), detail: error.to_string() }
+    BackendError::Parse {
+        subject: subject.to_string(),
+        detail: error.to_string(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )]
 
     use super::*;
 

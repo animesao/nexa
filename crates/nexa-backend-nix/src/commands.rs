@@ -18,7 +18,7 @@ use nexa_backend::process::ProcessRunner;
 use crate::installable::Installable;
 use crate::parse;
 use crate::version::NixVersion;
-use crate::{NixConfig, MIN_NIX_VERSION};
+use crate::{MIN_NIX_VERSION, NixConfig};
 
 /// Adapter over the documented Nix command-line interfaces.
 #[derive(Debug, Clone)]
@@ -48,7 +48,10 @@ impl NixBackend {
             runner = runner.arg("--store").arg(store.clone());
         }
         for substituter in &self.config.extra_substituters {
-            runner = runner.arg("--option").arg("extra-substituters").arg(substituter.clone());
+            runner = runner
+                .arg("--option")
+                .arg("extra-substituters")
+                .arg(substituter.clone());
         }
         runner.timeout(self.config.command_timeout)
     }
@@ -145,13 +148,18 @@ impl PackageBackend for NixBackend {
 
     #[instrument(skip(self, sink), fields(attribute = %request.spec.attribute))]
     async fn build(&self, request: &BuildRequest, sink: &dyn ProgressSink) -> Result<BuildOutput> {
-        let installable = Installable::new(request.spec.flake.clone(), request.spec.attribute.clone())?;
+        let installable =
+            Installable::new(request.spec.flake.clone(), request.spec.attribute.clone())?;
         sink.emit(ProgressEvent::Stage {
             key: "build",
             message: format!("realising {}", installable.reference()),
         });
 
-        let mut runner = self.base_command().arg("build").arg("--json").arg("--no-link");
+        let mut runner = self
+            .base_command()
+            .arg("build")
+            .arg("--json")
+            .arg("--no-link");
         if !request.allow_substitution {
             runner = runner.arg("--option").arg("substitute").arg("false");
         }
@@ -162,10 +170,15 @@ impl PackageBackend for NixBackend {
 
         let outcome = self.run(runner).await?;
         let outputs = parse::build_outputs(&outcome.stdout)?;
-        let substituted = !outcome.stderr.contains("building '") && !outcome.stderr.contains("these derivations will be built");
+        let substituted = !outcome.stderr.contains("building '")
+            && !outcome.stderr.contains("these derivations will be built");
         sink.emit(ProgressEvent::StageDone { key: "build" });
 
-        Ok(BuildOutput { outputs, substituted, attestation: None })
+        Ok(BuildOutput {
+            outputs,
+            substituted,
+            attestation: None,
+        })
     }
 
     async fn realise(&self, path: &StorePath) -> Result<RealisationReport> {
@@ -184,15 +197,25 @@ impl PackageBackend for NixBackend {
     }
 
     #[instrument(skip(self, sink), fields(profile = %request.profile.path.display()))]
-    async fn install(&self, request: &InstallRequest, sink: &dyn ProgressSink) -> Result<AppliedChange> {
+    async fn install(
+        &self,
+        request: &InstallRequest,
+        sink: &dyn ProgressSink,
+    ) -> Result<AppliedChange> {
         Self::check_scope(&request.profile)?;
-        let before = self.list_installed(&request.profile).await.unwrap_or_default();
+        let before = self
+            .list_installed(&request.profile)
+            .await
+            .unwrap_or_default();
         let before_paths: std::collections::BTreeSet<String> = before
             .iter()
             .filter_map(|p| p.store_path.as_ref().map(ToString::to_string))
             .collect();
 
-        sink.emit(ProgressEvent::Stage { key: "apply", message: "adding to profile".into() });
+        sink.emit(ProgressEvent::Stage {
+            key: "apply",
+            message: "adding to profile".into(),
+        });
         let mut runner = self
             .base_command()
             .arg("profile")
@@ -208,10 +231,16 @@ impl PackageBackend for NixBackend {
         self.run(runner).await?;
 
         let after = self.list_installed(&request.profile).await?;
-        let after_paths: std::collections::BTreeSet<String> =
-            after.iter().filter_map(|p| p.store_path.as_ref().map(ToString::to_string)).collect();
+        let after_paths: std::collections::BTreeSet<String> = after
+            .iter()
+            .filter_map(|p| p.store_path.as_ref().map(ToString::to_string))
+            .collect();
         let added = after_paths.difference(&before_paths).count();
-        let generation = self.generations(&request.profile).await?.first().map_or(1, |g| g.number);
+        let generation = self
+            .generations(&request.profile)
+            .await?
+            .first()
+            .map_or(1, |g| g.number);
         sink.emit(ProgressEvent::StageDone { key: "apply" });
         Ok(AppliedChange {
             generation,
@@ -229,7 +258,9 @@ impl PackageBackend for NixBackend {
 
         let mut removed_any = false;
         for package in &installed {
-            let Some(path) = &package.store_path else { continue };
+            let Some(path) = &package.store_path else {
+                continue;
+            };
             if !drop.contains(&path.to_string()) {
                 continue;
             }
@@ -249,11 +280,23 @@ impl PackageBackend for NixBackend {
         if !removed_any {
             return Err(BackendError::NotFound {
                 kind: "package in profile",
-                id: request.packages.first().map_or_else(String::new, ToString::to_string),
+                id: request
+                    .packages
+                    .first()
+                    .map_or_else(String::new, ToString::to_string),
             });
         }
-        let generation = self.generations(&request.profile).await?.first().map_or(1, |g| g.number);
-        Ok(AppliedChange { generation, added: 0, removed: request.packages.len(), unchanged: 0 })
+        let generation = self
+            .generations(&request.profile)
+            .await?
+            .first()
+            .map_or(1, |g| g.number);
+        Ok(AppliedChange {
+            generation,
+            added: 0,
+            removed: request.packages.len(),
+            unchanged: 0,
+        })
     }
 
     async fn list_installed(&self, profile: &ProfileRef) -> Result<Vec<InstalledPackage>> {
@@ -296,22 +339,40 @@ impl PackageBackend for NixBackend {
             runner = runner.arg("--to").arg(generation.to_string());
         }
         self.run(runner).await?;
-        Ok(self.generations(&request.profile).await?.first().map_or(1, |g| g.number))
+        Ok(self
+            .generations(&request.profile)
+            .await?
+            .first()
+            .map_or(1, |g| g.number))
     }
 
     async fn verify(&self, paths: &[StorePath]) -> Result<StoreVerification> {
         if paths.is_empty() {
-            return Ok(StoreVerification { ok: Vec::new(), corrupt: Vec::new(), missing: Vec::new() });
+            return Ok(StoreVerification {
+                ok: Vec::new(),
+                corrupt: Vec::new(),
+                missing: Vec::new(),
+            });
         }
-        let mut runner = self.base_command().arg("store").arg("verify").arg("--recursive");
+        let mut runner = self
+            .base_command()
+            .arg("store")
+            .arg("verify")
+            .arg("--recursive");
         for path in paths {
             runner = runner.arg(path.as_str());
         }
         let outcome = runner.run_allow_failure().await?;
         let damaged: std::collections::BTreeSet<String> =
-            parse::store_verify_damage(&outcome.stderr).into_iter().collect();
+            parse::store_verify_damage(&outcome.stderr)
+                .into_iter()
+                .collect();
 
-        let mut verification = StoreVerification { ok: Vec::new(), corrupt: Vec::new(), missing: Vec::new() };
+        let mut verification = StoreVerification {
+            ok: Vec::new(),
+            corrupt: Vec::new(),
+            missing: Vec::new(),
+        };
         for path in paths {
             if damaged.contains(path.as_str()) {
                 if std::path::Path::new(path.as_str()).exists() {
@@ -361,7 +422,10 @@ impl NixBackend {
     ///
     /// # Errors
     /// Propagates command and parse failures.
-    pub async fn locked_inputs(&self, flake: &str) -> Result<std::collections::BTreeMap<String, String>> {
+    pub async fn locked_inputs(
+        &self,
+        flake: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>> {
         let outcome = self
             .base_command()
             .arg("flake")

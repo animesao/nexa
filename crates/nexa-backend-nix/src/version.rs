@@ -97,8 +97,22 @@ mod tests {
 
     #[test]
     fn enforces_the_minimum() {
-        assert!(NixVersion::parse("nix (Nix) 2.18.1").unwrap().ensure_supported().is_err());
-        assert!(NixVersion::parse("nix (Nix) 2.19.0").unwrap().ensure_supported().is_ok());
-        assert!(NixVersion::parse("nix (Nix) 2.30.1").unwrap().is_supported());
+        assert!(
+            NixVersion::parse("nix (Nix) 2.18.1")
+                .unwrap()
+                .ensure_supported()
+                .is_err()
+        );
+        assert!(
+            NixVersion::parse("nix (Nix) 2.19.0")
+                .unwrap()
+                .ensure_supported()
+                .is_ok()
+        );
+        assert!(
+            NixVersion::parse("nix (Nix) 2.30.1")
+                .unwrap()
+                .is_supported()
+        );
     }
 }

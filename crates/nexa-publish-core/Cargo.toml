@@ -1,0 +1,29 @@
+[package]
+name = "nexa-publish-core"
+description = "The publishing pipeline: validate, package, sign and promote Nexa packages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+nexa-backend.workspace = true
+nexa-manifest.workspace = true
+nexa-repository.workspace = true
+nexa-security.workspace = true
+nexa-signing.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+nexa-backend.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

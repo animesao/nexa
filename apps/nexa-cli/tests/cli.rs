@@ -198,9 +198,20 @@ fn a_build_failure_leaves_the_profile_untouched_and_is_recorded() {
     let history = fixture.run(&["--json", "history"]);
     history.ok();
     let rows: serde_json::Value = serde_json::from_str(&history.stdout).expect("valid JSON");
-    let latest = &rows.as_array().expect("array")[0];
-    assert_eq!(latest["status"], "failed");
+    let all = rows.as_array().expect("array");
+    let latest = &all[0];
+    assert_eq!(
+        latest["status"], "failed",
+        "history: {}",
+        serde_json::to_string_pretty(&rows).unwrap_or_default()
+    );
     assert_eq!(latest["kind"], "install");
+    // Nothing was left open: a failed build must not look like a crashed process.
+    let doctor = fixture.run(&["--json", "doctor"]);
+    let report: serde_json::Value = serde_json::from_str(&doctor.stdout).expect("valid JSON");
+    for check in report["checks"].as_array().expect("array") {
+        assert_ne!(check["name"], "interrupted", "{check}");
+    }
 }
 
 #[test]

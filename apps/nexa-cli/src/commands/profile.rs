@@ -34,7 +34,14 @@ pub async fn list(ctx: &Context, format: Format) -> Result<()> {
         Ok(read) => {
             for item in read {
                 let item = item?;
-                if !item.file_type()?.is_dir() {
+                // A profile is a symlink to a store path, so the entry's own type says
+                // "symlink"; follow it (or accept a dangling link, which is what a profile
+                // looks like after the store was garbage-collected) and skip everything else.
+                let is_profile = match item.metadata() {
+                    Ok(metadata) => metadata.is_dir(),
+                    Err(_) => item.file_type().is_ok_and(|kind| kind.is_symlink()),
+                };
+                if !is_profile {
                     continue;
                 }
                 let Some(name) = item.file_name().to_str().map(ToString::to_string) else {

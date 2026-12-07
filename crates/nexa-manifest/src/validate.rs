@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use crate::diagnostic::{Diagnostic, DiagnosticCode, Severity};
 use crate::error::ManifestError;
 use crate::license::LicenseFamily;
-use crate::manifest::{Channel, Dependency, DependencyKind, Manifest, SourceKind};
+use crate::manifest::{Channel, DependencyKind, Manifest, SourceKind};
 
 /// Result of a successful validation.
 #[derive(Debug, Clone, PartialEq, Eq)]

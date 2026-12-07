@@ -137,7 +137,10 @@ impl FixtureRepo {
         }
         std::fs::write(root.join("stable").join("README.md"), "fixture\n").ok();
 
-        let indexes = BTreeMap::from([(Channel::Stable, stable), (Channel::Testing, testing)]);
+        let indexes = std::sync::Mutex::new(BTreeMap::from([
+            (Channel::Stable, stable),
+            (Channel::Testing, testing),
+        ]));
         Self { dir, indexes }
     }
 

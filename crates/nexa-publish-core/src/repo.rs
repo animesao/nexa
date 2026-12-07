@@ -211,12 +211,14 @@ impl Repository {
             .position(|existing| existing.id == entry.id && existing.version == entry.version);
         match duplicate {
             Some(position) => {
-                let existing = index.packages.get(position).ok_or_else(|| {
-                    PublishError::Refused {
-                        id: entry.id.clone(),
-                        reason: "the index changed while it was being read".into(),
-                    }
-                })?;
+                let existing =
+                    index
+                        .packages
+                        .get(position)
+                        .ok_or_else(|| PublishError::Refused {
+                            id: entry.id.clone(),
+                            reason: "the index changed while it was being read".into(),
+                        })?;
                 if existing.manifest_sha256 == entry.manifest_sha256
                     && existing.systems == entry.systems
                 {

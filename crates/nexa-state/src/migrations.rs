@@ -100,7 +100,8 @@ mod tests {
         // A database written by the first schema version must upgrade without losing items.
         let mut conn = Connection::open_in_memory().unwrap();
         let path = std::path::Path::new("<memory>");
-        conn.execute_batch(MIGRATIONS[0].1).unwrap();
+        let initial = MIGRATIONS.first().expect("initial migration").1;
+        conn.execute_batch(initial).unwrap();
         conn.execute_batch(
             "CREATE TABLE schema_migrations (
                  version    INTEGER PRIMARY KEY,

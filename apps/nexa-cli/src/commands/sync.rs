@@ -56,11 +56,7 @@ fn row_of(outcome: &SyncOutcome) -> Row {
         targets_version: outcome.versions.targets,
         synced_at: Some(outcome.synced_at.to_rfc3339()),
         expires: Some(outcome.expires.to_rfc3339()),
-        channels: outcome
-            .channels
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
+        channels: outcome.channels.iter().map(ToString::to_string).collect(),
         files: outcome.files,
         bytes: outcome.bytes,
     }

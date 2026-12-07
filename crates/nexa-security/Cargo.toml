@@ -8,6 +8,7 @@ repository.workspace = true
 description = "Cryptographic verification, TUF repository trust and archive safety for Nexa"
 
 [dependencies]
+nexa-manifest.workspace = true
 chrono.workspace = true
 ed25519-dalek.workspace = true
 getrandom.workspace = true

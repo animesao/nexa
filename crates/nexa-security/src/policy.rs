@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use nexa_manifest::{License, LicenseFamily};
+
 use crate::error::SecurityError;
 
 /// Which channels may install which tiers of repository.
@@ -109,6 +111,33 @@ impl TrustPolicy {
         Ok(())
     }
 
+    /// Check whether a package may be installed under this policy.
+    ///
+    /// `unfree` comes from the manifest's `[build]` section and `license` from `[package]`.
+    /// A package is refused when it is marked unfree, or its licence is restricted (for
+    /// example `Proprietary` or `LicenseRef-Nexa-Unfree`), and the policy does not allow
+    /// unfree software. Refusing here - rather than filtering it out later - is what makes
+    /// the refusal visible to the user instead of looking like a missing package.
+    ///
+    /// # Errors
+    /// [`SecurityError::Policy`] when the package is not permitted.
+    pub fn check_package(&self, id: &str, license: &License, unfree: bool) -> Result<(), SecurityError> {
+        if self.allow_unfree {
+            return Ok(());
+        }
+        if unfree {
+            return Err(SecurityError::Policy(format!(
+                "package `{id}` is marked unfree; set `allow_unfree = true` in the policy to permit it"
+            )));
+        }
+        if license.family() == LicenseFamily::Restricted {
+            return Err(SecurityError::Policy(format!(
+                "package `{id}` has restricted licence `{license}`; set `allow_unfree = true` in the policy to permit it"
+            )));
+        }
+        Ok(())
+    }
+
     /// Check whether a community repository is trusted for a channel.
     ///
     /// # Errors
@@ -130,6 +159,26 @@ mod tests {
 
     use super::*;
     use chrono::Utc;
+
+    #[test]
+    fn refuses_unfree_and_restricted_packages_by_default() {
+        let policy = TrustPolicy::default();
+        let mit = License::parse("MIT").unwrap();
+        let gpl = License::parse("GPL-3.0-only").unwrap();
+        let proprietary = License::parse("Proprietary").unwrap();
+
+        assert!(policy.check_package("firefox", &mit, false).is_ok());
+        assert!(policy.check_package("editor", &gpl, false).is_ok());
+        assert!(policy.check_package("dropbox", &proprietary, false).is_err());
+        assert!(policy.check_package("steam", &mit, true).is_err());
+
+        let permissive = TrustPolicy {
+            allow_unfree: true,
+            ..TrustPolicy::default()
+        };
+        assert!(permissive.check_package("dropbox", &proprietary, false).is_ok());
+        assert!(permissive.check_package("steam", &mit, true).is_ok());
+    }
 
     #[test]
     fn default_policy_only_allows_stable() {

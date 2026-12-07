@@ -122,7 +122,11 @@ mod tests {
 
         assert_eq!(apply_migrations(&mut conn, path).unwrap(), LATEST_SCHEMA);
         let status: String = conn
-            .query_row("SELECT status FROM operation_items WHERE package_id='firefox'", [], |r| r.get(0))
+            .query_row(
+                "SELECT status FROM operation_items WHERE package_id='firefox'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(status, "installed");
         // The new vocabulary is accepted and unknown values still are not.

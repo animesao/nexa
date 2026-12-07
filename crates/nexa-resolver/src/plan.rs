@@ -125,7 +125,7 @@ impl Plan {
     /// Steps that actually mutate the profile.
     pub fn mutations(&self) -> impl Iterator<Item = &Step> {
         self.steps.iter().filter(|step| {
-            let Self::Change(change) = step;
+            let Step::Change(change) = step;
             !matches!(change, SystemChange::Keep { .. })
         })
     }
@@ -143,7 +143,7 @@ impl Plan {
         let mut upgrades = 0;
         let mut removals = 0;
         for step in &self.steps {
-            let Self::Change(change) = step;
+            let Step::Change(change) = step;
             match change {
                 SystemChange::Install { .. } => installs += 1,
                 SystemChange::Upgrade { .. } => upgrades += 1,
@@ -164,7 +164,7 @@ impl Plan {
             return out;
         }
         for step in &self.steps {
-            let Self::Change(change) = step;
+            let Step::Change(change) = step;
             match change {
                 SystemChange::Install { node, reason } => {
                     let _ = writeln!(

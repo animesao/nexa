@@ -211,94 +211,6 @@ impl<'r, 'a> Walk<'r, 'a> {
         debug!(id = %request.id, version = %entry.version, "resolved");
         Ok(())
     }
-}
-
-/// Resolver over one registry.
-#[derive(Debug)]
-pub struct Resolver<'a> {
-    registry: &'a LocalRegistry,
-    channel: Channel,
-    system: String,
-    allow_fallback: bool,
-}
-
-impl<'a> Resolver<'a> {
-    /// Create a resolver.
-    #[must_use]
-    pub fn new(
-        registry: &'a LocalRegistry,
-        channel: Channel,
-        system: impl Into<String>,
-        allow_fallback: bool,
-    ) -> Self {
-        Self {
-            registry,
-            channel,
-            system: system.into(),
-            allow_fallback,
-        }
-    }
-
-    /// Resolve requests into a plan.
-    ///
-    /// # Errors
-    /// Any [`ResolverError`]: unknown package, no matching version, cycle, conflict, or a
-    /// manifest that is not reproducible.
-    pub fn plan(
-        &self,
-        requests: &[Request],
-        installed: &InstalledState,
-    ) -> Result<Plan, ResolverError> {
-        if requests.is_empty() {
-            return Ok(Plan::new(self.channel, self.system.clone()));
-        }
-
-        let mut walk = Walk::new(self, installed);
-        for request in requests {
-            walk.visit(request, None, 0)?;
-        }
-        Self::check_conflicts(&walk.resolved, installed)?;
-
-        let graph = walk.graph;
-        let mut plan = Plan::new(self.channel, self.system.clone());
-        for id in graph.order() {
-            let node = graph
-                .get(id)
-                .ok_or_else(|| ResolverError::NotFound(id.clone()))?;
-            let reason = if node.requested {
-                InstallReason::Requested
-            } else {
-                InstallReason::Dependency {
-                    parent: parent_of(&graph, id).unwrap_or_default(),
-                }
-            };
-            match installed.packages.get(id) {
-                Some(current) if *current == node.version => {
-                    plan.steps.push(Step::Change(SystemChange::Keep {
-                        id: id.clone(),
-                        version: node.version.clone(),
-                        reason,
-                    }));
-                }
-                Some(current) => {
-                    plan.steps.push(Step::Change(SystemChange::Upgrade {
-                        id: id.clone(),
-                        from: current.clone(),
-                        to: node.version.clone(),
-                        node: node.clone(),
-                    }));
-                }
-                None => {
-                    plan.steps.push(Step::Change(SystemChange::Install {
-                        node: node.clone(),
-                        reason,
-                    }));
-                }
-            }
-        }
-        Ok(plan)
-    }
-
     fn check_reproducible(manifest: &Manifest) -> Result<(), ResolverError> {
         if manifest.build.flake.is_local() {
             return Err(ResolverError::NotReproducible {
@@ -368,6 +280,93 @@ impl<'a> Resolver<'a> {
             }
         }
         Ok(())
+    }
+}
+
+/// Resolver over one registry.
+#[derive(Debug)]
+pub struct Resolver<'a> {
+    registry: &'a LocalRegistry,
+    channel: Channel,
+    system: String,
+    allow_fallback: bool,
+}
+
+impl<'a> Resolver<'a> {
+    /// Create a resolver.
+    #[must_use]
+    pub fn new(
+        registry: &'a LocalRegistry,
+        channel: Channel,
+        system: impl Into<String>,
+        allow_fallback: bool,
+    ) -> Self {
+        Self {
+            registry,
+            channel,
+            system: system.into(),
+            allow_fallback,
+        }
+    }
+
+    /// Resolve requests into a plan.
+    ///
+    /// # Errors
+    /// Any [`ResolverError`]: unknown package, no matching version, cycle, conflict, or a
+    /// manifest that is not reproducible.
+    pub fn plan(
+        &self,
+        requests: &[Request],
+        installed: &InstalledState,
+    ) -> Result<Plan, ResolverError> {
+        if requests.is_empty() {
+            return Ok(Plan::new(self.channel, self.system.clone()));
+        }
+
+        let mut walk = Walk::new(self, installed);
+        for request in requests {
+            walk.visit(request, None, 0)?;
+        }
+        Walk::check_conflicts(&walk.resolved, installed)?;
+
+        let graph = walk.graph;
+        let mut plan = Plan::new(self.channel, self.system.clone());
+        for id in graph.order() {
+            let node = graph
+                .get(id)
+                .ok_or_else(|| ResolverError::NotFound(id.clone()))?;
+            let reason = if node.requested {
+                InstallReason::Requested
+            } else {
+                InstallReason::Dependency {
+                    parent: parent_of(&graph, id).unwrap_or_default(),
+                }
+            };
+            match installed.packages.get(id) {
+                Some(current) if *current == node.version => {
+                    plan.steps.push(Step::Change(SystemChange::Keep {
+                        id: id.clone(),
+                        version: node.version.clone(),
+                        reason,
+                    }));
+                }
+                Some(current) => {
+                    plan.steps.push(Step::Change(SystemChange::Upgrade {
+                        id: id.clone(),
+                        from: current.clone(),
+                        to: node.version.clone(),
+                        node: node.clone(),
+                    }));
+                }
+                None => {
+                    plan.steps.push(Step::Change(SystemChange::Install {
+                        node: node.clone(),
+                        reason,
+                    }));
+                }
+            }
+        }
+        Ok(plan)
     }
 }
 

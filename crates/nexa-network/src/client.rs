@@ -62,8 +62,8 @@ impl HttpFetcher {
                 if attempt.previous().len() >= 4 {
                     return attempt.error(std::io::Error::other("too many redirects"));
                 }
-                let target = attempt.url();
-                let origin = attempt.previous().first().copied();
+                let target = attempt.url().clone();
+                let origin = attempt.previous().first().cloned();
                 match origin {
                     Some(first)
                         if first.scheme() == target.scheme()

@@ -127,8 +127,7 @@ fn publishing_signs_metadata_that_the_verifier_accepts() {
     .unwrap();
 
     let read = |name: &str| {
-        let text = std::fs::read_to_string(dir.path().join("metadata").join(name)).unwrap();
-        text
+        std::fs::read_to_string(dir.path().join("metadata").join(name)).unwrap()
     };
     let root: Signed<RootPayload> = serde_json::from_str(&read("root.json")).unwrap();
     let timestamp: Signed<TimestampPayload> =
@@ -310,10 +309,10 @@ fn a_tampered_manifest_is_detected_before_signing() {
 
     // A client refuses it…
     let registry = LocalRegistry::open(dir.path()).unwrap();
-    let (_, entry) = registry.search("hello", None)[0];
-    let (_, entry) = (entry.clone(), entry);
+    let hits = registry.search("hello", None);
+    let entry = &hits[0].1;
     assert!(
-        registry.manifest(&entry).is_err(),
+        registry.manifest(entry).is_err(),
         "a swapped manifest must fail its digest"
     );
 

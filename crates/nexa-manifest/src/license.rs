@@ -84,7 +84,7 @@ impl License {
             if matches!(*token, "AND" | "OR" | "WITH") || token.starts_with("LicenseRef-") {
                 continue;
             }
-            if ACCEPTED.iter().any(|(id, _)| id == &token) {
+            if ACCEPTED.iter().any(|(id, _)| *id == *token) {
                 continue;
             }
             let after_with = index > 0 && tokens.get(index - 1) == Some(&"WITH");

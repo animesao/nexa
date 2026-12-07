@@ -153,9 +153,10 @@ impl<'a> ProfileManager<'a> {
                 generations = ?report.missing_generations,
                 "state store is behind the backend; history will be annotated"
             );
+            let generations = std::mem::take(&mut report.missing_generations);
             report.drift.push(Drift::UnrecordedGenerations {
                 profile: status.path.clone(),
-                generations: report.missing_generations.clone(),
+                generations,
             });
         }
         Ok(report)

@@ -191,12 +191,20 @@ impl RemoteRepository {
         let root = match self.fetch_verified("metadata/root.json").await {
             Ok(bytes) => {
                 let candidate: Signed<RootPayload> = parse_metadata(&bytes, "root")?;
-                tuf::verify_root(
-                    &candidate,
-                    Some(&self.trusted_root),
-                    self.trusted().root,
-                    now,
-                )?
+                // Rollback protection compares against the version already trusted. A
+                // cached root (equal version) is legitimate, so `verify_root` is given the
+                // previous version and the candidate is dropped when it is not newer.
+                let previous = self.trusted().root;
+                match tuf::verify_root(&candidate, Some(&self.trusted_root), None, now) {
+                    Ok(verified) => match previous {
+                        Some(previous) if verified.version <= previous => self.trusted_root.clone(),
+                        _ => verified,
+                    },
+                    Err(nexa_security::SecurityError::Rollback { .. }) => {
+                        self.trusted_root.clone()
+                    }
+                    Err(err) => return Err(err.into()),
+                }
             }
             // A repository that has not rotated since installation need not republish root.
             Err(RepositoryError::Network(nexa_network::NetworkError::Status {

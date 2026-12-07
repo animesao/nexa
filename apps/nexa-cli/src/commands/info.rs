@@ -53,7 +53,6 @@ pub fn run(
     format: Format,
 ) -> Result<()> {
     let registry = ctx.registry()?;
-    let system = ctx.system();
     let wanted_channel = match channel {
         Some(raw) => Some(
             nexa_manifest::Channel::parse(raw)
@@ -119,10 +118,11 @@ pub fn run(
         manifest_sha256: entry.manifest_sha256.clone(),
     };
 
-    if !info.systems.iter().any(|system| system == &system_of(ctx)) {
+    let system = ctx.system();
+    if !info.systems.iter().any(|supported| supported == &system) {
         output::warn(format!(
             "`{id}` does not list this system ({}); supported: {}",
-            system_of(ctx),
+            system,
             info.systems.join(", ")
         ));
     }
@@ -156,8 +156,4 @@ pub fn run(
         }
     }
     Ok(())
-}
-
-fn system_of(ctx: &Context) -> String {
-    ctx.system()
 }

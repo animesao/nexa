@@ -1,8 +1,15 @@
 //! Test helpers: a fixture repository generated on disk.
 
 // Fixture construction is test-only code; a panic here means the test setup is broken.
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::literal_string_with_formatting_args,
+    clippy::default_trait_access
+)]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
@@ -179,7 +186,7 @@ fn write_package(
         artefact_sha256: None,
         artefact_size: None,
         summary,
-        extra: Default::default(),
+        extra: BTreeMap::new(),
         published_at: Some(Utc::now()),
     }
 }

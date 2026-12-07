@@ -171,7 +171,8 @@ impl Plan {
     ) -> Self {
         let mut plan = Self::new(channel, system);
         for (id, version) in packages {
-            plan.steps.push(Step::Change(SystemChange::Remove { id, version }));
+            plan.steps
+                .push(Step::Change(SystemChange::Remove { id, version }));
         }
         plan
     }

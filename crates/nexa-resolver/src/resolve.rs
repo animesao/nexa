@@ -728,7 +728,10 @@ mod tests {
     fn splits_store_names_on_the_version_suffix() {
         assert_eq!(
             split_store_name("libre-office-24.2.5"),
-            Some(("libre-office".to_string(), Version::parse("24.2.5").unwrap()))
+            Some((
+                "libre-office".to_string(),
+                Version::parse("24.2.5").unwrap()
+            ))
         );
         assert_eq!(split_store_name("bash"), None);
         assert_eq!(split_store_name("-1.0.0"), None);

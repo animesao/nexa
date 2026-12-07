@@ -197,8 +197,7 @@ fn is_valid_system(system: &str) -> bool {
     }
     parts.iter().all(|p| {
         !p.is_empty()
-            && p.chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+            && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
     })
 }
 

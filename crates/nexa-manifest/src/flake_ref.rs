@@ -110,7 +110,7 @@ impl FlakeRef {
                 }
             }
             scheme if scheme.starts_with("git+") => {
-                let url = format!("{}{}", &scheme[4..], rest);
+                let url = format!("{}:{rest}", &scheme[4..]);
                 let url = url
                     .parse::<url::Url>()
                     .map_err(|e| FlakeRefError::Malformed(raw.to_string(), e.to_string()))?;

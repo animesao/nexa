@@ -73,10 +73,14 @@ pub fn run(
         candidates.retain(|(_, entry)| entry.version == wanted);
     }
     let Some((channel, entry)) = candidates.first() else {
-        bail!("no package `{id}`{} in {}", match version {
-            Some(version) => format!(" {version}"),
-            None => String::new(),
-        }, registry.descriptor().id);
+        bail!(
+            "no package `{id}`{} in {}",
+            match version {
+                Some(version) => format!(" {version}"),
+                None => String::new(),
+            },
+            registry.descriptor().id
+        );
     };
     let entry = (*entry).clone();
     let channel = *channel;
@@ -126,7 +130,10 @@ pub fn run(
     if format.is_json() {
         return output::json(&info);
     }
-    output::line(format!("{} {}  ({})", info.name, info.version, info.channel));
+    output::line(format!(
+        "{} {}  ({})",
+        info.name, info.version, info.channel
+    ));
     output::line(format!("  id          {}", info.id));
     output::line(format!("  summary     {}", info.description));
     output::line(format!("  licence     {}", info.license));

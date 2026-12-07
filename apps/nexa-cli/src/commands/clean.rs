@@ -44,7 +44,8 @@ pub async fn run(ctx: &Context, profile_name: &str, dry_run: bool, format: Forma
                 paths += 1;
             }
         }
-        ctx.state().finish_operation(operation, OperationStatus::Succeeded, None)?;
+        ctx.state()
+            .finish_operation(operation, OperationStatus::Succeeded, None)?;
         if format.is_json() {
             return output::json(&serde_json::json!({
                 "dry_run": true,
@@ -61,7 +62,8 @@ pub async fn run(ctx: &Context, profile_name: &str, dry_run: bool, format: Forma
 
     match ctx.backend().collect_garbage().await {
         Ok(freed) => {
-            ctx.state().finish_operation(operation, OperationStatus::Succeeded, None)?;
+            ctx.state()
+                .finish_operation(operation, OperationStatus::Succeeded, None)?;
             if format.is_json() {
                 return output::json(&serde_json::json!({ "freed_bytes": freed }));
             }

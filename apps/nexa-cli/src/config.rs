@@ -241,10 +241,7 @@ allow_channels = ["testing", "edge"]
         assert_eq!(config.channel, Channel::Testing);
         assert_eq!(config.profile, "work");
         assert_eq!(config.keep_generations, 3);
-        assert_eq!(
-            config.paths.registry.as_deref(),
-            Some("/srv/registry")
-        );
+        assert_eq!(config.paths.registry.as_deref(), Some("/srv/registry"));
         assert_eq!(config.backend.command_timeout_secs, 120);
         let policy = config.trust_policy();
         assert!(policy.allowed_channels.contains("edge"));

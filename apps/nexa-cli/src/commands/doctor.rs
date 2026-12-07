@@ -82,11 +82,10 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
             checks.push(Check {
                 name: "store".into(),
                 level: Level::Ok,
-                detail: identity
-                    .store_dir
-                    .map_or_else(|| "store directory not reported".to_string(), |dir| {
-                        dir.display().to_string()
-                    }),
+                detail: identity.store_dir.map_or_else(
+                    || "store directory not reported".to_string(),
+                    |dir| dir.display().to_string(),
+                ),
             });
         }
         Err(error) => {
@@ -221,8 +220,16 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
                 .cloned()
                 .collect::<Vec<_>>()
                 .join(", "),
-            if policy.allow_community { "allowed" } else { "refused" },
-            if policy.allow_unfree { "allowed" } else { "refused" }
+            if policy.allow_community {
+                "allowed"
+            } else {
+                "refused"
+            },
+            if policy.allow_unfree {
+                "allowed"
+            } else {
+                "refused"
+            }
         ),
     });
 

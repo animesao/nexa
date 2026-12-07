@@ -110,9 +110,7 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                     ()
                 }
             }),
-        Command::Clean { dry_run } => {
-            commands::clean::run(&ctx, &profile, dry_run, format).await
-        }
+        Command::Clean { dry_run } => commands::clean::run(&ctx, &profile, dry_run, format).await,
         Command::Doctor => {
             let report = commands::doctor::run(&ctx, &profile, format).await?;
             if report.has_errors() {
@@ -174,7 +172,10 @@ pub fn exit_code(error: &anyhow::Error) -> u8 {
         if cause.downcast_ref::<nexa_backend::BackendError>().is_some() {
             return EXIT_USER;
         }
-        if cause.downcast_ref::<nexa_manifest::ManifestError>().is_some() {
+        if cause
+            .downcast_ref::<nexa_manifest::ManifestError>()
+            .is_some()
+        {
             return EXIT_USER;
         }
     }

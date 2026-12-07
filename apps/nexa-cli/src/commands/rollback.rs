@@ -1,8 +1,8 @@
 //! `nexa rollback` - switch a profile to an earlier generation.
 
 use anyhow::{Context as _, Result};
-use nexa_backend::model::RollbackRequest;
 use nexa_backend::PackageBackend as _;
+use nexa_backend::model::RollbackRequest;
 use nexa_state::{OperationKind, OperationStatus, Scope as StoreScope};
 
 use crate::context::Context;
@@ -37,11 +37,8 @@ pub async fn run(
         &serde_json::json!({ "to_generation": generation }).to_string(),
         false,
     )?;
-    ctx.state().set_operation_profile(
-        operation,
-        &profile.path.display().to_string(),
-        before,
-    )?;
+    ctx.state()
+        .set_operation_profile(operation, &profile.path.display().to_string(), before)?;
 
     let result = ctx
         .backend()
@@ -70,11 +67,8 @@ pub async fn run(
         }
         Err(error) => {
             let detail = error.to_string();
-            ctx.state().finish_operation(
-                operation,
-                OperationStatus::Failed,
-                Some(&detail),
-            )?;
+            ctx.state()
+                .finish_operation(operation, OperationStatus::Failed, Some(&detail))?;
             Err(error).context("rollback failed; the active generation was not changed")
         }
     }

@@ -55,7 +55,12 @@ pub fn run(ctx: &Context, query: &str, channel: Option<&str>, format: Format) ->
         ));
         return Ok(());
     }
-    let width = hits.iter().map(|hit| hit.id.len()).max().unwrap_or(4).min(40);
+    let width = hits
+        .iter()
+        .map(|hit| hit.id.len())
+        .max()
+        .unwrap_or(4)
+        .min(40);
     for hit in &hits {
         output::line(format!(
             "{:<width$}  {:<10}  {}",

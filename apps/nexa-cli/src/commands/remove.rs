@@ -63,7 +63,11 @@ pub async fn run(
     let registry = ctx.registry()?;
     let engine = Engine::new(ctx.backend(), ctx.state(), profile, registry);
     let execution = engine
-        .apply(&plan, &Options::apply().keeping(ctx.config().keep_generations), &Progress)
+        .apply(
+            &plan,
+            &Options::apply().keeping(ctx.config().keep_generations),
+            &Progress,
+        )
         .await
         .context("removal failed")?;
     if format.is_json() {

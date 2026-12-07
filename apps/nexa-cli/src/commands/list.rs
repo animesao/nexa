@@ -61,7 +61,12 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<()
         ));
         return Ok(());
     }
-    let width = rows.iter().map(|row| row.name.len()).max().unwrap_or(4).min(60);
+    let width = rows
+        .iter()
+        .map(|row| row.name.len())
+        .max()
+        .unwrap_or(4)
+        .min(60);
     for row in &rows {
         let version = row.version.as_deref().unwrap_or("-");
         let id = row.id.as_deref().unwrap_or("-");

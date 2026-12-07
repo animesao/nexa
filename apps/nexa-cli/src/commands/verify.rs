@@ -65,8 +65,16 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
             )?;
             Report {
                 ok: verification.ok.len(),
-                corrupt: verification.corrupt.iter().map(ToString::to_string).collect(),
-                missing: verification.missing.iter().map(ToString::to_string).collect(),
+                corrupt: verification
+                    .corrupt
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+                missing: verification
+                    .missing
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
             }
         }
         Err(error) => {

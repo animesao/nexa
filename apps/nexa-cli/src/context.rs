@@ -36,8 +36,9 @@ impl Paths {
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let state_dir = match &config.paths.state_dir {
             Some(explicit) => PathBuf::from(explicit),
-            None => nexa_state::schema::default_state_dir()
-                .map_err(|error| anyhow::anyhow!(error))?,
+            None => {
+                nexa_state::schema::default_state_dir().map_err(|error| anyhow::anyhow!(error))?
+            }
         };
         let cache_dir = match &config.paths.cache_dir {
             Some(explicit) => PathBuf::from(explicit),
@@ -66,8 +67,7 @@ impl Paths {
     /// The profile layout these paths describe.
     #[must_use]
     pub fn layout(&self) -> ProfileLayout {
-        let home = std::env::var_os("HOME")
-            .map_or_else(|| self.state_dir.clone(), PathBuf::from);
+        let home = std::env::var_os("HOME").map_or_else(|| self.state_dir.clone(), PathBuf::from);
         ProfileLayout::new(home, &self.state_dir)
     }
 
@@ -92,7 +92,10 @@ impl std::fmt::Debug for Context {
         f.debug_struct("Context")
             .field("paths", &self.paths)
             .field("backend", &self.backend.name())
-            .field("registry", &self.registry.as_ref().map(|r| r.root().to_path_buf()))
+            .field(
+                "registry",
+                &self.registry.as_ref().map(|r| r.root().to_path_buf()),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -239,7 +242,10 @@ mod tests {
     #[test]
     fn rejects_paths_and_odd_names() {
         for name in ["", "Work", "a/b", "..", "-x", "x-", "a_b"] {
-            assert!(validate_profile_name(name).is_err(), "{name} should be rejected");
+            assert!(
+                validate_profile_name(name).is_err(),
+                "{name} should be rejected"
+            );
         }
     }
 

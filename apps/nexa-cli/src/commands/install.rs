@@ -149,7 +149,8 @@ fn check_policy(ctx: &Context, plan: &Plan) -> Result<()> {
         let node = match change {
             nexa_resolver::SystemChange::Install { node, .. }
             | nexa_resolver::SystemChange::Upgrade { node, .. } => node,
-            nexa_resolver::SystemChange::Keep { .. } | nexa_resolver::SystemChange::Remove { .. } => {
+            nexa_resolver::SystemChange::Keep { .. }
+            | nexa_resolver::SystemChange::Remove { .. } => {
                 continue;
             }
         };
@@ -203,4 +204,3 @@ impl nexa_backend::model::ProgressSink for Progress {
         }
     }
 }
-

@@ -208,6 +208,10 @@ impl<'a> Resolver<'a> {
             .map_err(map_lookup_error)?;
         let entry = entry.clone();
 
+        // A package that conflicts with something already installed or already planned is
+        // rejected before it ever reaches the plan, whatever order it was requested in.
+        self.check_new_node_conflicts(&request.id, &self.registry.manifest(&entry)?, installed, graph)?;
+
         if let Some(requirement) = &request.requirement {
             if !requirement_matches(requirement, &entry.version) {
                 let available = self
@@ -283,6 +287,31 @@ impl<'a> Resolver<'a> {
                 id: manifest.package.id.to_string(),
                 reason: "neither a pinned flake revision nor locked inputs are recorded".into(),
             });
+        }
+        Ok(())
+    }
+
+    fn check_new_node_conflicts(
+        &self,
+        id: &str,
+        manifest: &Manifest,
+        installed: &InstalledState,
+        graph: &ResolutionGraph,
+    ) -> Result<(), ResolverError> {
+        for dependency in &manifest.dependencies {
+            if dependency.kind != DependencyKind::Conflict {
+                continue;
+            }
+            let other = dependency.id.to_string();
+            if graph.contains(&other) {
+                return Err(ResolverError::Conflict { a: id.to_string(), b: other });
+            }
+            if installed.contains(&other) || installed.foreign.contains(&other) {
+                return Err(ResolverError::InstalledConflict {
+                    package: id.to_string(),
+                    installed: other,
+                });
+            }
         }
         Ok(())
     }

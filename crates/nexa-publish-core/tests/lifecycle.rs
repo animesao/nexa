@@ -21,8 +21,7 @@ use nexa_publish_core::{Publication, PublishError};
 use nexa_repository::LocalRegistry;
 use nexa_repository::index::RepositoryKind;
 use nexa_security::tuf::{
-    self, RootPayload, Signed, SnapshotPayload, TargetsPayload, TimestampPayload,
-    TrustedVersions,
+    self, RootPayload, Signed, SnapshotPayload, TargetsPayload, TimestampPayload, TrustedVersions,
 };
 use nexa_signing::ExpiryPolicy;
 use nexa_signing::keys::KeySet;
@@ -131,14 +130,11 @@ fn publishing_signs_metadata_that_the_verifier_accepts() {
         let text = std::fs::read_to_string(dir.path().join("metadata").join(name)).unwrap();
         text
     };
-    let root: Signed<RootPayload> =
-        serde_json::from_str(&read("root.json")).unwrap();
+    let root: Signed<RootPayload> = serde_json::from_str(&read("root.json")).unwrap();
     let timestamp: Signed<TimestampPayload> =
         serde_json::from_str(&read("timestamp.json")).unwrap();
-    let snapshot: Signed<SnapshotPayload> =
-        serde_json::from_str(&read("snapshot.json")).unwrap();
-    let targets: Signed<TargetsPayload> =
-        serde_json::from_str(&read("targets.json")).unwrap();
+    let snapshot: Signed<SnapshotPayload> = serde_json::from_str(&read("snapshot.json")).unwrap();
+    let targets: Signed<TargetsPayload> = serde_json::from_str(&read("targets.json")).unwrap();
 
     let verified = tuf::verify_update(
         &root.signed,
@@ -363,11 +359,10 @@ fn one_file_serves_a_repository_and_nothing_else_is_trusted() {
     )
     .unwrap();
 
-    let targets: Signed<TargetsPayload> =
-        serde_json::from_str(
-            &std::fs::read_to_string(dir.path().join("metadata/targets.json")).unwrap(),
-        )
-        .unwrap();
+    let targets: Signed<TargetsPayload> = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join("metadata/targets.json")).unwrap(),
+    )
+    .unwrap();
     let pinned: Vec<&String> = targets.signed.targets.keys().collect();
 
     for required in [

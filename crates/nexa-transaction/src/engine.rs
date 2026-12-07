@@ -72,12 +72,20 @@ impl Options {
 }
 
 /// Applies plans to a profile.
-#[derive(Debug)]
 pub struct Engine<'a> {
     backend: &'a dyn PackageBackend,
     state: &'a StateStore,
     profile: ProfileRef,
     recipes: &'a dyn RecipeSource,
+}
+
+impl std::fmt::Debug for Engine<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Engine")
+            .field("backend", &self.backend)
+            .field("profile", &self.profile)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> Engine<'a> {
@@ -343,7 +351,7 @@ fn names_package(package: &InstalledPackage, id: &str) -> bool {
     let name = package
         .store_path
         .as_ref()
-        .map_or(package.name.as_str(), nexa_backend::StorePath::name);
+        .map_or(package.name.as_str(), StorePath::name);
     name == id || name.starts_with(&format!("{id}-"))
 }
 
@@ -409,7 +417,7 @@ fn placeholder_items(plan: &Plan, dry_run: bool) -> Vec<ItemOutcome> {
             ItemOutcome {
                 package,
                 version,
-                action,
+                action: action.to_string(),
                 status: if dry_run {
                     ItemStatus::Planned
                 } else {
@@ -429,7 +437,7 @@ fn stored_items(items: &[ItemOutcome]) -> Vec<OperationItem> {
             package_id: item.package.clone(),
             version: item.version.clone(),
             store_path: item.store_path.clone(),
-            action: item.action.to_string(),
+            action: item.action.clone(),
             status: item.status.as_str().to_string(),
             detail: item.detail.clone(),
         })

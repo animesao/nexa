@@ -52,7 +52,7 @@ pub struct ItemOutcome {
     /// Version the plan named, when it named one.
     pub version: Option<String>,
     /// Action as recorded in history (`install`, `upgrade`, `keep`, `remove`).
-    pub action: &'static str,
+    pub action: String,
     /// Final status.
     pub status: ItemStatus,
     /// Store path produced for this item, if any.

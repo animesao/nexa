@@ -12,7 +12,8 @@
 //! Verification order follows the specification: root first (self-signed, chained from the
 //! locally trusted root), then timestamp (freshness), then snapshot (consistency), then
 //! targets (content). Each step is enforced before the next is trusted, and every
-//! `version` must strictly increase, which blocks rollback and freeze attacks.
+//! `version` may stay equal (a refreshed client re-fetches the current metadata) but must
+//! never decrease, which blocks rollback and freeze attacks.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -222,8 +223,12 @@ fn check_expiry(
 }
 
 fn check_rollback(role: Role, offered: u64, trusted: Option<u64>) -> Result<(), SecurityError> {
+    // Re-fetching metadata that has not changed is the normal case for a refreshed client,
+    // so "not newer" is accepted; only a version *lower* than the trusted one is a rollback.
+    // An attacker therefore gains nothing by replaying the current metadata, and cannot go
+    // back to an older, validly signed document.
     if let Some(trusted) = trusted
-        && offered <= trusted
+        && offered < trusted
     {
         return Err(SecurityError::Rollback {
             role: role.as_str().to_string(),

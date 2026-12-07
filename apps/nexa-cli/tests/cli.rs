@@ -8,7 +8,7 @@
 
 mod support;
 
-use support::{Fixture, FIREFOX_128, HELLO};
+use support::{FIREFOX_128, Fixture, HELLO};
 
 #[test]
 fn search_finds_packages_and_reports_nothing_as_a_note() {
@@ -22,7 +22,11 @@ fn search_finds_packages_and_reports_nothing_as_a_note() {
     let empty = fixture.run(&["search", "doesnotexist"]);
     empty.ok();
     assert!(empty.stdout.is_empty(), "{}", empty.stdout);
-    assert!(empty.stderr.contains("no package matches"), "{}", empty.stderr);
+    assert!(
+        empty.stderr.contains("no package matches"),
+        "{}",
+        empty.stderr
+    );
 }
 
 #[test]
@@ -42,7 +46,14 @@ fn info_shows_the_manifest_fields() {
     let fixture = Fixture::new();
     let output = fixture.run(&["info", "firefox"]);
     output.ok();
-    for expected in ["firefox", "128.0.0", "MPL-2.0", "x86_64-linux", "github:NixOS", "stable"] {
+    for expected in [
+        "firefox",
+        "128.0.0",
+        "MPL-2.0",
+        "x86_64-linux",
+        "github:NixOS",
+        "stable",
+    ] {
         assert!(
             output.stdout.contains(expected),
             "missing `{expected}`:\n{}",
@@ -86,7 +97,11 @@ fn install_then_list_then_remove() {
     let install = fixture.run(&["install", "hello"]);
     install.ok();
     assert_eq!(fixture.profile_paths(), vec![HELLO.to_string()]);
-    assert!(install.stdout.contains("generation 1 active"), "{}", install.stdout);
+    assert!(
+        install.stdout.contains("generation 1 active"),
+        "{}",
+        install.stdout
+    );
 
     let list = fixture.run(&["list"]);
     list.ok();
@@ -94,11 +109,19 @@ fn install_then_list_then_remove() {
 
     let verify = fixture.run(&["verify"]);
     verify.ok();
-    assert!(verify.stdout.contains("1 path(s) verified"), "{}", verify.stdout);
+    assert!(
+        verify.stdout.contains("1 path(s) verified"),
+        "{}",
+        verify.stdout
+    );
 
     let remove = fixture.run(&["remove", "hello"]);
     remove.ok();
-    assert!(fixture.profile_paths().is_empty(), "{:?}", fixture.profile_paths());
+    assert!(
+        fixture.profile_paths().is_empty(),
+        "{:?}",
+        fixture.profile_paths()
+    );
 
     let list = fixture.run(&["list"]);
     list.ok();
@@ -143,7 +166,11 @@ fn a_build_failure_leaves_the_profile_untouched_and_is_recorded() {
     assert_eq!(before, vec![HELLO.to_string()]);
 
     // Replace the fake with one that fails every build.
-    std::fs::write(&fixture.nix, "#!/bin/sh\necho 'builder exploded' >&2\nexit 1\n").unwrap();
+    std::fs::write(
+        &fixture.nix,
+        "#!/bin/sh\necho 'builder exploded' >&2\nexit 1\n",
+    )
+    .unwrap();
     let mut perms = std::fs::metadata(&fixture.nix).unwrap().permissions();
     use std::os::unix::fs::PermissionsExt as _;
     perms.set_mode(0o755);
@@ -192,7 +219,11 @@ fn deps_shows_the_dependency_tree() {
     output.ok();
     // `firefox` has no runtime dependencies in the fixture repository.
     assert!(output.stdout.is_empty() || output.stdout.contains("firefox"));
-    assert!(output.stderr.contains("no runtime dependencies"), "{}", output.stderr);
+    assert!(
+        output.stderr.contains("no runtime dependencies"),
+        "{}",
+        output.stderr
+    );
 }
 
 #[test]
@@ -269,14 +300,24 @@ fn state_survives_across_invocations() {
 
     let history = fixture.run(&["history"]);
     history.ok();
-    assert_eq!(history.stdout.matches("install").count(), 1, "{}", history.stdout);
+    assert_eq!(
+        history.stdout.matches("install").count(),
+        1,
+        "{}",
+        history.stdout
+    );
 
     // A second install creates a new generation and a second history row.
     fixture.run(&["install", "firefox"]).ok();
     assert_eq!(fixture.profile_paths().len(), 2);
     let history = fixture.run(&["history"]);
     history.ok();
-    assert_eq!(history.stdout.matches("install").count(), 2, "{}", history.stdout);
+    assert_eq!(
+        history.stdout.matches("install").count(),
+        2,
+        "{}",
+        history.stdout
+    );
 }
 
 #[test]

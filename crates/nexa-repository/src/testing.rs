@@ -108,7 +108,6 @@ impl FixtureRepo {
     }
 
     fn populate(root: &Path) {
-
         let mut stable = ChannelIndex {
             format: 1,
             repository: "nexa-official".into(),

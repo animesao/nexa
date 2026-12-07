@@ -274,6 +274,7 @@ pub fn store_verify_damage(stderr: &str) -> VerifyDamage {
         }
         let Some(path) = line
             .split_whitespace()
+            .map(|token| token.trim_matches(['\'', '"']))
             .find(|token| token.starts_with("/nix/store/"))
             .map(|token| token.trim_end_matches([':', ',']).to_string())
         else {

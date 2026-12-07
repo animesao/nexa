@@ -59,6 +59,9 @@ pub trait Fetcher: Send + Sync + std::fmt::Debug {
     ///
     /// # Errors
     /// See [`NetworkError`].
-    async fn get(&self, url: &Url, conditional: Option<&Conditional>)
-    -> Result<FetchResponse, NetworkError>;
+    async fn get(
+        &self,
+        url: &Url,
+        conditional: Option<&Conditional>,
+    ) -> Result<FetchResponse, NetworkError>;
 }

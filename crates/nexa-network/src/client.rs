@@ -66,7 +66,8 @@ impl HttpFetcher {
                 let origin = attempt.previous().first().copied();
                 match origin {
                     Some(first)
-                        if first.scheme() == target.scheme() && first.host_str() == target.host_str() =>
+                        if first.scheme() == target.scheme()
+                            && first.host_str() == target.host_str() =>
                     {
                         attempt.follow()
                     }
@@ -103,9 +104,16 @@ impl HttpFetcher {
         }
     }
 
-    async fn attempt(&self, url: &Url, conditional: Option<&Conditional>) -> Result<FetchResponse, NetworkError> {
+    async fn attempt(
+        &self,
+        url: &Url,
+        conditional: Option<&Conditional>,
+    ) -> Result<FetchResponse, NetworkError> {
         let started = Instant::now();
-        let mut request = self.client.get(url.as_str()).header("accept-encoding", "gzip");
+        let mut request = self
+            .client
+            .get(url.as_str())
+            .header("accept-encoding", "gzip");
         if let Some(cond) = conditional {
             if let Some(etag) = &cond.etag {
                 request = request.header("if-none-match", etag.as_str());
@@ -140,7 +148,10 @@ impl HttpFetcher {
             });
         }
         if !(200..300).contains(&status) {
-            return Err(NetworkError::Status { url: url.to_string(), status });
+            return Err(NetworkError::Status {
+                url: url.to_string(),
+                status,
+            });
         }
 
         let mut body = Vec::new();
@@ -157,7 +168,14 @@ impl HttpFetcher {
             body.extend_from_slice(&chunk);
         }
 
-        Ok(FetchResponse { url: url.clone(), status, body, conditional, headers, elapsed: started.elapsed() })
+        Ok(FetchResponse {
+            url: url.clone(),
+            status,
+            body,
+            conditional,
+            headers,
+            elapsed: started.elapsed(),
+        })
     }
 }
 
@@ -202,23 +220,40 @@ fn is_loopback(url: &Url) -> bool {
 fn classify(url: &Url, error: reqwest::Error) -> NetworkError {
     let text = error.to_string();
     if error.is_timeout() {
-        NetworkError::Timeout { url: url.to_string(), timeout: Duration::from_secs(0) }
+        NetworkError::Timeout {
+            url: url.to_string(),
+            timeout: Duration::from_secs(0),
+        }
     } else if error.is_decode() {
-        NetworkError::Decode { url: url.to_string(), detail: text }
+        NetworkError::Decode {
+            url: url.to_string(),
+            detail: text,
+        }
     } else {
-        NetworkError::Transport { url: url.to_string(), detail: text }
+        NetworkError::Transport {
+            url: url.to_string(),
+            detail: text,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )]
 
     use super::*;
 
     fn fetcher() -> HttpFetcher {
-        HttpFetcher::new(FetchPolicy { allow_plaintext_loopback: false, ..FetchPolicy::default() })
-            .unwrap()
+        HttpFetcher::new(FetchPolicy {
+            allow_plaintext_loopback: false,
+            ..FetchPolicy::default()
+        })
+        .unwrap()
     }
 
     #[tokio::test]
@@ -231,7 +266,10 @@ mod tests {
     #[tokio::test]
     async fn refuses_loopback_http_unless_allowed() {
         let url = Url::parse("http://127.0.0.1:8080/index.json").unwrap();
-        assert!(matches!(fetcher().get(&url, None).await, Err(NetworkError::Policy { .. })));
+        assert!(matches!(
+            fetcher().get(&url, None).await,
+            Err(NetworkError::Policy { .. })
+        ));
 
         let permissive = HttpFetcher::new(FetchPolicy {
             allow_plaintext_loopback: true,
@@ -248,7 +286,10 @@ mod tests {
     #[tokio::test]
     async fn refuses_non_http_schemes() {
         let url = Url::parse("ftp://example.org/x").unwrap();
-        assert!(matches!(fetcher().get(&url, None).await, Err(NetworkError::Policy { .. })));
+        assert!(matches!(
+            fetcher().get(&url, None).await,
+            Err(NetworkError::Policy { .. })
+        ));
     }
 
     #[test]
@@ -261,7 +302,11 @@ mod tests {
 
     #[test]
     fn loopback_detection() {
-        for good in ["http://127.0.0.1:9/", "http://localhost:9/", "http://[::1]:9/"] {
+        for good in [
+            "http://127.0.0.1:9/",
+            "http://localhost:9/",
+            "http://[::1]:9/",
+        ] {
             assert!(is_loopback(&Url::parse(good).unwrap()), "{good}");
         }
         for bad in ["http://192.168.1.1/", "http://example.org/"] {

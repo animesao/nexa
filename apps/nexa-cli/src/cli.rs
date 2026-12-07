@@ -140,6 +140,24 @@ pub enum Command {
         action: RepoCommand,
     },
 
+    /// Fetch and verify repository metadata.
+    Sync {
+        /// Repositories to sync; omit with --all to sync every enabled one.
+        repositories: Vec<String>,
+        /// Sync every enabled repository.
+        #[arg(long, conflicts_with = "repositories")]
+        all: bool,
+        /// Re-fetch even when the local copy is fresh.
+        #[arg(long)]
+        refresh: bool,
+        /// Report what the local copy holds without using the network.
+        #[arg(long)]
+        offline: bool,
+        /// Read an expired local copy instead of refusing it.
+        #[arg(long)]
+        allow_expired: bool,
+    },
+
     /// Show the runtime dependency tree of a package.
     Deps {
         /// Package id.
@@ -174,6 +192,13 @@ pub enum RepoCommand {
         /// Trusted root key ids.
         #[arg(long = "key")]
         keyids: Vec<String>,
+        /// Root key fingerprint to pin (printed by the repository's operators, or by
+        /// `nexa repo list --json` after a trusted sync). Repeat for a multi-key root.
+        #[arg(long = "root-key", value_name = "FINGERPRINT")]
+        root_fingerprints: Vec<String>,
+        /// Accept this repository's first root without a pinned fingerprint.
+        #[arg(long)]
+        trust_on_first_use: bool,
     },
     /// Remove a repository.
     Remove {

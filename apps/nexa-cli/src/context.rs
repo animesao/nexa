@@ -93,6 +93,8 @@ pub struct Context {
     state: StateStore,
     backend: Box<dyn PackageBackend>,
     registry: Option<LocalRegistry>,
+    /// Why `registry` is `None` or what it came from, phrased for the user.
+    source_note: Option<String>,
 }
 
 impl std::fmt::Debug for Context {
@@ -127,19 +129,14 @@ impl Context {
             command_timeout: std::time::Duration::from_secs(config.backend.command_timeout_secs),
             ..NixConfig::default()
         }));
-        let registry = match &config.paths.registry {
-            Some(root) => Some(
-                LocalRegistry::open(root)
-                    .with_context(|| format!("cannot read registry at {root}"))?,
-            ),
-            None => None,
-        };
+        let (registry, source_note) = resolve_source(&config, &paths, &state)?;
         Ok(Self {
             config,
             paths,
             state,
             backend,
             registry,
+            source_note,
         })
     }
 
@@ -200,16 +197,18 @@ impl Context {
         self.backend.as_ref()
     }
 
-    /// The local registry, or an error explaining how to configure one.
+    /// The local registry, or an error explaining how to get one.
     ///
     /// # Errors
-    /// When no `paths.registry` is configured.
+    /// When there is neither a configured `paths.registry` nor a verified local copy left by
+    /// `nexa sync`.
     pub fn registry(&self) -> Result<&LocalRegistry> {
-        self.registry.as_ref().ok_or_else(|| {
-            anyhow::anyhow!(
-                "no package source configured; set `paths.registry` in {}",
+        self.registry.as_ref().ok_or_else(|| match &self.source_note {
+            Some(note) => anyhow::anyhow!("{note}"),
+            None => anyhow::anyhow!(
+                "no package source configured; set `paths.registry` in {} or run `nexa sync`",
                 self.paths.config_file.display()
-            )
+            ),
         })
     }
 
@@ -241,6 +240,84 @@ impl Context {
     #[must_use]
     pub fn registry_root(&self) -> Option<&Path> {
         self.registry.as_ref().map(LocalRegistry::root)
+    }
+}
+
+/// Decide what `search`, `info` and `install` read.
+///
+/// The configured `paths.registry` wins, because it is explicit and it is how a development tree
+/// is pointed at a local directory. Otherwise the verified copy a previous `nexa sync` wrote is
+/// used. Nothing here touches the network: a command that needs fresh metadata says so and tells
+/// the user to sync.
+fn resolve_source(
+    config: &Config,
+    paths: &Paths,
+    state: &StateStore,
+) -> Result<(Option<LocalRegistry>, Option<String>)> {
+    if let Some(root) = &config.paths.registry {
+        let registry = LocalRegistry::open(root)
+            .with_context(|| format!("cannot read registry at {root}"))?;
+        return Ok((Some(registry), None));
+    }
+    let store = nexa_sync::Store::new(paths.cache_dir.clone());
+    let now = chrono::Utc::now();
+    let mut usable: Vec<(nexa_state::RepositoryRecord, nexa_sync::VerifiedCopy)> = Vec::new();
+    let mut problems: Vec<String> = Vec::new();
+    for record in state.repositories()? {
+        if !record.enabled {
+            continue;
+        }
+        match store.current(&record.id) {
+            Ok(Some(copy)) if copy.is_expired(now) => problems.push(format!(
+                "`{}` metadata expired at {}; run `nexa sync {}`",
+                record.id,
+                copy.record().expires.to_rfc3339(),
+                record.id
+            )),
+            Ok(Some(copy)) => usable.push((record, copy)),
+            Ok(None) => problems.push(format!(
+                "`{}` has never been synced; run `nexa sync {}`",
+                record.id, record.id
+            )),
+            Err(error) => problems.push(format!("`{}`: {error}", record.id)),
+        }
+    }
+    match usable.len() {
+        0 if problems.is_empty() => Ok((
+            None,
+            Some(format!(
+                "no package source configured; set `paths.registry` in {} or register and sync a \
+                 repository",
+                paths.config_file.display()
+            )),
+        )),
+        0 => Ok((
+            None,
+            Some(format!(
+                "no verified repository metadata is available: {}",
+                problems.join("; ")
+            )),
+        )),
+        1 => {
+            let (record, copy) = usable.remove(0);
+            let registry = LocalRegistry::open(copy.directory()).with_context(|| {
+                format!("the local copy of `{}` is damaged", record.id)
+            })?;
+            Ok((Some(registry), None))
+        }
+        _ => {
+            let ids: Vec<String> = usable.iter().map(|(record, _)| record.id.clone()).collect();
+            Ok((
+                None,
+                Some(format!(
+                    "{} repositories have verified metadata ({}); resolving across several \
+                     repositories is not implemented yet, so set `paths.registry` to the one you \
+                     want to use",
+                    ids.len(),
+                    ids.join(", ")
+                )),
+            ))
+        }
     }
 }
 

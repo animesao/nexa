@@ -131,9 +131,39 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                 kind,
                 channels,
                 keyids,
-            } => commands::repo::add(&ctx, &id, &url, &kind, &channels, &keyids, format),
+                root_fingerprints,
+                trust_on_first_use,
+            } => commands::repo::add(
+                &ctx,
+                &id,
+                &url,
+                &kind,
+                &channels,
+                &keyids,
+                &root_fingerprints,
+                trust_on_first_use,
+                format,
+            ),
             RepoCommand::Remove { id } => commands::repo::remove(&ctx, &id, format),
         },
+        Command::Sync {
+            repositories,
+            all,
+            refresh,
+            offline,
+            allow_expired,
+        } => {
+            commands::sync::run(
+                &ctx,
+                &repositories,
+                all,
+                refresh,
+                offline,
+                allow_expired,
+                format,
+            )
+            .await
+        }
         Command::Deps { package } => commands::deps::run(&ctx, &package, format),
         Command::Profile { action } => match action {
             ProfileCommand::List => commands::profile::list(&ctx, format).await,

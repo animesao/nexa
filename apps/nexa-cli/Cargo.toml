@@ -25,6 +25,7 @@ nexa-repository.workspace = true
 nexa-resolver.workspace = true
 nexa-security.workspace = true
 nexa-state.workspace = true
+nexa-sync.workspace = true
 nexa-transaction.workspace = true
 semver.workspace = true
 serde.workspace = true

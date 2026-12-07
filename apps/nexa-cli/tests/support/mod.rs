@@ -170,7 +170,8 @@ impl Fixture {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
         let registry = root.join("registry");
-        nexa_repository::testing::FixtureRepo::new_at(&registry);
+        // `new_at` does not own the directory, so dropping the handle leaves the tree on disk.
+        drop(nexa_repository::testing::FixtureRepo::new_at(&registry));
 
         let nix_state = root.join("nix-state");
         std::fs::create_dir_all(&nix_state).expect("nix state dir");

@@ -480,7 +480,9 @@ fn verify_promise(entry: &MetaEntry, bytes: &[u8]) -> Result<(), SecurityError> 
         });
     }
     let expected = Digest::parse(&entry.sha256)?;
-    expected.verify(&Digest::sha256(bytes))
+    expected.verify(&Digest::sha256(bytes)).map_err(|_| SecurityError::Inconsistent {
+        role: "metadata digest".into(),
+    })
 }
 
 /// Verify a downloaded artefact against a targets entry.
@@ -768,6 +770,7 @@ mod tests {
         let now = Utc::now();
         let fx = fixture(now);
         let mut root = fx.root.signed.clone();
+        root.version = 2;
         let second = SigningKey::from_seed("root2", &[5_u8; 32]).unwrap();
         root.keys
             .insert(second.keyid().to_string(), key_entry(&second));

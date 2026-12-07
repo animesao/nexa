@@ -127,6 +127,8 @@ fn record(url: &str) -> RepositoryRecord {
         enabled: true,
         added_at: Utc::now(),
         last_synced_at: None,
+        root_fingerprints: Vec::new(),
+        trust_on_first_use: false,
     }
 }
 

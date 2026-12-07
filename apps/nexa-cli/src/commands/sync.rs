@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result, bail};
 use chrono::Utc;
 use serde::Serialize;
 
-use nexa_sync::{Store, SyncOutcome, SyncRequest, offline, sync, sync_all};
+use nexa_sync::{Store, SyncOutcome, SyncRequest, offline, sync_all};
 
 use crate::context::Context;
 use crate::output::{self, Format};
@@ -59,7 +59,7 @@ fn row_of(outcome: &SyncOutcome) -> Row {
         channels: outcome
             .channels
             .iter()
-            .map(std::string::ToString::to_string)
+            .map(ToString::to_string)
             .collect(),
         files: outcome.files,
         bytes: outcome.bytes,
@@ -140,7 +140,7 @@ pub async fn run(
     if format.is_json() {
         output::json(&serde_json::json!({
             "repositories": rows,
-            "error": failure.as_ref().map(std::string::ToString::to_string),
+            "error": failure.as_ref().map(ToString::to_string),
         }))?;
     } else {
         for (row, outcome) in rows.iter().zip(&outcomes) {

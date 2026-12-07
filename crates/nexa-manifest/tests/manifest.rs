@@ -1,5 +1,15 @@
 //! Integration tests for parsing, validation and round-tripping manifests.
 
+// Tests may panic on failure; production code may not.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::useless_format,
+    clippy::case_sensitive_file_extension_comparisons
+)]
+
 use nexa_manifest::{DiagnosticCode, MANIFEST_FILE_NAME, Manifest, ManifestError, Severity};
 
 fn fixture(name: &str) -> String {

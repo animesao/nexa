@@ -62,7 +62,11 @@ fn trim_tail(text: &str) -> String {
         return text.trim().to_string();
     }
     let start = text.len() - TAIL;
-    let start = text.char_indices().map(|(i, _)| i).find(|i| *i >= start).unwrap_or(0);
+    let start = text
+        .char_indices()
+        .map(|(i, _)| i)
+        .find(|i| *i >= start)
+        .unwrap_or(0);
     format!("…{}", text[start..].trim())
 }
 
@@ -191,13 +195,25 @@ impl ProcessRunner {
     /// # Errors
     /// Only transport-level failures (missing binary, timeout, I/O).
     pub async fn run_allow_failure(self) -> Result<CommandOutcome> {
-        let Self { program, args, env, cwd, stdin, timeout, output_cap } = self;
+        let Self {
+            program,
+            args,
+            env,
+            cwd,
+            stdin,
+            timeout,
+            output_cap,
+        } = self;
         let started = Instant::now();
         debug!(program = %program, args = ?args, timeout_s = timeout.as_secs(), "spawning");
 
         let mut cmd = Command::new(&program);
         cmd.args(&args)
-            .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
+            .stdin(if stdin.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
@@ -215,12 +231,15 @@ impl ProcessRunner {
             cmd.current_dir(dir);
         }
 
-        let mut child = cmd.spawn().map_err(|err| spawn_error(&program, err, cwd.as_deref()))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|err| spawn_error(&program, err, cwd.as_deref()))?;
 
         if let Some(text) = stdin {
-            let mut pipe = child.stdin.take().ok_or_else(|| BackendError::Inconsistent(
-                "stdin pipe was not created".into(),
-            ))?;
+            let mut pipe = child
+                .stdin
+                .take()
+                .ok_or_else(|| BackendError::Inconsistent("stdin pipe was not created".into()))?;
             let write = async move {
                 pipe.write_all(text.as_bytes()).await?;
                 pipe.shutdown().await
@@ -263,9 +282,9 @@ impl ProcessRunner {
             }
         };
 
-        let status = status.map_err(|e| BackendError::Inconsistent(format!(
-            "waiting for `{program}` failed: {e}"
-        )))?;
+        let status = status.map_err(|e| {
+            BackendError::Inconsistent(format!("waiting for `{program}` failed: {e}"))
+        })?;
 
         Ok(CommandOutcome {
             program,

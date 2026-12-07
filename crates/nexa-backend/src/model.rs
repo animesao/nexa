@@ -42,16 +42,21 @@ impl StorePath {
                 detail: format!("`{raw}` is too shallow to be a store path"),
             });
         }
-        let base = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| BackendError::Parse {
+        let base =
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .ok_or_else(|| BackendError::Parse {
+                    subject: "store path".into(),
+                    detail: format!("`{raw}` has no file name"),
+                })?;
+        let (hash, name) = base.split_once('-').ok_or_else(|| BackendError::Parse {
             subject: "store path".into(),
-            detail: format!("`{raw}` has no file name"),
+            detail: format!("`{base}` is missing the `<hash>-<name>` prefix"),
         })?;
-        let (hash, name) =
-            base.split_once('-').ok_or_else(|| BackendError::Parse {
-                subject: "store path".into(),
-                detail: format!("`{base}` is missing the `<hash>-<name>` prefix"),
-            })?;
-        let hash_ok = hash.len() == 32 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'd' | b'f' | b'g'..=b'z'));
+        let hash_ok = hash.len() == 32
+            && hash
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'd' | b'f' | b'g'..=b'z'));
         if !hash_ok {
             return Err(BackendError::Parse {
                 subject: "store path".into(),
@@ -140,7 +145,10 @@ impl ProfileRef {
     /// Convenience constructor.
     #[must_use]
     pub fn new(path: impl Into<PathBuf>, scope: Scope) -> Self {
-        Self { path: path.into(), scope }
+        Self {
+            path: path.into(),
+            scope,
+        }
     }
 }
 
@@ -405,9 +413,7 @@ mod tests {
     #[test]
     fn rejects_bad_hash_component() {
         assert!(StorePath::parse("/nix/store/short-firefox").is_err());
-        assert!(
-            StorePath::parse("/nix/store/0123456789abcdef0123456789abcdeZ-firefox-1").is_err()
-        );
+        assert!(StorePath::parse("/nix/store/0123456789abcdef0123456789abcdeZ-firefox-1").is_err());
     }
 
     #[test]

@@ -43,8 +43,7 @@ pub trait PackageBackend: Send + Sync + std::fmt::Debug {
     /// # Errors
     /// Returns [`BackendError::CommandFailed`] on build failure; the active profile is not
     /// touched by this operation.
-    async fn build(&self, request: &BuildRequest, sink: &dyn ProgressSink)
-    -> Result<BuildOutput>;
+    async fn build(&self, request: &BuildRequest, sink: &dyn ProgressSink) -> Result<BuildOutput>;
 
     /// Report the size of a realised store path, without copying it.
     ///
@@ -58,8 +57,11 @@ pub trait PackageBackend: Send + Sync + std::fmt::Debug {
     ///
     /// # Errors
     /// Returns [`BackendError::CommandFailed`] if the profile cannot be switched.
-    async fn install(&self, request: &InstallRequest, sink: &dyn ProgressSink)
-    -> Result<AppliedChange>;
+    async fn install(
+        &self,
+        request: &InstallRequest,
+        sink: &dyn ProgressSink,
+    ) -> Result<AppliedChange>;
 
     /// Create a new profile generation without `packages`.
     ///

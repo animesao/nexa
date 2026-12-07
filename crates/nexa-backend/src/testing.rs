@@ -39,25 +39,39 @@ impl NullBackend {
     }
 
     fn ensure_profile(&self, profile: &ProfileRef) {
-        let mut guard = self.profiles.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        guard
-            .entry(Self::key(profile))
-            .or_insert_with(|| vec![GenState { number: 1, packages: BTreeSet::new() }]);
+        let mut guard = self
+            .profiles
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard.entry(Self::key(profile)).or_insert_with(|| {
+            vec![GenState {
+                number: 1,
+                packages: BTreeSet::new(),
+            }]
+        });
     }
 
     /// Make the next build fail with the given message.
     pub fn fail_next_build(&self, message: impl Into<String>) {
-        *self.fail_next_build.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
-            Some(message.into());
+        *self
+            .fail_next_build
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(message.into());
     }
 
     /// How many builds have been attempted.
     pub fn build_attempts(&self) -> u32 {
-        *self.builds.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        *self
+            .builds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn fake_store_path(&self, name: &str) -> StorePath {
-        let mut hash = self.next_hash.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut hash = self
+            .next_hash
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *hash += 1;
         let digest = format!("{:032x}", u128::from(*hash) * 0x9E37_79B9_7F4A_7C15_u128);
         StorePath::parse(format!("/nix/store/{digest}-{name}"))
@@ -65,24 +79,34 @@ impl NullBackend {
     }
 
     fn push_generation(&self, profile: &ProfileRef, packages: BTreeSet<String>) -> Result<u64> {
-        let mut guard =
-            self.profiles.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let gens = guard.get_mut(&Self::key(profile)).ok_or_else(|| BackendError::NotFound {
-            kind: "profile",
-            id: Self::key(profile),
-        })?;
+        let mut guard = self
+            .profiles
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let gens = guard
+            .get_mut(&Self::key(profile))
+            .ok_or_else(|| BackendError::NotFound {
+                kind: "profile",
+                id: Self::key(profile),
+            })?;
         let number = gens.last().map_or(1, |g| g.number + 1);
         gens.push(GenState { number, packages });
         Ok(number)
     }
 
     fn current_packages(&self, profile: &ProfileRef) -> Result<BTreeSet<String>> {
-        let guard = self.profiles.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = self
+            .profiles
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         guard
             .get(&Self::key(profile))
             .and_then(|gens| gens.last())
             .map(|g| g.packages.clone())
-            .ok_or_else(|| BackendError::NotFound { kind: "profile", id: Self::key(profile) })
+            .ok_or_else(|| BackendError::NotFound {
+                kind: "profile",
+                id: Self::key(profile),
+            })
     }
 }
 
@@ -121,14 +145,16 @@ impl PackageBackend for NullBackend {
         }])
     }
 
-    async fn build(
-        &self,
-        request: &BuildRequest,
-        _sink: &dyn ProgressSink,
-    ) -> Result<BuildOutput> {
-        *self.builds.lock().unwrap_or_else(std::sync::PoisonError::into_inner) += 1;
-        if let Some(message) =
-            self.fail_next_build.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
+    async fn build(&self, request: &BuildRequest, _sink: &dyn ProgressSink) -> Result<BuildOutput> {
+        *self
+            .builds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) += 1;
+        if let Some(message) = self
+            .fail_next_build
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
         {
             return Err(BackendError::CommandFailed {
                 program: "null-build".into(),
@@ -163,7 +189,12 @@ impl PackageBackend for NullBackend {
         after.extend(request.packages.iter().map(|p| p.to_string()));
         let added = after.difference(&before).count();
         let generation = self.push_generation(&request.profile, after)?;
-        Ok(AppliedChange { generation, added, removed: 0, unchanged: request.packages.len() - added })
+        Ok(AppliedChange {
+            generation,
+            added,
+            removed: 0,
+            unchanged: request.packages.len() - added,
+        })
     }
 
     async fn remove(&self, request: &RemoveRequest) -> Result<AppliedChange> {
@@ -171,12 +202,20 @@ impl PackageBackend for NullBackend {
         let drop: BTreeSet<String> = request.packages.iter().map(ToString::to_string).collect();
         for pkg in &drop {
             if !before.contains(pkg) {
-                return Err(BackendError::NotFound { kind: "package", id: pkg.clone() });
+                return Err(BackendError::NotFound {
+                    kind: "package",
+                    id: pkg.clone(),
+                });
             }
         }
         let after: BTreeSet<String> = before.difference(&drop).cloned().collect();
         let generation = self.push_generation(&request.profile, after)?;
-        Ok(AppliedChange { generation, added: 0, removed: drop.len(), unchanged: 0 })
+        Ok(AppliedChange {
+            generation,
+            added: 0,
+            removed: drop.len(),
+            unchanged: 0,
+        })
     }
 
     async fn list_installed(&self, profile: &ProfileRef) -> Result<Vec<InstalledPackage>> {
@@ -184,17 +223,24 @@ impl PackageBackend for NullBackend {
             .current_packages(profile)?
             .into_iter()
             .map(|p| InstalledPackage {
-                name: StorePath::parse(p.clone()).map_or_else(|_| p.clone(), |s| s.name().to_string()),
+                name: StorePath::parse(p.clone())
+                    .map_or_else(|_| p.clone(), |s| s.name().to_string()),
                 store_path: StorePath::parse(p).ok(),
             })
             .collect())
     }
 
     async fn generations(&self, profile: &ProfileRef) -> Result<Vec<Generation>> {
-        let guard = self.profiles.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = self
+            .profiles
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let gens = guard
             .get(&Self::key(profile))
-            .ok_or_else(|| BackendError::NotFound { kind: "profile", id: Self::key(profile) })?;
+            .ok_or_else(|| BackendError::NotFound {
+                kind: "profile",
+                id: Self::key(profile),
+            })?;
         let last = gens.last().map(|g| g.number);
         Ok(gens
             .iter()
@@ -210,11 +256,14 @@ impl PackageBackend for NullBackend {
 
     async fn rollback(&self, request: &RollbackRequest) -> Result<u64> {
         let key = Self::key(&request.profile);
-        let mut guard =
-            self.profiles.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let gens = guard
-            .get_mut(&key)
-            .ok_or_else(|| BackendError::NotFound { kind: "profile", id: key.clone() })?;
+        let mut guard = self
+            .profiles
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let gens = guard.get_mut(&key).ok_or_else(|| BackendError::NotFound {
+            kind: "profile",
+            id: key.clone(),
+        })?;
         let current = gens.len();
         let target_index = match request.to_generation {
             Some(number) => gens
@@ -224,19 +273,28 @@ impl PackageBackend for NullBackend {
                     kind: "generation",
                     id: number.to_string(),
                 })?,
-            None => current.checked_sub(2).ok_or_else(|| BackendError::NotFound {
-                kind: "generation",
-                id: "previous".into(),
-            })?,
+            None => current
+                .checked_sub(2)
+                .ok_or_else(|| BackendError::NotFound {
+                    kind: "generation",
+                    id: "previous".into(),
+                })?,
         };
         let snapshot = gens[target_index].clone();
         let number = gens.last().map_or(1, |g| g.number + 1);
-        gens.push(GenState { number, packages: snapshot.packages });
+        gens.push(GenState {
+            number,
+            packages: snapshot.packages,
+        });
         Ok(number)
     }
 
     async fn verify(&self, paths: &[StorePath]) -> Result<StoreVerification> {
-        Ok(StoreVerification { ok: paths.to_vec(), corrupt: Vec::new(), missing: Vec::new() })
+        Ok(StoreVerification {
+            ok: paths.to_vec(),
+            corrupt: Vec::new(),
+            missing: Vec::new(),
+        })
     }
 
     async fn collect_garbage(&self) -> Result<u64> {

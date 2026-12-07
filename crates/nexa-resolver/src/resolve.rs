@@ -210,7 +210,12 @@ impl<'a> Resolver<'a> {
 
         // A package that conflicts with something already installed or already planned is
         // rejected before it ever reaches the plan, whatever order it was requested in.
-        self.check_new_node_conflicts(&request.id, &self.registry.manifest(&entry)?, installed, graph)?;
+        self.check_new_node_conflicts(
+            &request.id,
+            &self.registry.manifest(&entry)?,
+            installed,
+            graph,
+        )?;
 
         if let Some(requirement) = &request.requirement {
             if !requirement_matches(requirement, &entry.version) {
@@ -304,7 +309,10 @@ impl<'a> Resolver<'a> {
             }
             let other = dependency.id.to_string();
             if graph.contains(&other) {
-                return Err(ResolverError::Conflict { a: id.to_string(), b: other });
+                return Err(ResolverError::Conflict {
+                    a: id.to_string(),
+                    b: other,
+                });
             }
             if installed.contains(&other) || installed.foreign.contains(&other) {
                 return Err(ResolverError::InstalledConflict {

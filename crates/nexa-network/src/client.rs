@@ -201,7 +201,7 @@ impl Fetcher for HttpFetcher {
                 Err(err) => return Err(err),
             }
         }
-        Err(last_error.unwrap_or(NetworkError::Transport {
+        Err(last_error.unwrap_or_else(|| NetworkError::Transport {
             url: url.to_string(),
             detail: "exhausted retries".into(),
         }))

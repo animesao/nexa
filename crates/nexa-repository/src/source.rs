@@ -200,9 +200,7 @@ impl RemoteRepository {
                         Some(previous) if verified.version <= previous => self.trusted_root.clone(),
                         _ => verified,
                     },
-                    Err(nexa_security::SecurityError::Rollback { .. }) => {
-                        self.trusted_root.clone()
-                    }
+                    Err(nexa_security::SecurityError::Rollback { .. }) => self.trusted_root.clone(),
                     Err(err) => return Err(err.into()),
                 }
             }

@@ -15,8 +15,8 @@
 use nexa_manifest::{Category, Channel, DependencyKind, License, PackageId};
 
 fn schema() -> serde_json::Value {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../schemas/package.schema.json");
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/package.schema.json");
     let text = std::fs::read_to_string(&path).expect("read schemas/package.schema.json");
     serde_json::from_str(&text).expect("schema is valid JSON")
 }
@@ -42,7 +42,12 @@ fn licence_enumeration_matches_the_validator() {
     }
     // And nothing the validator knows is missing from the schema.
     for candidate in [
-        "MIT", "Apache-2.0", "GPL-3.0-only", "AGPL-3.0-or-later", "MPL-2.0", "Proprietary",
+        "MIT",
+        "Apache-2.0",
+        "GPL-3.0-only",
+        "AGPL-3.0-or-later",
+        "MPL-2.0",
+        "Proprietary",
         "LicenseRef-Nexa-Unfree",
     ] {
         assert!(
@@ -55,7 +60,8 @@ fn licence_enumeration_matches_the_validator() {
 #[test]
 fn category_enumeration_matches_the_model() {
     let schema = schema();
-    let declared = strings(&schema["$defs"]["metadata"]["properties"]["categories"]["items"]["enum"]);
+    let declared =
+        strings(&schema["$defs"]["metadata"]["properties"]["categories"]["items"]["enum"]);
     assert_eq!(
         declared.len(),
         Category::ALL.len(),
@@ -96,7 +102,10 @@ fn channel_and_dependency_enumerations_match_the_model() {
     ] {
         let serialised = serde_json::to_value(kind).expect("kind serialises");
         assert_eq!(serialised.as_str(), Some(name));
-        assert!(declared.contains(&name.to_string()), "schema missing `{name}`");
+        assert!(
+            declared.contains(&name.to_string()),
+            "schema missing `{name}`"
+        );
     }
 }
 
@@ -108,7 +117,14 @@ fn package_id_rules_match_the_validator() {
     assert_eq!(definition["maxLength"], 64);
     // Every reserved name is rejected by the validator, so the schema's pattern must be
     // accompanied by the documented rule; check the examples the pattern promises to reject.
-    for invalid in ["a", "Firefox", "fire_fox", "-firefox", "fire--fox", "firefox-"] {
+    for invalid in [
+        "a",
+        "Firefox",
+        "fire_fox",
+        "-firefox",
+        "fire--fox",
+        "firefox-",
+    ] {
         assert!(
             PackageId::new(invalid).is_err(),
             "`{invalid}` must be rejected"

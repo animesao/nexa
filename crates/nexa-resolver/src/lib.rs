@@ -17,4 +17,4 @@ pub mod resolve;
 pub use error::ResolverError;
 pub use graph::{ResolutionGraph, ResolvedNode};
 pub use plan::{InstallReason, Plan, Step, SystemChange};
-pub use resolve::{InstalledState, Request, Resolver};
+pub use resolve::{InstalledState, Request, Resolver, split_store_name};

@@ -72,6 +72,35 @@ impl InstalledState {
         self.packages.insert(id.into(), version);
     }
 
+    /// Derive the state from a backend listing.
+    ///
+    /// Backends report what the profile holds, not Nexa's ids: a Nix profile lists
+    /// `firefox-128.0.0` (or an attribute path). This recovers `(id, version)` from the
+    /// store-path name by finding the longest suffix that parses as SemVer, and records names
+    /// it cannot split as foreign, so they still take part in conflict checks.
+    #[must_use]
+    pub fn from_backend(packages: &[nexa_backend::InstalledPackage]) -> Self {
+        let mut state = Self::default();
+        for package in packages {
+            let name = package
+                .store_path
+                .as_ref()
+                .map_or(package.name.as_str(), nexa_backend::StorePath::name);
+            match split_store_name(name) {
+                Some((id, version)) => {
+                    state.packages.insert(id, version);
+                }
+                None => {
+                    state.foreign.insert(package.name.clone());
+                    if name != package.name {
+                        state.foreign.insert(name.to_string());
+                    }
+                }
+            }
+        }
+        state
+    }
+
     /// Whether a package is installed.
     #[must_use]
     pub fn contains(&self, id: &str) -> bool {
@@ -370,6 +399,26 @@ impl<'a> Resolver<'a> {
     }
 }
 
+/// Split a store-path name (`firefox-128.0.0`, `python3.11-requests-2.31.0`) into id and
+/// version.
+///
+/// Versions are matched from the right: the longest suffix that is valid SemVer wins, which
+/// keeps hyphenated ids intact. `hello-2.12.1` and `libre-office-24.2.5` both split correctly;
+/// `bash` alone has no version and is reported as `None`.
+#[must_use]
+pub fn split_store_name(name: &str) -> Option<(String, Version)> {
+    for (index, _) in name.match_indices('-') {
+        let candidate = name.get(index + 1..)?;
+        if let Ok(version) = Version::parse(candidate) {
+            let id = name.get(..index)?;
+            if !id.is_empty() {
+                return Some((id.to_string(), version));
+            }
+        }
+    }
+    None
+}
+
 /// Translate repository lookup failures into resolver errors, so callers see one error type.
 fn map_lookup_error(error: nexa_repository::RepositoryError) -> ResolverError {
     use nexa_repository::RepositoryError as Repo;
@@ -640,6 +689,49 @@ mod tests {
             .plan(&[Request::new("firefox")], &InstalledState::default())
             .unwrap_err();
         assert!(matches!(err, ResolverError::Incompatible { .. }));
+    }
+
+    #[test]
+    fn recovers_installed_state_from_a_backend_listing() {
+        let version = |raw: &str| Version::parse(raw).unwrap();
+        let package = |path: &str| nexa_backend::InstalledPackage {
+            name: "ignored".into(),
+            store_path: Some(nexa_backend::StorePath::parse(path).unwrap()),
+        };
+
+        let state = InstalledState::from_backend(&[
+            package("/nix/store/0123456789abcdfghijklmnpqrsvwxyz-firefox-128.0.0"),
+            package("/nix/store/0123456789abcdfghijklmnpqrsvwxyz-python3.11-requests-2.31.0"),
+        ]);
+        assert_eq!(state.packages.get("firefox"), Some(&version("128.0.0")));
+        assert_eq!(
+            state.packages.get("python3.11-requests"),
+            Some(&version("2.31.0")),
+            "hyphenated ids must survive"
+        );
+        assert!(state.foreign.is_empty());
+
+        // A path with no version cannot be attributed to a Nexa package, but is remembered so
+        // that conflict checks still see it.
+        let state = InstalledState::from_backend(&[nexa_backend::InstalledPackage {
+            name: "bash".into(),
+            store_path: Some(
+                nexa_backend::StorePath::parse("/nix/store/0123456789abcdfghijklmnpqrsvwxyz-bash")
+                    .unwrap(),
+            ),
+        }]);
+        assert!(state.packages.is_empty());
+        assert!(state.foreign.contains("bash"));
+    }
+
+    #[test]
+    fn splits_store_names_on_the_version_suffix() {
+        assert_eq!(
+            split_store_name("libre-office-24.2.5"),
+            Some(("libre-office".to_string(), Version::parse("24.2.5").unwrap()))
+        );
+        assert_eq!(split_store_name("bash"), None);
+        assert_eq!(split_store_name("-1.0.0"), None);
     }
 
     #[test]

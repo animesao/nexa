@@ -159,6 +159,23 @@ impl Plan {
         (installs, upgrades, removals)
     }
 
+    /// A plan that only removes packages.
+    ///
+    /// Used by `nexa remove`, which does not need resolution: the packages are named by the
+    /// user and their versions come from the profile listing.
+    #[must_use]
+    pub fn removals(
+        channel: Channel,
+        system: impl Into<String>,
+        packages: impl IntoIterator<Item = (String, Version)>,
+    ) -> Self {
+        let mut plan = Self::new(channel, system);
+        for (id, version) in packages {
+            plan.steps.push(Step::Change(SystemChange::Remove { id, version }));
+        }
+        plan
+    }
+
     /// Human-readable plan, used by `--dry-run` and the confirmation prompt.
     #[must_use]
     pub fn explain(&self) -> String {

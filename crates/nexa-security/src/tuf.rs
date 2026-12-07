@@ -592,13 +592,7 @@ mod tests {
             expires: now + chrono::Duration::days(180),
         };
         let root = sign(&payload, "root", &[&root_key]).unwrap();
-        Fixture {
-            root,
-            root_key,
-            timestamp_key,
-            snapshot_key,
-            targets_key,
-        }
+        Fixture { root, root_key }
     }
 
     fn targets_payload(now: DateTime<Utc>, version: u64) -> TargetsPayload {

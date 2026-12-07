@@ -426,7 +426,7 @@ mod tests {
     )]
 
     use super::*;
-    use crate::manifest::Manifest;
+    use crate::manifest::{Dependency, Manifest};
 
     fn base() -> Manifest {
         let toml = r#"

@@ -29,7 +29,10 @@ impl Drift {
     #[must_use]
     pub fn describe(&self) -> String {
         match self {
-            Self::UnrecordedGenerations { profile, generations } => format!(
+            Self::UnrecordedGenerations {
+                profile,
+                generations,
+            } => format!(
                 "profile {profile} has {} generation(s) Nexa did not record: {generations:?}",
                 generations.len()
             ),

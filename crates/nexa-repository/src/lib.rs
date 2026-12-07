@@ -20,7 +20,7 @@ pub mod testing;
 
 pub use cache::MetadataCache;
 pub use error::RepositoryError;
+pub use index::matches_query;
 pub use index::{ChannelIndex, FORMAT_VERSION, PackageEntry, RepositoryIndex, RepositoryKind};
 pub use registry::LocalRegistry;
-pub use index::matches_query;
 pub use source::{RemoteRepository, RepositorySource};

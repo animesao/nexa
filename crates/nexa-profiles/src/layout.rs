@@ -35,7 +35,12 @@ impl ProfileLayout {
         let config_file = std::env::var_os("XDG_CONFIG_HOME")
             .map_or_else(|| home.join(".config"), PathBuf::from)
             .join("nexa/config.toml");
-        Self { home, state_dir, cache_dir, config_file }
+        Self {
+            home,
+            state_dir,
+            cache_dir,
+            config_file,
+        }
     }
 
     /// Home directory.
@@ -101,7 +106,10 @@ impl ProfileLayout {
 
 fn validate_name(name: &str) -> Result<(), ProfileError> {
     let invalid = |reason: &str| {
-        Err(ProfileError::InvalidName { name: name.to_string(), reason: reason.to_string() })
+        Err(ProfileError::InvalidName {
+            name: name.to_string(),
+            reason: reason.to_string(),
+        })
     };
     if name.is_empty() {
         return invalid("name is empty");
@@ -109,7 +117,10 @@ fn validate_name(name: &str) -> Result<(), ProfileError> {
     if name.len() > MAX_NAME {
         return invalid("name is longer than 32 characters");
     }
-    if !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
         return invalid("use only lowercase letters, digits and '-'");
     }
     if name.starts_with('-') || name.ends_with('-') {
@@ -135,7 +146,10 @@ mod tests {
             layout.user_profile("default").unwrap(),
             PathBuf::from("/home/tester/.local/state/nexa/profiles/default")
         );
-        assert_eq!(layout.database(), PathBuf::from("/home/tester/.local/state/nexa/state.sqlite3"));
+        assert_eq!(
+            layout.database(),
+            PathBuf::from("/home/tester/.local/state/nexa/state.sqlite3")
+        );
         assert!(layout.config_file().ends_with("nexa/config.toml"));
         assert_eq!(layout.system_profile(), PathBuf::from(SYSTEM_PROFILE));
     }
@@ -143,15 +157,31 @@ mod tests {
     #[test]
     fn rejects_unsafe_profile_names() {
         let layout = layout();
-        for bad in ["", "../system", "a/b", "Upper", "with space", "-leading", "x".repeat(33).as_str()] {
-            assert!(layout.user_profile(bad).is_err(), "{bad:?} should be rejected");
+        for bad in [
+            "",
+            "../system",
+            "a/b",
+            "Upper",
+            "with space",
+            "-leading",
+            "x".repeat(33).as_str(),
+        ] {
+            assert!(
+                layout.user_profile(bad).is_err(),
+                "{bad:?} should be rejected"
+            );
         }
     }
 
     #[test]
     fn user_and_system_profiles_are_distinct() {
         let layout = layout();
-        assert!(!layout.user_profile("system").unwrap().starts_with("/nix/var"));
+        assert!(
+            !layout
+                .user_profile("system")
+                .unwrap()
+                .starts_with("/nix/var")
+        );
         assert!(ProfileLayout::system_profile().starts_with("/nix/var/nix/profiles"));
     }
 }

@@ -103,7 +103,11 @@ impl Plan {
     /// An empty plan for a channel and system.
     #[must_use]
     pub fn new(channel: Channel, system: impl Into<String>) -> Self {
-        Self { channel, system: system.into(), steps: Vec::new() }
+        Self {
+            channel,
+            system: system.into(),
+            steps: Vec::new(),
+        }
     }
 
     /// Whether nothing would change.
@@ -169,7 +173,11 @@ impl Plan {
                 SystemChange::Upgrade { id, from, to, .. } => {
                     let _ = writeln!(out, "  upgrade  {id} {from} -> {to}");
                 }
-                SystemChange::Keep { id, version, reason } => {
+                SystemChange::Keep {
+                    id,
+                    version,
+                    reason,
+                } => {
                     let _ = writeln!(out, "  keep     {id} {version} ({})", reason.describe());
                 }
                 SystemChange::Remove { id, version } => {

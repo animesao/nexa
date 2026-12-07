@@ -206,16 +206,20 @@ pub fn write_manifest(
     dependencies: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
     conflicts: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
 ) {
-    write_manifest_inner(repo, id, version, channel, systems, dependencies, conflicts, None);
+    write_manifest_inner(
+        repo,
+        id,
+        version,
+        channel,
+        systems,
+        dependencies,
+        conflicts,
+        None,
+    );
 }
 
 /// Append a manifest with an explicit build flake (used to test reproducibility checks).
-pub fn write_manifest_with_flake(
-    repo: &FixtureRepo,
-    id: &str,
-    version: &str,
-    flake: &str,
-) {
+pub fn write_manifest_with_flake(repo: &FixtureRepo, id: &str, version: &str, flake: &str) {
     write_manifest_inner(
         repo,
         id,
@@ -241,8 +245,10 @@ fn write_manifest_inner(
 ) {
     use nexa_manifest::DependencyKind;
 
-    let flake = flake
-        .map_or("github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7".to_string(), ToString::to_string);
+    let flake = flake.map_or(
+        "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7".to_string(),
+        ToString::to_string,
+    );
     let systems_toml = systems
         .iter()
         .map(|s| format!("\"{s}\""))
@@ -280,7 +286,9 @@ categories = ["development"]
             DependencyKind::Optional => "optional",
             DependencyKind::Conflict => "conflict",
         };
-        text.push_str(&format!("\n[[dependencies]]\nid = \"{dep_id}\"\nkind = \"{kind}\"\n"));
+        text.push_str(&format!(
+            "\n[[dependencies]]\nid = \"{dep_id}\"\nkind = \"{kind}\"\n"
+        ));
         if let Some(requirement) = requirement {
             text.push_str(&format!("version = \"{requirement}\"\n"));
         }
@@ -310,11 +318,14 @@ categories = ["development"]
 impl FixtureRepo {
     /// Append an entry to a channel index and rewrite all index files.
     pub fn append_entry(&self, channel: Channel, entry: PackageEntry) {
-        let mut indexes = self.indexes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut indexes = self
+            .indexes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(index) = indexes.get_mut(&channel) {
-            index.packages.retain(|existing| {
-                !(existing.id == entry.id && existing.version == entry.version)
-            });
+            index
+                .packages
+                .retain(|existing| !(existing.id == entry.id && existing.version == entry.version));
             index.packages.push(entry);
         }
         for (channel, index) in indexes.iter() {
@@ -330,7 +341,10 @@ impl FixtureRepo {
 
     /// Rewrite index files from the in-memory state.
     pub fn rebuild_indexes(&self) {
-        let indexes = self.indexes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let indexes = self
+            .indexes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         for (channel, index) in indexes.iter() {
             std::fs::write(
                 self.path().join(channel.as_str()).join("index.json"),

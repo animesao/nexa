@@ -28,7 +28,10 @@ impl Request {
     /// A request for a package id.
     #[must_use]
     pub fn new(id: impl Into<String>) -> Self {
-        Self { id: id.into(), requirement: None }
+        Self {
+            id: id.into(),
+            requirement: None,
+        }
     }
 
     /// A request constrained by a version requirement.
@@ -36,7 +39,10 @@ impl Request {
     /// # Errors
     /// [`ResolverError::NoMatchingVersion`] with the parser message when the requirement is
     /// malformed.
-    pub fn with_requirement(id: impl Into<String>, requirement: impl Into<String>) -> Result<Self, ResolverError> {
+    pub fn with_requirement(
+        id: impl Into<String>,
+        requirement: impl Into<String>,
+    ) -> Result<Self, ResolverError> {
         let id = id.into();
         let requirement = requirement.into();
         semver::VersionReq::parse(&requirement).map_err(|e| ResolverError::NoMatchingVersion {
@@ -44,7 +50,10 @@ impl Request {
             requirement: requirement.clone(),
             available: e.to_string(),
         })?;
-        Ok(Self { id, requirement: Some(requirement) })
+        Ok(Self {
+            id,
+            requirement: Some(requirement),
+        })
     }
 }
 
@@ -88,7 +97,12 @@ impl<'a> Resolver<'a> {
         system: impl Into<String>,
         allow_fallback: bool,
     ) -> Self {
-        Self { registry, channel, system: system.into(), allow_fallback }
+        Self {
+            registry,
+            channel,
+            system: system.into(),
+            allow_fallback,
+        }
     }
 
     /// Resolve requests into a plan.
@@ -96,7 +110,11 @@ impl<'a> Resolver<'a> {
     /// # Errors
     /// Any [`ResolverError`]: unknown package, no matching version, cycle, conflict, or a
     /// manifest that is not reproducible.
-    pub fn plan(&self, requests: &[Request], installed: &InstalledState) -> Result<Plan, ResolverError> {
+    pub fn plan(
+        &self,
+        requests: &[Request],
+        installed: &InstalledState,
+    ) -> Result<Plan, ResolverError> {
         if requests.is_empty() {
             return Ok(Plan::new(self.channel, self.system.clone()));
         }
@@ -113,11 +131,15 @@ impl<'a> Resolver<'a> {
 
         let mut plan = Plan::new(self.channel, self.system.clone());
         for id in graph.order() {
-            let node = graph.get(id).ok_or_else(|| ResolverError::NotFound(id.clone()))?;
+            let node = graph
+                .get(id)
+                .ok_or_else(|| ResolverError::NotFound(id.clone()))?;
             let reason = if node.requested {
                 InstallReason::Requested
             } else {
-                InstallReason::Dependency { parent: parent_of(&graph, id).unwrap_or_default() }
+                InstallReason::Dependency {
+                    parent: parent_of(&graph, id).unwrap_or_default(),
+                }
             };
             match installed.packages.get(id) {
                 Some(current) if *current == node.version => {
@@ -181,7 +203,8 @@ impl<'a> Resolver<'a> {
         }
 
         let (channel, entry) =
-            self.registry.resolve(&request.id, self.channel, &self.system, self.allow_fallback)?;
+            self.registry
+                .resolve(&request.id, self.channel, &self.system, self.allow_fallback)?;
         let entry = entry.clone();
 
         if let Some(requirement) = &request.requirement {
@@ -204,7 +227,10 @@ impl<'a> Resolver<'a> {
         let manifest = self.registry.manifest(&entry)?;
         check_identity(&manifest, &entry)?;
         self.check_reproducible(&manifest)?;
-        resolved.insert(request.id.clone(), (manifest.clone(), entry.clone(), channel));
+        resolved.insert(
+            request.id.clone(),
+            (manifest.clone(), entry.clone(), channel),
+        );
 
         visiting.push(request.id.clone());
         for dependency in &manifest.dependencies {
@@ -215,7 +241,14 @@ impl<'a> Resolver<'a> {
                 id: dependency.id.to_string(),
                 requirement: dependency.version.clone(),
             };
-            self.visit(&child, Some(&request.id), graph, visiting, resolved, depth + 1)?;
+            self.visit(
+                &child,
+                Some(&request.id),
+                graph,
+                visiting,
+                resolved,
+                depth + 1,
+            )?;
         }
         visiting.pop();
 
@@ -266,7 +299,10 @@ impl<'a> Resolver<'a> {
                 }
                 let other = dependency.id.to_string();
                 if planned.contains(&other) {
-                    return Err(ResolverError::Conflict { a: id.clone(), b: other });
+                    return Err(ResolverError::Conflict {
+                        a: id.clone(),
+                        b: other,
+                    });
                 }
                 if installed.contains(&other) || installed.foreign.contains(&other) {
                     return Err(ResolverError::InstalledConflict {
@@ -286,9 +322,11 @@ fn requirement_matches(requirement: &str, version: &Version) -> bool {
 
 fn check_identity(manifest: &Manifest, entry: &PackageEntry) -> Result<(), ResolverError> {
     if manifest.package.id.as_str() != entry.id || manifest.package.version != entry.version {
-        return Err(ResolverError::Repository(nexa_repository::RepositoryError::ManifestMismatch {
-            id: entry.id.clone(),
-        }));
+        return Err(ResolverError::Repository(
+            nexa_repository::RepositoryError::ManifestMismatch {
+                id: entry.id.clone(),
+            },
+        ));
     }
     Ok(())
 }
@@ -303,9 +341,14 @@ fn parent_of(graph: &ResolutionGraph, id: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )]
 
-    use nexa_repository::testing::{write_manifest, FixtureRepo};
+    use nexa_repository::testing::{FixtureRepo, write_manifest};
 
     use super::*;
 
@@ -336,7 +379,10 @@ mod tests {
     #[test]
     fn reports_missing_packages() {
         let repo = repo();
-        assert!(matches!(plan_for(&repo, &["nope"]), Err(ResolverError::NotFound(_))));
+        assert!(matches!(
+            plan_for(&repo, &["nope"]),
+            Err(ResolverError::NotFound(_))
+        ));
     }
 
     #[test]
@@ -351,7 +397,15 @@ mod tests {
             &[("libx", DependencyKind::Runtime, None)],
             &[],
         );
-        write_manifest(&repo, "libx", "2.0.0", "stable", &["x86_64-linux"], &[], &[]);
+        write_manifest(
+            &repo,
+            "libx",
+            "2.0.0",
+            "stable",
+            &["x86_64-linux"],
+            &[],
+            &[],
+        );
         repo.rebuild_indexes();
 
         let plan = plan_for(&repo, &["prog"]).unwrap();
@@ -360,7 +414,12 @@ mod tests {
         let Step::Change(SystemChange::Install { reason, .. }) = &plan.steps[0] else {
             panic!("expected install");
         };
-        assert_eq!(reason, &InstallReason::Dependency { parent: "prog".into() });
+        assert_eq!(
+            reason,
+            &InstallReason::Dependency {
+                parent: "prog".into()
+            }
+        );
     }
 
     #[test]
@@ -401,7 +460,9 @@ mod tests {
         let registry = LocalRegistry::open(repo.path()).unwrap();
         let resolver = Resolver::new(&registry, Channel::Stable, "x86_64-linux", false);
         let request = Request::with_requirement("firefox", ">=200").unwrap();
-        let err = resolver.plan(&[request], &InstalledState::default()).unwrap_err();
+        let err = resolver
+            .plan(&[request], &InstalledState::default())
+            .unwrap_err();
         assert!(matches!(err, ResolverError::NoMatchingVersion { .. }));
 
         let ok = Request::with_requirement("firefox", ">=128, <129").unwrap();
@@ -421,7 +482,9 @@ mod tests {
 
         let mut installed = InstalledState::default();
         installed.insert("firefox", Version::parse("128.0.0").unwrap());
-        let plan = resolver.plan(&[Request::new("firefox")], &installed).unwrap();
+        let plan = resolver
+            .plan(&[Request::new("firefox")], &installed)
+            .unwrap();
         assert_eq!(plan.steps.len(), 1);
         assert!(matches!(
             plan.steps[0],
@@ -432,7 +495,10 @@ mod tests {
         let mut older = InstalledState::default();
         older.insert("firefox", Version::parse("120.0.0").unwrap());
         let plan = resolver.plan(&[Request::new("firefox")], &older).unwrap();
-        assert!(matches!(plan.steps[0], Step::Change(SystemChange::Upgrade { .. })));
+        assert!(matches!(
+            plan.steps[0],
+            Step::Change(SystemChange::Upgrade { .. })
+        ));
         assert!(plan.explain().contains("upgrade"));
     }
 
@@ -454,7 +520,10 @@ mod tests {
         let resolver = Resolver::new(&registry, Channel::Stable, "x86_64-linux", false);
 
         let err = resolver
-            .plan(&[Request::new("old-shell"), Request::new("hello")], &InstalledState::default())
+            .plan(
+                &[Request::new("old-shell"), Request::new("hello")],
+                &InstalledState::default(),
+            )
             .unwrap_err();
         match err {
             ResolverError::Conflict { a, b } => {
@@ -490,7 +559,9 @@ mod tests {
         let registry_holder = repo();
         let registry = LocalRegistry::open(registry_holder.path()).unwrap();
         let resolver = Resolver::new(&registry, Channel::Stable, "riscv64-linux", false);
-        let err = resolver.plan(&[Request::new("firefox")], &InstalledState::default()).unwrap_err();
+        let err = resolver
+            .plan(&[Request::new("firefox")], &InstalledState::default())
+            .unwrap_err();
         assert!(matches!(err, ResolverError::Incompatible { .. }));
     }
 

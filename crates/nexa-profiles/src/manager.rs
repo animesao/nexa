@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use nexa_backend::model::{Generation, InstalledPackage, ProfileRef, Scope};
 use nexa_backend::PackageBackend;
+use nexa_backend::model::{Generation, InstalledPackage, ProfileRef, Scope};
 use nexa_state::{HistoryEntry, StateStore};
 use tracing::{debug, info, warn};
 
@@ -47,8 +47,16 @@ pub struct ProfileManager<'a> {
 impl<'a> ProfileManager<'a> {
     /// Create a manager.
     #[must_use]
-    pub fn new(backend: &'a dyn PackageBackend, state: &'a StateStore, layout: ProfileLayout) -> Self {
-        Self { backend, state, layout }
+    pub fn new(
+        backend: &'a dyn PackageBackend,
+        state: &'a StateStore,
+        layout: ProfileLayout,
+    ) -> Self {
+        Self {
+            backend,
+            state,
+            layout,
+        }
     }
 
     /// Layout in use.
@@ -64,7 +72,10 @@ impl<'a> ProfileManager<'a> {
     pub fn prepare_user_profile(&self, name: &str) -> Result<ProfileRef, ProfileError> {
         let path = self.layout.user_profile(name)?;
         std::fs::create_dir_all(self.layout.user_profile_dir()).map_err(|source| {
-            ProfileError::Io { path: self.layout.user_profile_dir(), source }
+            ProfileError::Io {
+                path: self.layout.user_profile_dir(),
+                source,
+            }
         })?;
         Ok(ProfileRef::new(path, Scope::User))
     }
@@ -162,6 +173,7 @@ impl<'a> ProfileManager<'a> {
     /// Whether a path is the managed system profile.
     #[must_use]
     pub fn is_system(status: &ProfileStatus) -> bool {
-        status.scope == Scope::System && Path::new(&status.path).starts_with("/nix/var/nix/profiles")
+        status.scope == Scope::System
+            && Path::new(&status.path).starts_with("/nix/var/nix/profiles")
     }
 }

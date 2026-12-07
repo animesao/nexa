@@ -182,3 +182,39 @@ will consume the same crates, not a separate implementation.
 
 **Rejected.** Building the GUI in parallel to attract users: it doubles the surface that must
 stay compatible and would freeze interfaces that are still being discovered.
+
+## D-015 - Exit codes are part of the CLI contract
+
+**Decision.** `0` success, `1` something the user can act on, `2` a malformed command line,
+`3` an internal failure (a corrupt or unwritable state database). Argument parsing is done once
+in `main`, so a usage error never reports as success and a command failure never reports as
+usage.
+
+**Rejected.** "Any non-zero exit is an error" (scripts cannot tell a typo from a broken store);
+clap's default `exit(2)` with its own formatting (it bypasses the single error-formatting path).
+Also rejected: making every error `EXIT_INTERNAL`. Nearly all failures a user sees - unknown
+package, refused licence, failed build, missing backend - are things they can change, so `1`
+must be the default and `3` must be justified by the error type.
+
+## D-016 - A missing profile is empty, not broken
+
+**Decision.** `nix profile list` and `nix profile history` exit non-zero for a profile that does
+not exist yet, which is the normal state before the first install. The Nix adapter maps exactly
+that condition - recognised from the documented message - to "no packages, no generations", and
+leaves every other non-zero exit a hard failure.
+
+**Rejected.** Treating any non-zero exit from a listing command as "empty": that turns a broken
+store, a permission problem or a bad `nix_binary` into "nothing is installed", which is the
+worst possible lie a package manager can tell. Also rejected: creating the profile eagerly just
+to make the command succeed (it writes to disk during a read-only operation).
+
+## D-017 - Per-path verification verdicts come from Nix, not the filesystem
+
+**Decision.** `nexa verify` classifies each store path from what `nix store verify` reports on
+stderr: a path the command says "does not exist" is `missing`; one it reports as untrusted,
+corrupted or hash-mismatched is `corrupt`; every remaining path is `ok` only when the command
+exited `0`. Nexa never decides a store path's health by `stat`ing the local filesystem.
+
+**Rejected.** A filesystem probe. It is wrong in both directions: the store may be on another
+mount the process cannot see, and a path can be present yet corrupt. It also makes the tests
+depend on being able to write to `/nix/store`, which the CI machine cannot do.

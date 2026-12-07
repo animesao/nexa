@@ -52,7 +52,9 @@ pub struct RemoteRepository {
     fetcher: Arc<dyn Fetcher>,
     cache: MetadataCache,
     trusted_root: RootPayload,
-    versions: TrustedVersions,
+    /// Highest versions observed; updated after each successful verification so rollback
+    /// protection covers repeated calls within one process and can be persisted by the caller.
+    versions: std::sync::Mutex<TrustedVersions>,
 }
 
 /// Everything needed to open a remote repository.
@@ -124,8 +126,20 @@ impl RemoteRepository {
 
     /// Versions observed so far; the caller persists these.
     #[must_use]
-    pub fn versions(&self) -> &TrustedVersions {
-        &self.versions
+    pub fn versions(&self) -> TrustedVersions {
+        self.versions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    fn trusted(&self) -> TrustedVersions {
+        self.versions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    fn record(&self, verified: &VerifiedRepository) {
+        let mut guard = self.versions.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = verified.versions.clone();
     }
 
     fn url_for(&self, relative: &str) -> Result<Url, RepositoryError> {
@@ -206,14 +220,16 @@ impl RemoteRepository {
             "targets",
         )?;
 
-        Ok(tuf::verify_update(
+        let verified = tuf::verify_update(
             &root,
             &timestamp,
             &snapshot,
             &targets,
-            &self.versions,
+            &self.trusted(),
             now,
-        )?)
+        )?;
+        self.record(&verified);
+        Ok(verified)
     }
 
     /// Fetch the manifest for a package version and verify it against the index and TUF.
@@ -358,7 +374,7 @@ mod tests {
         descriptor: RepositoryIndex,
     }
 
-    fn build_repo(tamper_index: bool) -> SignedRepo {
+    fn build_repo(tamper_index: bool, manifest_body: &[u8]) -> SignedRepo {
         let now = Utc::now();
         let keys: BTreeMap<&str, SigningKey> = [
             ("root", SigningKey::from_seed("root", &[1; 32]).unwrap()),
@@ -552,40 +568,48 @@ mod tests {
 
     #[tokio::test]
     async fn verifies_the_chain_and_loads_the_index() {
-        let repo = open(build_repo(false));
+        let repo = open(build_repo(false, b"manifest"));
         let index = repo.channel_index(Channel::Stable).await.unwrap();
         assert_eq!(index.repository, "nexa-official");
         assert_eq!(index.packages.len(), 1);
         assert_eq!(repo.versions().targets, Some(1));
+        // A second refresh still verifies and does not regress the trusted versions.
+        let again = repo.channel_index(Channel::Stable).await.unwrap();
+        assert_eq!(again.packages.len(), 1);
+        assert_eq!(repo.versions().timestamp, Some(1));
     }
 
     #[tokio::test]
     async fn rejects_index_that_does_not_match_targets() {
-        let repo = open(build_repo(true));
+        let repo = open(build_repo(true, b"manifest"));
         let err = repo.channel_index(Channel::Stable).await.unwrap_err();
         assert!(matches!(err, RepositoryError::InvalidIndex { .. }));
     }
 
     #[tokio::test]
     async fn missing_channel_is_reported_as_inconsistency() {
-        let repo = open(build_repo(false));
+        let repo = open(build_repo(false, b"manifest"));
         let err = repo.channel_index(Channel::Edge).await.unwrap_err();
         assert!(matches!(err, RepositoryError::Inconsistent { .. }));
     }
 
     #[tokio::test]
     async fn manifest_bytes_are_digest_checked() {
-        let repo = open(build_repo(false));
-        let index = repo.channel_index(Channel::Stable).await.unwrap();
+        let good = open(build_repo(false, b"manifest"));
+        let index = good.channel_index(Channel::Stable).await.unwrap();
         let entry = index.packages.first().unwrap().clone();
-        // The fixture manifest bytes do not hash to the index digest.
-        let err = repo.manifest_for(&entry).await.unwrap_err();
+        assert_eq!(good.manifest_for(&entry).await.unwrap(), b"manifest");
+
+        let evil = open(build_repo(false, b"manifest altered in transit"));
+        let index = evil.channel_index(Channel::Stable).await.unwrap();
+        let entry = index.packages.first().unwrap().clone();
+        let err = evil.manifest_for(&entry).await.unwrap_err();
         assert!(matches!(err, RepositoryError::ManifestMismatch { .. }));
     }
 
     #[test]
     fn rejects_descriptor_trusting_unknown_keys() {
-        let mut repo = build_repo(false);
+        let mut repo = build_repo(false, b"manifest");
         repo.descriptor.trusted_keyids.push("not-in-root".into());
         let dir = tempfile::tempdir().unwrap();
         let cache = MetadataCache::open(dir.keep(), 1024).unwrap();

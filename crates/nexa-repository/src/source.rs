@@ -83,12 +83,20 @@ impl RemoteRepository {
             cache,
             fetcher,
         } = config;
-        let base = descriptor.base_url.parse::<Url>().map_err(|e| RepositoryError::InvalidIndex {
-            path: PathBuf::from("repository.json"),
-            detail: format!("base_url: {e}"),
-        })?;
+        let base =
+            descriptor
+                .base_url
+                .parse::<Url>()
+                .map_err(|e| RepositoryError::InvalidIndex {
+                    path: PathBuf::from("repository.json"),
+                    detail: format!("base_url: {e}"),
+                })?;
         if !descriptor.trusted_keyids.is_empty() {
-            let root_ids: Vec<&String> = trusted_root.roles.values().flat_map(|r| &r.keyids).collect();
+            let root_ids: Vec<&String> = trusted_root
+                .roles
+                .values()
+                .flat_map(|r| &r.keyids)
+                .collect();
             let unknown: Vec<&String> = descriptor
                 .trusted_keyids
                 .iter()
@@ -97,11 +105,20 @@ impl RemoteRepository {
             if !unknown.is_empty() {
                 return Err(RepositoryError::Inconsistent {
                     id: descriptor.id.clone(),
-                    detail: format!("descriptor trusts keys absent from root metadata: {unknown:?}"),
+                    detail: format!(
+                        "descriptor trusts keys absent from root metadata: {unknown:?}"
+                    ),
                 });
             }
         }
-        Ok(Self { descriptor, base, fetcher, cache, trusted_root, versions })
+        Ok(Self {
+            descriptor,
+            base,
+            fetcher,
+            cache,
+            trusted_root,
+            versions,
+        })
     }
 
     /// Versions observed so far; the caller persists these.
@@ -111,10 +128,12 @@ impl RemoteRepository {
     }
 
     fn url_for(&self, relative: &str) -> Result<Url, RepositoryError> {
-        self.base.join(relative).map_err(|e| RepositoryError::Inconsistent {
-            id: self.descriptor.id.clone(),
-            detail: format!("cannot join `{relative}`: {e}"),
-        })
+        self.base
+            .join(relative)
+            .map_err(|e| RepositoryError::Inconsistent {
+                id: self.descriptor.id.clone(),
+                detail: format!("cannot join `{relative}`: {e}"),
+            })
     }
 
     async fn fetch_verified(&self, relative: &str) -> Result<Vec<u8>, RepositoryError> {
@@ -134,7 +153,10 @@ impl RemoteRepository {
         self.cache.put(
             key,
             &response.body,
-            &(response.conditional.etag.clone(), response.conditional.last_modified.clone()),
+            &(
+                response.conditional.etag.clone(),
+                response.conditional.last_modified.clone(),
+            ),
         )?;
         Ok(response.body)
     }
@@ -148,12 +170,18 @@ impl RemoteRepository {
         let root = match self.fetch_verified("metadata/root.json").await {
             Ok(bytes) => {
                 let candidate: Signed<RootPayload> = parse_metadata(&bytes, "root")?;
-                tuf::verify_root(&candidate, Some(&self.trusted_root), self.versions.root, now)?
+                tuf::verify_root(
+                    &candidate,
+                    Some(&self.trusted_root),
+                    self.versions.root,
+                    now,
+                )?
             }
             // A repository that has not rotated since installation need not republish root.
-            Err(RepositoryError::Network(nexa_network::NetworkError::Status { status: 404, .. })) => {
-                self.trusted_root.clone()
-            }
+            Err(RepositoryError::Network(nexa_network::NetworkError::Status {
+                status: 404,
+                ..
+            })) => self.trusted_root.clone(),
             Err(err) => return Err(err),
         };
         if root.expires <= now {
@@ -164,12 +192,18 @@ impl RemoteRepository {
             .into());
         }
 
-        let timestamp: Signed<TimestampPayload> =
-            parse_metadata(&self.fetch_verified("metadata/timestamp.json").await?, "timestamp")?;
-        let snapshot: Signed<SnapshotPayload> =
-            parse_metadata(&self.fetch_verified("metadata/snapshot.json").await?, "snapshot")?;
-        let targets: Signed<TargetsPayload> =
-            parse_metadata(&self.fetch_verified("metadata/targets.json").await?, "targets")?;
+        let timestamp: Signed<TimestampPayload> = parse_metadata(
+            &self.fetch_verified("metadata/timestamp.json").await?,
+            "timestamp",
+        )?;
+        let snapshot: Signed<SnapshotPayload> = parse_metadata(
+            &self.fetch_verified("metadata/snapshot.json").await?,
+            "snapshot",
+        )?;
+        let targets: Signed<TargetsPayload> = parse_metadata(
+            &self.fetch_verified("metadata/targets.json").await?,
+            "targets",
+        )?;
 
         Ok(tuf::verify_update(
             &root,
@@ -185,12 +219,17 @@ impl RemoteRepository {
     ///
     /// # Errors
     /// Digest mismatch, TUF inconsistency, or manifest validation errors.
-    pub async fn manifest_for(&self, entry: &crate::index::PackageEntry) -> Result<Vec<u8>, RepositoryError> {
+    pub async fn manifest_for(
+        &self,
+        entry: &crate::index::PackageEntry,
+    ) -> Result<Vec<u8>, RepositoryError> {
         let body = self.fetch_verified(&entry.manifest_path).await?;
         let expected = Digest::parse(&entry.manifest_sha256)?;
         expected
             .verify(&Digest::sha256(&body))
-            .map_err(|_| RepositoryError::ManifestMismatch { id: entry.id.clone() })?;
+            .map_err(|_| RepositoryError::ManifestMismatch {
+                id: entry.id.clone(),
+            })?;
         Ok(body)
     }
 }
@@ -216,23 +255,21 @@ impl RepositorySource for RemoteRepository {
         let verified = self.verified_targets().await?;
         let relative = format!("{}/index.json", channel.as_str());
 
-        let promised = verified
-            .targets
-            .targets
-            .get(&relative)
-            .ok_or_else(|| RepositoryError::Inconsistent {
+        let promised = verified.targets.targets.get(&relative).ok_or_else(|| {
+            RepositoryError::Inconsistent {
                 id: self.descriptor.id.clone(),
                 detail: format!("TUF targets does not list `{relative}`"),
-            })?;
+            }
+        })?;
 
         let body = self.fetch_verified(&relative).await?;
         let expected = Digest::parse(&promised.sha256)?;
-        expected.verify(&Digest::sha256(&body)).map_err(|_| {
-            RepositoryError::InvalidIndex {
+        expected
+            .verify(&Digest::sha256(&body))
+            .map_err(|_| RepositoryError::InvalidIndex {
                 path: PathBuf::from(&relative),
                 detail: "index digest does not match TUF targets".into(),
-            }
-        })?;
+            })?;
 
         let index = ChannelIndex::parse(std::str::from_utf8(&body).map_err(|_| {
             RepositoryError::InvalidIndex {
@@ -282,7 +319,7 @@ mod tests {
     use chrono::{Duration, Utc};
     use nexa_network::{FetchResponse, NetworkError};
     use nexa_security::signing::SigningKey;
-    use nexa_security::tuf::{sign, MetaEntry, Role, RoleDef, TargetEntry};
+    use nexa_security::tuf::{MetaEntry, Role, RoleDef, TargetEntry, sign};
 
     use super::*;
     use crate::index::{PackageEntry, RepositoryKind};
@@ -310,7 +347,10 @@ mod tests {
                     headers: BTreeMap::new(),
                     elapsed: std::time::Duration::from_millis(1),
                 }),
-                None => Err(NetworkError::Status { url: url.to_string(), status: 404 }),
+                None => Err(NetworkError::Status {
+                    url: url.to_string(),
+                    status: 404,
+                }),
             }
         }
     }
@@ -325,9 +365,18 @@ mod tests {
         let now = Utc::now();
         let keys: BTreeMap<&str, SigningKey> = [
             ("root", SigningKey::from_seed("root", &[1; 32]).unwrap()),
-            ("timestamp", SigningKey::from_seed("timestamp", &[2; 32]).unwrap()),
-            ("snapshot", SigningKey::from_seed("snapshot", &[3; 32]).unwrap()),
-            ("targets", SigningKey::from_seed("targets", &[4; 32]).unwrap()),
+            (
+                "timestamp",
+                SigningKey::from_seed("timestamp", &[2; 32]).unwrap(),
+            ),
+            (
+                "snapshot",
+                SigningKey::from_seed("snapshot", &[3; 32]).unwrap(),
+            ),
+            (
+                "targets",
+                SigningKey::from_seed("targets", &[4; 32]).unwrap(),
+            ),
         ]
         .into_iter()
         .collect();
@@ -349,7 +398,10 @@ mod tests {
                     "snapshot" => Role::Snapshot,
                     _ => Role::Targets,
                 },
-                RoleDef { keyids: vec![key.keyid().to_string()], threshold: 1 },
+                RoleDef {
+                    keyids: vec![key.keyid().to_string()],
+                    threshold: 1,
+                },
             );
         }
         let root = RootPayload {
@@ -435,13 +487,26 @@ mod tests {
             expires: now + Duration::hours(12),
             meta: ts_meta,
         };
-        let timestamp_signed = sign(&timestamp_payload, "timestamp", &[&keys["timestamp"]]).unwrap();
+        let timestamp_signed =
+            sign(&timestamp_payload, "timestamp", &[&keys["timestamp"]]).unwrap();
 
         let mut files = BTreeMap::new();
-        files.insert("metadata/root.json".to_string(), serde_json::to_vec(&sign(&root, "root", &[&keys["root"]]).unwrap()).unwrap());
-        files.insert("metadata/timestamp.json".to_string(), serde_json::to_vec(&timestamp_signed).unwrap());
-        files.insert("metadata/snapshot.json".to_string(), serde_json::to_vec(&snapshot_signed).unwrap());
-        files.insert("metadata/targets.json".to_string(), serde_json::to_vec(&targets_signed).unwrap());
+        files.insert(
+            "metadata/root.json".to_string(),
+            serde_json::to_vec(&sign(&root, "root", &[&keys["root"]]).unwrap()).unwrap(),
+        );
+        files.insert(
+            "metadata/timestamp.json".to_string(),
+            serde_json::to_vec(&timestamp_signed).unwrap(),
+        );
+        files.insert(
+            "metadata/snapshot.json".to_string(),
+            serde_json::to_vec(&snapshot_signed).unwrap(),
+        );
+        files.insert(
+            "metadata/targets.json".to_string(),
+            serde_json::to_vec(&targets_signed).unwrap(),
+        );
         if tamper_index {
             let mut evil = index_bytes.clone();
             evil.extend_from_slice(b" ");
@@ -449,7 +514,10 @@ mod tests {
         } else {
             files.insert("stable/index.json".to_string(), index_bytes);
         }
-        files.insert("stable/firefox/128.0.0/package.toml".to_string(), b"manifest".to_vec());
+        files.insert(
+            "stable/firefox/128.0.0/package.toml".to_string(),
+            b"manifest".to_vec(),
+        );
 
         SignedRepo {
             fetcher: Arc::new(StaticFetcher { files }),
@@ -461,7 +529,12 @@ mod tests {
                 kind: RepositoryKind::Official,
                 base_url: "https://packages.nexa.example/".into(),
                 channels: vec![Channel::Stable],
-                trusted_keyids: keys.values().map(|k| k.keyid().to_string()).collect::<BTreeSet<_>>().into_iter().collect(),
+                trusted_keyids: keys
+                    .values()
+                    .map(|k| k.keyid().to_string())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect(),
                 generated_at: now,
             },
         }

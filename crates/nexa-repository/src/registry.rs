@@ -14,7 +14,7 @@ use nexa_manifest::{Channel, Manifest};
 use nexa_security::hash::Digest;
 
 use crate::error::RepositoryError;
-use crate::index::{matches_query, ChannelIndex, PackageEntry, RepositoryIndex};
+use crate::index::{ChannelIndex, PackageEntry, RepositoryIndex, matches_query};
 
 /// A repository rooted at a directory.
 #[derive(Debug, Clone)]
@@ -47,7 +47,11 @@ impl LocalRegistry {
             }
             channels.insert(channel, index);
         }
-        Ok(Self { root, descriptor, channels })
+        Ok(Self {
+            root,
+            descriptor,
+            channels,
+        })
     }
 
     /// The repository descriptor.
@@ -143,7 +147,9 @@ impl LocalRegistry {
 
         let mut found_package = false;
         for candidate in order {
-            let Some(index) = self.channels.get(&candidate) else { continue };
+            let Some(index) = self.channels.get(&candidate) else {
+                continue;
+            };
             if !index.packages.iter().any(|e| e.id == id) {
                 continue;
             }
@@ -175,30 +181,46 @@ impl LocalRegistry {
         let canonical_root = self
             .root
             .canonicalize()
-            .map_err(|source| RepositoryError::Io { path: self.root.clone(), source })?;
-        let canonical = path
-            .canonicalize()
-            .map_err(|source| RepositoryError::Io { path: path.clone(), source })?;
+            .map_err(|source| RepositoryError::Io {
+                path: self.root.clone(),
+                source,
+            })?;
+        let canonical = path.canonicalize().map_err(|source| RepositoryError::Io {
+            path: path.clone(),
+            source,
+        })?;
         if !canonical.starts_with(&canonical_root) {
-            return Err(RepositoryError::ManifestMismatch { id: entry.id.clone() });
+            return Err(RepositoryError::ManifestMismatch {
+                id: entry.id.clone(),
+            });
         }
 
-        let bytes = std::fs::read(&canonical)
-            .map_err(|source| RepositoryError::Io { path: canonical.clone(), source })?;
+        let bytes = std::fs::read(&canonical).map_err(|source| RepositoryError::Io {
+            path: canonical.clone(),
+            source,
+        })?;
         let expected = nexa_security::hash::Digest::parse(&entry.manifest_sha256)?;
-        expected
-            .verify(&Digest::sha256(&bytes))
-            .map_err(|_| RepositoryError::ManifestMismatch { id: entry.id.clone() })?;
+        expected.verify(&Digest::sha256(&bytes)).map_err(|_| {
+            RepositoryError::ManifestMismatch {
+                id: entry.id.clone(),
+            }
+        })?;
 
         let text = String::from_utf8(bytes).map_err(|_| RepositoryError::InvalidIndex {
             path: canonical.clone(),
             detail: "manifest is not valid UTF-8".into(),
         })?;
-        let manifest = Manifest::from_toml_str(&text)
-            .map_err(|source| RepositoryError::Manifest { id: entry.id.clone(), source })?;
+        let manifest =
+            Manifest::from_toml_str(&text).map_err(|source| RepositoryError::Manifest {
+                id: entry.id.clone(),
+                source,
+            })?;
         manifest
             .validate()
-            .map_err(|source| RepositoryError::Manifest { id: entry.id.clone(), source })?;
+            .map_err(|source| RepositoryError::Manifest {
+                id: entry.id.clone(),
+                source,
+            })?;
         Ok(manifest)
     }
 
@@ -305,7 +327,10 @@ mod tests {
         let mut escape = entry.clone();
         escape.manifest_path = "../../../../etc/hostname".into();
         let err = registry.manifest(&escape).unwrap_err();
-        assert!(matches!(err, RepositoryError::Io { .. } | RepositoryError::ManifestMismatch { .. }));
+        assert!(matches!(
+            err,
+            RepositoryError::Io { .. } | RepositoryError::ManifestMismatch { .. }
+        ));
         // Keep the borrow checker honest about `registry` being mutable-capable.
         let _ = &mut registry;
     }

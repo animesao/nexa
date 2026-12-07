@@ -67,10 +67,11 @@ impl RepositoryIndex {
     /// [`RepositoryError::UnsupportedFormat`] for newer formats,
     /// [`RepositoryError::InvalidIndex`] for structural problems.
     pub fn parse(text: &str) -> Result<Self, RepositoryError> {
-        let index: Self = serde_json::from_str(text).map_err(|e| RepositoryError::InvalidIndex {
-            path: PathBuf::from("repository.json"),
-            detail: e.to_string(),
-        })?;
+        let index: Self =
+            serde_json::from_str(text).map_err(|e| RepositoryError::InvalidIndex {
+                path: PathBuf::from("repository.json"),
+                detail: e.to_string(),
+            })?;
         index.validate()?;
         Ok(index)
     }
@@ -81,8 +82,10 @@ impl RepositoryIndex {
     /// I/O and parsing errors.
     pub fn load(dir: impl AsRef<std::path::Path>) -> Result<Self, RepositoryError> {
         let path = dir.as_ref().join("repository.json");
-        let text = std::fs::read_to_string(&path)
-            .map_err(|source| RepositoryError::Io { path: path.clone(), source })?;
+        let text = std::fs::read_to_string(&path).map_err(|source| RepositoryError::Io {
+            path: path.clone(),
+            source,
+        })?;
         Self::parse(&text)
     }
 
@@ -104,7 +107,12 @@ impl RepositoryIndex {
                 detail: "format must be >= 1".into(),
             });
         }
-        if self.id.is_empty() || !self.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        if self.id.is_empty()
+            || !self
+                .id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+        {
             return Err(RepositoryError::InvalidIndex {
                 path: PathBuf::from("repository.json"),
                 detail: "id must be non-empty and contain only a-z, 0-9 and '-'".into(),
@@ -125,10 +133,13 @@ impl RepositoryIndex {
                 });
             }
         }
-        let base = self.base_url.parse::<url::Url>().map_err(|e| RepositoryError::InvalidIndex {
-            path: PathBuf::from("repository.json"),
-            detail: format!("base_url is not a URL: {e}"),
-        })?;
+        let base =
+            self.base_url
+                .parse::<url::Url>()
+                .map_err(|e| RepositoryError::InvalidIndex {
+                    path: PathBuf::from("repository.json"),
+                    detail: format!("base_url is not a URL: {e}"),
+                })?;
         if base.scheme() != "https" && !base.scheme().eq_ignore_ascii_case("file") {
             return Err(RepositoryError::InvalidIndex {
                 path: PathBuf::from("repository.json"),
@@ -204,10 +215,11 @@ impl ChannelIndex {
     /// # Errors
     /// [`RepositoryError::InvalidIndex`] for any structural or semantic problem.
     pub fn parse(text: &str) -> Result<Self, RepositoryError> {
-        let index: Self = serde_json::from_str(text).map_err(|e| RepositoryError::InvalidIndex {
-            path: PathBuf::from("index.json"),
-            detail: e.to_string(),
-        })?;
+        let index: Self =
+            serde_json::from_str(text).map_err(|e| RepositoryError::InvalidIndex {
+                path: PathBuf::from("index.json"),
+                detail: e.to_string(),
+            })?;
         index.validate()?;
         Ok(index)
     }
@@ -216,10 +228,15 @@ impl ChannelIndex {
     ///
     /// # Errors
     /// I/O and parsing errors.
-    pub fn load(dir: impl AsRef<std::path::Path>, channel: Channel) -> Result<Self, RepositoryError> {
+    pub fn load(
+        dir: impl AsRef<std::path::Path>,
+        channel: Channel,
+    ) -> Result<Self, RepositoryError> {
         let path = dir.as_ref().join(channel.as_str()).join("index.json");
-        let text = std::fs::read_to_string(&path)
-            .map_err(|source| RepositoryError::Io { path: path.clone(), source })?;
+        let text = std::fs::read_to_string(&path).map_err(|source| RepositoryError::Io {
+            path: path.clone(),
+            source,
+        })?;
         Self::parse(&text)
     }
 
@@ -251,7 +268,10 @@ impl ChannelIndex {
                 return Err(fail(format!("`{}` lists no systems", entry.id)));
             }
             if nexa_security::hash::Digest::parse(&entry.manifest_sha256).is_err() {
-                return Err(fail(format!("`{}` has a malformed manifest digest", entry.id)));
+                return Err(fail(format!(
+                    "`{}` has a malformed manifest digest",
+                    entry.id
+                )));
             }
             if entry.manifest_path.contains("..") || entry.manifest_path.starts_with('/') {
                 return Err(fail(format!("`{}` has an unsafe manifest path", entry.id)));
@@ -262,7 +282,10 @@ impl ChannelIndex {
                 return Err(fail(format!("`{}` has an unsafe artefact path", entry.id)));
             }
             if !seen.insert((entry.id.clone(), entry.version.clone())) {
-                return Err(fail(format!("`{}` {} listed twice", entry.id, entry.version)));
+                return Err(fail(format!(
+                    "`{}` {} listed twice",
+                    entry.id, entry.version
+                )));
             }
         }
         Ok(())
@@ -271,8 +294,7 @@ impl ChannelIndex {
     /// All entries for one package id, newest version first.
     #[must_use]
     pub fn versions(&self, id: &str) -> Vec<&PackageEntry> {
-        let mut matches: Vec<&PackageEntry> =
-            self.packages.iter().filter(|e| e.id == id).collect();
+        let mut matches: Vec<&PackageEntry> = self.packages.iter().filter(|e| e.id == id).collect();
         matches.sort_by(|a, b| b.version.cmp(&a.version));
         matches
     }
@@ -280,7 +302,9 @@ impl ChannelIndex {
     /// The best entry for `id` on `system`: newest version that supports it.
     #[must_use]
     pub fn resolve(&self, id: &str, system: &str) -> Option<&PackageEntry> {
-        self.versions(id).into_iter().find(|e| e.systems.iter().any(|s| s == system))
+        self.versions(id)
+            .into_iter()
+            .find(|e| e.systems.iter().any(|s| s == system))
     }
 }
 
@@ -384,8 +408,22 @@ mod tests {
             entry("firefox", "128.0.0", &["x86_64-linux"]),
             entry("firefox", "129.0.0", &["aarch64-linux"]),
         ]);
-        assert_eq!(index.resolve("firefox", "x86_64-linux").unwrap().version.to_string(), "128.0.0");
-        assert_eq!(index.resolve("firefox", "aarch64-linux").unwrap().version.to_string(), "129.0.0");
+        assert_eq!(
+            index
+                .resolve("firefox", "x86_64-linux")
+                .unwrap()
+                .version
+                .to_string(),
+            "128.0.0"
+        );
+        assert_eq!(
+            index
+                .resolve("firefox", "aarch64-linux")
+                .unwrap()
+                .version
+                .to_string(),
+            "129.0.0"
+        );
         assert!(index.resolve("firefox", "riscv64-linux").is_none());
     }
 

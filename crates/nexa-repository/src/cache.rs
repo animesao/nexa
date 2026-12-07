@@ -59,7 +59,10 @@ impl MetadataCache {
     /// Default cache rooted under `base`.
     #[must_use]
     pub fn with_default_limit(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), limit_bytes: DEFAULT_CACHE_LIMIT }
+        Self {
+            root: root.into(),
+            limit_bytes: DEFAULT_CACHE_LIMIT,
+        }
     }
 
     fn key(url: &str) -> String {
@@ -105,7 +108,12 @@ impl MetadataCache {
     ///
     /// # Errors
     /// [`RepositoryError::Cache`] on write failure.
-    pub fn put(&self, url: &str, body: &[u8], meta: &(Option<String>, Option<String>)) -> Result<(), RepositoryError> {
+    pub fn put(
+        &self,
+        url: &str,
+        body: &[u8],
+        meta: &(Option<String>, Option<String>),
+    ) -> Result<(), RepositoryError> {
         if body.len() as u64 > self.limit_bytes {
             return Err(RepositoryError::Cache {
                 path: self.root.clone(),
@@ -172,7 +180,9 @@ impl MetadataCache {
     }
 
     fn entries(&self) -> Vec<(PathBuf, u64)> {
-        let Ok(read) = std::fs::read_dir(&self.root) else { return Vec::new() };
+        let Ok(read) = std::fs::read_dir(&self.root) else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         for entry in read.flatten() {
             let path = entry.path();
@@ -192,7 +202,9 @@ impl MetadataCache {
             return Ok(());
         }
         entries.sort_by_key(|(path, _)| {
-            std::fs::metadata(path).and_then(|m| m.modified()).unwrap_or(std::time::SystemTime::UNIX_EPOCH)
+            std::fs::metadata(path)
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
         });
         for (path, size) in entries {
             if total <= budget {
@@ -227,7 +239,9 @@ mod tests {
         let url = "https://example.org/index.json";
         assert!(cache.get(url).unwrap().is_none());
 
-        cache.put(url, b"{\"a\":1}", &(Some("etag-1".into()), None)).unwrap();
+        cache
+            .put(url, b"{\"a\":1}", &(Some("etag-1".into()), None))
+            .unwrap();
         let (body, meta) = cache.get(url).unwrap().expect("cached");
         assert_eq!(body, b"{\"a\":1}");
         assert_eq!(meta.etag.as_deref(), Some("etag-1"));
@@ -252,11 +266,17 @@ mod tests {
     fn evicts_when_over_budget() {
         let dir = tempfile::tempdir().unwrap();
         let cache = MetadataCache::open(dir.path(), 100).unwrap();
-        cache.put("https://example.org/a", &[b'a'; 40], &(None, None)).unwrap();
+        cache
+            .put("https://example.org/a", &[b'a'; 40], &(None, None))
+            .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(10));
-        cache.put("https://example.org/b", &[b'b'; 40], &(None, None)).unwrap();
+        cache
+            .put("https://example.org/b", &[b'b'; 40], &(None, None))
+            .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(10));
-        cache.put("https://example.org/c", &[b'c'; 40], &(None, None)).unwrap();
+        cache
+            .put("https://example.org/c", &[b'c'; 40], &(None, None))
+            .unwrap();
         assert!(cache.size() <= 100);
         assert!(cache.get("https://example.org/c").unwrap().is_some());
     }
@@ -265,7 +285,11 @@ mod tests {
     fn refuses_oversized_entries() {
         let dir = tempfile::tempdir().unwrap();
         let cache = MetadataCache::open(dir.path(), 10).unwrap();
-        assert!(cache.put("https://example.org/big", &[0; 11], &(None, None)).is_err());
+        assert!(
+            cache
+                .put("https://example.org/big", &[0; 11], &(None, None))
+                .is_err()
+        );
     }
 
     #[test]

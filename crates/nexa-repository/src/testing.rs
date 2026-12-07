@@ -84,11 +84,20 @@ impl FixtureRepo {
             packages: Vec::new(),
             signature: None,
         };
-        let mut testing = ChannelIndex { channel: Channel::Testing, ..stable.clone() };
+        let mut testing = ChannelIndex {
+            channel: Channel::Testing,
+            ..stable.clone()
+        };
 
-        stable.packages.push(write_package(root, "firefox", "128.0.0", "stable", FIREFOX));
-        stable.packages.push(write_package(root, "hello", "1.0.0", "stable", HELLO));
-        testing.packages.push(write_package(root, "firefox", "129.0.0", "testing", FIREFOX));
+        stable
+            .packages
+            .push(write_package(root, "firefox", "128.0.0", "stable", FIREFOX));
+        stable
+            .packages
+            .push(write_package(root, "hello", "1.0.0", "stable", HELLO));
+        testing.packages.push(write_package(
+            root, "firefox", "129.0.0", "testing", FIREFOX,
+        ));
 
         let descriptor = RepositoryIndex {
             format: 1,
@@ -140,7 +149,9 @@ fn write_package(
     channel: &str,
     template: &str,
 ) -> PackageEntry {
-    let text = template.replace("{version}", version).replace("{channel}", channel);
+    let text = template
+        .replace("{version}", version)
+        .replace("{channel}", channel);
     let relative = format!("{channel}/{id}/{version}/package.toml");
     let path = root.join(&relative);
     std::fs::create_dir_all(path.parent().expect("parent")).expect("package dir");
@@ -149,7 +160,11 @@ fn write_package(
     let summary = text
         .lines()
         .find(|line| line.starts_with("description = "))
-        .map(|line| line.trim_start_matches("description = \"").trim_end_matches('"').to_string());
+        .map(|line| {
+            line.trim_start_matches("description = \"")
+                .trim_end_matches('"')
+                .to_string()
+        });
 
     PackageEntry {
         id: id.to_string(),

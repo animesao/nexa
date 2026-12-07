@@ -433,6 +433,36 @@ fn a_misconfigured_backend_is_reported_clearly() {
 }
 
 #[test]
+fn an_interrupted_operation_is_closed_on_the_next_run() {
+    let fixture = Fixture::new();
+    fixture.run(&["install", "hello"]).ok();
+
+    // Simulate a process killed between `begin_operation` and the backend call by opening an
+    // operation through the same store the CLI uses and never finishing it.
+    {
+        use nexa_state::{OperationKind, StateStore, StoreScope};
+        let store = StateStore::open(fixture.database()).unwrap();
+        store
+            .begin_operation(OperationKind::Install, StoreScope::User, "{}", false)
+            .unwrap();
+        assert_eq!(store.unfinished_operations().unwrap().len(), 1);
+    }
+
+    let history = fixture.run(&["history"]);
+    history.ok();
+    assert!(
+        history.stderr.contains("was interrupted"),
+        "{}",
+        history.stderr
+    );
+
+    let entries = fixture.run(&["--json", "history"]);
+    entries.ok();
+    let rows: serde_json::Value = serde_json::from_str(&entries.stdout).expect("valid JSON");
+    assert_eq!(rows.as_array().expect("array")[0]["status"], "recovered");
+}
+
+#[test]
 fn invalid_profile_names_are_refused() {
     let fixture = Fixture::new();
     let output = fixture.run(&["--profile", "../escape", "list"]);

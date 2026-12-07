@@ -54,6 +54,16 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
     context::validate_profile_name(&profile)?;
     let ctx = Context::new(config, &config_path).context("cannot initialise")?;
 
+    // Every command starts from a consistent view of history: an operation a killed process
+    // left open is closed with an explanation before anything new is recorded.
+    let recovered = ctx.recover_interrupted().context("cannot recover history")?;
+    for id in recovered {
+        output::warn(format!(
+            "operation {id} was interrupted; marked as recovered - run `nexa verify` if it was \
+             an install or a removal"
+        ));
+    }
+
     match cli.command {
         Command::Search { query, channel } => {
             commands::search::run(&ctx, &query, channel.as_deref(), format)

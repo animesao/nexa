@@ -143,6 +143,27 @@ impl Context {
         })
     }
 
+    /// Close operations a previous process left `running`.
+    ///
+    /// A crash or a `SIGKILL` between `begin_operation` and `finish_operation` leaves a row
+    /// that no command will ever complete. The backend is authoritative for what is actually
+    /// installed, so the honest resolution is to record the interruption rather than to guess
+    /// an outcome: the next `nexa verify` compares the profile with the store.
+    ///
+    /// # Errors
+    /// State store failures.
+    pub fn recover_interrupted(&self) -> Result<Vec<i64>> {
+        let unfinished = self.state.unfinished_operations()?;
+        for id in &unfinished {
+            self.state.mark_recovered(
+                *id,
+                "Nexa was interrupted before this operation finished; the profile may or may \
+                 not include its changes. Run `nexa verify` to compare it with the store.",
+            )?;
+        }
+        Ok(unfinished)
+    }
+
     /// Configuration in use.
     #[must_use]
     pub fn config(&self) -> &Config {

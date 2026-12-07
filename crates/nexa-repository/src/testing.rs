@@ -200,7 +200,7 @@ pub fn write_manifest(
     dependencies: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
     conflicts: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
 ) {
-    write_manifest_inner(
+    write_manifest_entry(
         repo,
         id,
         version,
@@ -214,7 +214,7 @@ pub fn write_manifest(
 
 /// Append a manifest with an explicit build flake (used to test reproducibility checks).
 pub fn write_manifest_with_flake(repo: &FixtureRepo, id: &str, version: &str, flake: &str) {
-    write_manifest_inner(
+    write_manifest_entry(
         repo,
         id,
         version,
@@ -227,7 +227,7 @@ pub fn write_manifest_with_flake(repo: &FixtureRepo, id: &str, version: &str, fl
 }
 
 #[allow(clippy::too_many_arguments)]
-fn write_manifest_inner(
+fn write_manifest_entry(
     repo: &FixtureRepo,
     id: &str,
     version: &str,

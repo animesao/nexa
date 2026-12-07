@@ -277,10 +277,12 @@ impl Output {
     /// Assert success, printing both streams when it did not.
     #[track_caller]
     pub fn ok(&self) -> &Self {
-        assert_eq!(
-            self.status, 0,
-            "expected success\nstdout:\n{}\nstderr:\n{}",
-            self.stdout, self.stderr
+        assert!(
+            self.status == 0,
+            "expected success, got {}\nstdout:\n{}\nstderr:\n{}",
+            self.status,
+            self.stdout,
+            self.stderr
         );
         self
     }
@@ -288,10 +290,12 @@ impl Output {
     /// Assert a user error (exit code 1).
     #[track_caller]
     pub fn failed(&self) -> &Self {
-        assert_eq!(
-            self.status, 1,
-            "expected a user error\nstdout:\n{}\nstderr:\n{}",
-            self.stdout, self.stderr
+        assert!(
+            self.status == 1,
+            "expected a user error (1), got {}\nstdout:\n{}\nstderr:\n{}",
+            self.status,
+            self.stdout,
+            self.stderr
         );
         self
     }

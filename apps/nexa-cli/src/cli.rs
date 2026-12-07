@@ -14,18 +14,14 @@ use clap::{Args, Parser, Subcommand};
     long_about = "Nexa installs software described by a declarative package format into user \
                   profiles, with generations, history and rollback. It reuses the Nix store and \
                   binary caches, and never modifies your system configuration.",
-    // `info` has a `--version` of its own, meaning "this package version", so the automatic
-    // propagated flag is replaced by the single global one declared on `Cli`.
-    disable_version_flag = true
+    // The version flag is not propagated: `info` uses `--version` for "this package version",
+    // and `nexa --version` still prints the Nexa version.
+    propagate_version = false
 )]
 pub struct Cli {
     /// Use a specific configuration file instead of the XDG default.
     #[command(flatten)]
     pub global: Global,
-
-    /// Print the Nexa version.
-    #[arg(long, global = true, action = clap::ArgAction::Version)]
-    pub version: bool,
 
     /// The subcommand to run.
     #[command(subcommand)]

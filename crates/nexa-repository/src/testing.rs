@@ -10,6 +10,7 @@
 )]
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
@@ -234,8 +235,8 @@ fn write_manifest_entry(
 ) {
     use nexa_manifest::DependencyKind;
 
-    let flake = flake.map_or(
-        "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7".to_string(),
+    let flake = flake.map_or_else(
+        || "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7".to_string(),
         ToString::to_string,
     );
     // Nix attribute paths use underscores, package ids use hyphens.
@@ -283,7 +284,7 @@ categories = ["development"]
         };
         let mut table = format!("[[dependencies]]\nid = \"{dep_id}\"\nkind = \"{kind}\"\n");
         if let Some(requirement) = requirement {
-            table.push_str(&format!("version = \"{requirement}\"\n"));
+            let _ = writeln!(table, "version = \"{requirement}\"");
         }
         table.push('\n');
         dependency_tables.push_str(&table);

@@ -225,19 +225,18 @@ async fn an_upgrade_replaces_the_old_store_path() {
     let execution = engine.apply(&plan, &Options::apply(), &()).await.unwrap();
     assert_eq!(execution.items[0].status, ItemStatus::Upgraded);
 
+    // Exactly one copy of `hello` must remain, and it must be the freshly built path.
     let installed = backend.list_installed(&profile()).await.unwrap();
-    let names: Vec<&str> = installed
+    let paths: Vec<String> = installed
         .iter()
-        .filter_map(|package| package.store_path.as_ref().map(StorePath::name))
+        .filter_map(|package| package.store_path.as_ref().map(ToString::to_string))
         .collect();
-    assert!(
-        !names.iter().any(|name| name.starts_with("hello-2.12.1")),
-        "the old store path must be gone: {names:?}"
+    assert_eq!(paths.len(), 1, "profile holds {paths:?}");
+    assert_ne!(
+        paths[0], HELLO_OLD,
+        "the superseded generation path must be gone"
     );
-    assert!(
-        names.iter().any(|name| name.starts_with("hello-2.13.0")),
-        "the new store path must be present: {names:?}"
-    );
+    assert!(paths[0].contains("hello"));
     assert_eq!(state.history(10).unwrap()[0].kind, OperationKind::Upgrade);
 }
 

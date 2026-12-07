@@ -11,7 +11,7 @@ use nexa_manifest::Channel;
 use crate::error::TransactionError;
 
 /// Supplies the build recipe for a package id on a given system.
-pub trait RecipeSource {
+pub trait RecipeSource: Send + Sync {
     /// The derivation described by the package's manifest.
     ///
     /// `system` is the plan's target system, in the form the manifest's `[compatibility]`

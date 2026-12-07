@@ -324,7 +324,7 @@ mod tests {
         assert!(generations[0].current);
 
         let wrapped = r#"{"generations": [{"generation": 3}]}"#;
-        assert_eq!(profile_history(&wrapped).unwrap()[0].number, 3);
+        assert_eq!(profile_history(wrapped).unwrap()[0].number, 3);
     }
 
     #[test]

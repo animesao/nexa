@@ -103,9 +103,14 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             .await
             .map(|_report| ()),
         Command::Clean { dry_run } => commands::clean::run(&ctx, &profile, dry_run, format).await,
-        Command::Doctor => commands::doctor::run(&ctx, &profile, format)
-            .await
-            .map(|_report| ()),
+        Command::Doctor => {
+            // The report is the output; a failing check is signalled through the exit code, so
+            // `nexa doctor` can gate a script without parsing its text.
+            let report = commands::doctor::run(&ctx, &profile, format).await?;
+            // `ensure!` from `anyhow` returns through `?`; the message is what the user reads.
+            anyhow::ensure!(!report.has_errors(), "doctor found problems");
+            Ok(())
+        }
         Command::Repo { action } => match action {
             RepoCommand::List => commands::repo::list(&ctx, format),
             RepoCommand::Add {

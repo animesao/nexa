@@ -62,8 +62,14 @@ pub fn run(
     };
 
     let mut candidates: Vec<(nexa_manifest::Channel, _)> = registry.versions(id);
-    if let Some(channel) = wanted_channel {
-        candidates.retain(|(current, _)| *current == channel);
+    match wanted_channel {
+        Some(channel) => candidates.retain(|(current, _)| *current == channel),
+        // Without `--channel`, `info` describes what this machine would actually get: the
+        // configured channel, falling back to the others only when resolution is allowed to.
+        None => {
+            let configured = ctx.config().channel;
+            candidates.retain(|(current, _)| *current == configured);
+        }
     }
     if let Some(version) = version {
         let wanted: semver::Version = version
@@ -71,7 +77,14 @@ pub fn run(
             .map_err(|error| anyhow::anyhow!("`{version}` is not a semantic version: {error}"))?;
         candidates.retain(|(_, entry)| entry.version == wanted);
     }
-    let Some((channel, entry)) = candidates.first() else {
+    let system = ctx.system();
+    // Prefer a version that supports this machine, exactly as the resolver does; only if none
+    // does is the newest shown, with a warning.
+    let chosen = candidates
+        .iter()
+        .find(|(_, entry)| entry.systems.iter().any(|supported| supported == &system))
+        .or_else(|| candidates.first());
+    let Some((channel, entry)) = chosen else {
         bail!(
             "no package `{id}`{} in {}",
             match version {
@@ -118,7 +131,6 @@ pub fn run(
         manifest_sha256: entry.manifest_sha256,
     };
 
-    let system = ctx.system();
     if !info.systems.iter().any(|supported| supported == &system) {
         output::warn(format!(
             "`{id}` does not list this system ({}); supported: {}",

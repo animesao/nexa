@@ -247,6 +247,9 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
     let report = Report { checks };
     if format.is_json() {
         output::json(&report)?;
+        if report.has_errors() {
+            output::warn("doctor found problems; fix the entries marked `error`");
+        }
         return Ok(report);
     }
     for check in &report.checks {

@@ -118,7 +118,9 @@ case "$cmd" in
       add)
         # Real `nix profile add` creates the profile and its symlinked generation on first use.
         mkdir -p "$(dirname "$profile")"
-        [ -e "$profile" ] || ln -s "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-profile" "$profile"
+        if [ ! -e "$profile" ] && [ ! -L "$profile" ]; then
+          ln -s "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-profile" "$profile"
+        fi
         touch "$state/profile"
         for p in $paths; do
           grep -qx "$p" "$state/profile" || echo "$p" >> "$state/profile"

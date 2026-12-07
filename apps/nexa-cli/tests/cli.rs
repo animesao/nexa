@@ -296,8 +296,14 @@ fn deps_shows_the_dependency_tree() {
 fn profile_list_and_show() {
     let fixture = Fixture::new();
     fixture.run(&["install", "hello"]).ok();
-    // The profile directory is created by the backend on first install, exactly as Nix does.
-    assert!(fixture.path("state/profiles/default").exists());
+    // The profile is created by the backend on first install, exactly as Nix does. It is a
+    // symlink into the store, so `exists()` (which follows links) is the wrong question here.
+    let profile_link = fixture.path("state/profiles/default");
+    assert!(
+        std::fs::symlink_metadata(&profile_link).is_ok(),
+        "{} should exist",
+        profile_link.display()
+    );
 
     let list = fixture.run(&["--json", "profile", "list"]);
     list.ok();

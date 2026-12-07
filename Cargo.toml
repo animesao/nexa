@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/nexa-backend", "crates/nexa-manifest", "crates/nexa-security"]
+members = ["crates/nexa-backend", "crates/nexa-manifest", "crates/nexa-security", "crates/nexa-network"]
 
 [workspace.package]
 version = "0.1.0"

@@ -316,6 +316,18 @@ impl<'a> Resolver<'a> {
     }
 }
 
+/// Translate repository lookup failures into resolver errors, so callers see one error type.
+fn map_lookup_error(error: nexa_repository::RepositoryError) -> ResolverError {
+    use nexa_repository::RepositoryError as Repo;
+    match error {
+        Repo::PackageNotFound(id) => ResolverError::NotFound(id),
+        Repo::NotAvailable { id, channel, system } => {
+            ResolverError::Incompatible { id, system, channel }
+        }
+        other => ResolverError::Repository(other),
+    }
+}
+
 fn requirement_matches(requirement: &str, version: &Version) -> bool {
     semver::VersionReq::parse(requirement).is_ok_and(|req| req.matches(version))
 }
@@ -379,8 +391,6 @@ mod tests {
     #[test]
     fn reports_missing_packages() {
         let repo = repo();
-        let outcome = plan_for(&repo, &["notapackage"]);
-        eprintln!("PROBE missing package outcome: {outcome:?}");
         assert!(matches!(
             plan_for(&repo, &["notapackage"]),
             Err(ResolverError::NotFound(_))
@@ -507,6 +517,15 @@ mod tests {
     #[test]
     fn detects_conflicts_with_the_plan_and_with_installed_packages() {
         let repo = repo();
+        nexa_repository::testing::write_manifest(
+            &repo,
+            "terminal-bash",
+            "5.2.0",
+            "stable",
+            &["x86_64-linux"],
+            &[],
+            &[],
+        );
         nexa_repository::testing::write_manifest(
             &repo,
             "old-shell",

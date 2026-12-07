@@ -161,8 +161,8 @@ impl RemoteRepository {
         let url = self.url_for(relative)?;
         let key = url.as_str();
         let conditional = self.cache.get(key)?.map(|(_, meta)| Conditional {
-            etag: meta.etag.clone(),
-            last_modified: meta.last_modified.clone(),
+            etag: meta.etag,
+            last_modified: meta.last_modified,
         });
         let response = self.fetcher.get(&url, conditional.as_ref()).await?;
         if response.not_modified() {

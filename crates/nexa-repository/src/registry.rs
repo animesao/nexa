@@ -34,7 +34,8 @@ impl LocalRegistry {
         let root = root.as_ref().to_path_buf();
         let descriptor = RepositoryIndex::load(&root)?;
         let mut channels = BTreeMap::new();
-        for channel in descriptor.channels.clone() {
+        for channel in &descriptor.channels {
+            let channel = *channel;
             let index = ChannelIndex::load(&root, channel)?;
             if index.repository != descriptor.id {
                 return Err(RepositoryError::Inconsistent {

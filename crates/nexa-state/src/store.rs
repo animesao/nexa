@@ -111,7 +111,8 @@ impl StateStore {
     /// # Errors
     /// Propagates SQL failures.
     pub fn schema_version(&self) -> Result<i64, StateError> {
-        migrations::schema_version(&self.conn()?).map_err(|e| StateError::db(&self.path, e))
+        let conn = self.conn()?;
+        migrations::schema_version(&conn).map_err(|e| StateError::db(&self.path, e))
     }
 
     // ---- operations -------------------------------------------------------

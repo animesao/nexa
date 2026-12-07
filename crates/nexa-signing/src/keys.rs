@@ -98,14 +98,13 @@ impl KeyPair {
         })?;
         let public = seed_key.public_key().to_hex();
         let keyid = keyid_for_hex(&public);
-        let key =
-            SigningKey::from_seed(keyid, &seed_key.to_seed_bytes()).map_err(|error| {
-                SigningError::Key {
-                    role: role.as_str().to_string(),
-                    path: PathBuf::from("<generated>"),
-                    detail: error.to_string(),
-                }
-            })?;
+        let key = SigningKey::from_seed(keyid, &seed_key.to_seed_bytes()).map_err(|error| {
+            SigningError::Key {
+                role: role.as_str().to_string(),
+                path: PathBuf::from("<generated>"),
+                detail: error.to_string(),
+            }
+        })?;
         Ok(Self {
             role,
             key,

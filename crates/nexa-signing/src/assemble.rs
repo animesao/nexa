@@ -206,8 +206,6 @@ pub fn sign_chain(
         targets,
         snapshot,
         timestamp,
-        targets_bytes,
-        snapshot_bytes,
     };
     chain.verify(now)?;
     Ok(chain)
@@ -260,7 +258,7 @@ impl ChainVersions {
     }
 }
 
-/// A signed chain, with the exact bytes that were signed.
+/// A signed chain: the four documents that form a complete repository view.
 #[derive(Debug)]
 pub struct SignedChain {
     /// `root.json`.
@@ -271,8 +269,6 @@ pub struct SignedChain {
     pub snapshot: Signed<SnapshotPayload>,
     /// `timestamp.json`.
     pub timestamp: Signed<TimestampPayload>,
-    targets_bytes: Vec<u8>,
-    snapshot_bytes: Vec<u8>,
 }
 
 impl SignedChain {

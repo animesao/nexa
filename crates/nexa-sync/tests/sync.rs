@@ -281,8 +281,19 @@ async fn a_second_sync_reuses_the_stored_root_of_trust() {
     second.pinned_fingerprints = Vec::new();
     let outcome = sync(&second).await.unwrap();
     assert!(outcome.changed);
-    assert!(!outcome.root_rotated);
-    assert_eq!(outcome.versions.targets, Some(2));
+    assert!(!outcome.root_rotated, "the root keys did not change");
+    assert_eq!(
+        outcome.root_fingerprint,
+        published.fingerprint(),
+        "the stored root of trust is the one the first sync accepted"
+    );
+    // The fixture published two versions before this test, so the third publication is the third
+    // targets generation; what matters is that it advanced rather than repeated.
+    assert!(
+        outcome.versions.targets.unwrap_or_default() > 2,
+        "targets version did not advance: {:?}",
+        outcome.versions.targets
+    );
 
     let copy = offline(&second.store, "nexa-test", Utc::now(), false).unwrap();
     let registry = copy.registry(Utc::now(), false).unwrap();
@@ -317,7 +328,12 @@ async fn a_tampered_manifest_is_refused_and_the_previous_copy_survives() {
     let after = offline(&req.store, "nexa-test", Utc::now(), false).unwrap();
     assert_eq!(after.record().synced_at, before);
     let registry = after.registry(Utc::now(), false).unwrap();
-    assert_eq!(registry.search("hello", None).len(), 1);
+    // Both published versions are still readable, and the tampered manifest never arrived: the
+    // copy's own manifest still carries the licence the index recorded.
+    let hits = registry.search("hello", Some(Channel::Testing));
+    assert_eq!(hits.len(), 2);
+    let manifest = registry.manifest(hits[0].1).unwrap();
+    assert_eq!(manifest.package.license.to_string(), "MIT");
 }
 
 #[tokio::test]

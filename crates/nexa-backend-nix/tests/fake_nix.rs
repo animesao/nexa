@@ -275,7 +275,7 @@ async fn verifies_store_paths_and_detects_damage() {
     let fake = FakeNix::new();
     let backend = fake.backend();
     let good = StorePath::parse(STORE_A).unwrap();
-    let healthy = backend.verify(&[good.clone()]).await.unwrap();
+    let healthy = backend.verify(std::slice::from_ref(&good)).await.unwrap();
     assert!(healthy.is_healthy());
     assert_eq!(healthy.ok.len(), 1);
 

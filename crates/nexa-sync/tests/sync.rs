@@ -169,11 +169,17 @@ async fn a_verified_repository_becomes_a_local_copy() {
     let registry = copy.registry(Utc::now(), false).unwrap();
     assert_eq!(registry.descriptor().id, "nexa-test");
     let hits = registry.search("hello", Some(Channel::Testing));
-    assert_eq!(hits.len(), 1, "the newest version in the channel");
-    assert_eq!(hits[0].1.version.to_string(), "1.1.0");
-    // Each manifest was verified against the signed target digest.
-    let manifest = registry.manifest(hits[0].1).unwrap();
-    assert_eq!(manifest.package.version.to_string(), "1.1.0");
+    let versions: Vec<String> = hits
+        .iter()
+        .map(|(_, entry)| entry.version.to_string())
+        .collect();
+    assert_eq!(versions, vec!["1.1.0", "1.0.0"], "newest first");
+    // Each manifest was verified against the signed target digest before it was copied, so it can
+    // be read back through the ordinary client path.
+    for (_, entry) in &hits {
+        let manifest = registry.manifest(entry).unwrap();
+        assert_eq!(manifest.package.id.to_string(), "hello");
+    }
 }
 
 #[tokio::test]
@@ -193,12 +199,14 @@ async fn the_copy_holds_the_verified_metadata_documents() {
             "{role} missing from the copy"
         );
     }
-    // The copy is the same root of trust the remote publishes, byte for byte.
+    // The copy records the same root of trust the remote publishes: compared by fingerprint,
+    // because the copy stores the payload (whose envelope was verified when it was written)
+    // while the repository publishes the signed envelope.
     let local = std::fs::read(copy.directory().join("metadata/root.json")).unwrap();
-    let remote = std::fs::read(published.root.join("metadata/root.json")).unwrap();
+    let local: RootPayload = serde_json::from_slice(&local).unwrap();
     assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&local).unwrap(),
-        serde_json::from_slice::<serde_json::Value>(&remote).unwrap()
+        nexa_repository::trust::root_fingerprint(&local),
+        published.fingerprint()
     );
 }
 
@@ -304,7 +312,8 @@ async fn a_tampered_manifest_is_refused_and_the_previous_copy_survives() {
 
     let error = sync(&req).await.unwrap_err();
     assert!(
-        error.to_string().contains("does not match the digest"),
+        error.to_string().contains("package.toml")
+            && error.to_string().contains("signed targets"),
         "{error}"
     );
 

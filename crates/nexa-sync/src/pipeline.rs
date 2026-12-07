@@ -226,8 +226,11 @@ pub async fn sync(request: &SyncRequest) -> Result<SyncOutcome, SyncError> {
             detail: "the chain verified but no metadata was recorded".into(),
         })?;
 
-    let root_rotated = verified.root.version != trusted_root.version
-        || root_fingerprint(&verified.root) != root_fingerprint(&trusted_root);
+    // A rotation is a change of *keys*, not a new version of the same document: the publisher
+    // re-signs root metadata on every publication, so its version moves constantly. What must be
+    // reported — and is what a user cares about — is that the set of keys that can sign for this
+    // repository changed.
+    let root_rotated = root_fingerprint(&verified.root) != root_fingerprint(&trusted_root);
     if first_use.is_some() && root_rotated {
         // A first sync cannot also be a rotation; the accepted root *is* the new root.
         tracing::debug!(repository = %id, "first root accepted");

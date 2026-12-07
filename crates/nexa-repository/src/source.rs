@@ -529,7 +529,7 @@ mod tests {
         }
         files.insert(
             "stable/firefox/128.0.0/package.toml".to_string(),
-            b"manifest".to_vec(),
+            manifest_body.to_vec(),
         );
 
         SignedRepo {

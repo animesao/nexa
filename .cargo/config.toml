@@ -1,0 +1,3 @@
+[alias]
+xt = "test --workspace --all-targets"
+xa = "clippy --workspace --all-targets -- -D warnings"

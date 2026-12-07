@@ -1,0 +1,38 @@
+schema = 1
+
+[package]
+id = "firefox"
+name = "Mozilla Firefox"
+version = "128.0"
+description = "Mozilla Firefox web browser"
+license = "MPL-2.0"
+homepage = "https://www.mozilla.org/firefox/"
+source_url = "https://github.com/mozilla-firefox/firefox"
+
+[compatibility]
+systems = ["x86_64-linux", "aarch64-linux"]
+
+[repository]
+channel = "stable"
+
+[[dependencies]]
+id = "glibc"
+version = ">=2.38"
+kind = "runtime"
+reason = "binary requires a modern libc"
+
+[[dependencies]]
+id = "pipewire"
+kind = "optional"
+reason = "audio playback without pulseaudio shim"
+
+[build]
+backend = "nix"
+flake = "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7"
+attribute = "firefox"
+
+[metadata]
+maintainer = "Nexa Community <packages@nexa.example>"
+categories = ["browser", "internet"]
+keywords = ["browser", "web", "mozilla"]
+definition_license = "MIT"

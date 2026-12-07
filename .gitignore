@@ -1,0 +1,11 @@
+/target
+**/*.rs.bk
+*.profraw
+.result
+nix/result
+result
+.gcroots/
+.nexa-local/
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm

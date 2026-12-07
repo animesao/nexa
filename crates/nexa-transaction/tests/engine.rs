@@ -95,7 +95,9 @@ async fn seed(backend: &NullBackend, path: &str) {
 async fn installs_a_package_and_records_history() {
     let backend = NullBackend::with_profile(&profile());
     let state = StateStore::open_in_memory().unwrap();
-    let recipes = Recipes { missing: Vec::new() };
+    let recipes = Recipes {
+        missing: Vec::new(),
+    };
     let engine = Engine::new(&backend, &state, profile(), &recipes);
 
     let execution = engine
@@ -156,7 +158,9 @@ async fn a_failed_build_leaves_the_profile_untouched() {
     let backend = NullBackend::with_profile(&profile());
     backend.fail_next_build("builder ran out of disk");
     let state = StateStore::open_in_memory().unwrap();
-    let recipes = Recipes { missing: Vec::new() };
+    let recipes = Recipes {
+        missing: Vec::new(),
+    };
     let engine = Engine::new(&backend, &state, profile(), &recipes);
 
     let error = engine
@@ -176,11 +180,17 @@ async fn a_failed_build_leaves_the_profile_untouched() {
 async fn a_dry_run_builds_nothing_and_changes_nothing() {
     let backend = NullBackend::with_profile(&profile());
     let state = StateStore::open_in_memory().unwrap();
-    let recipes = Recipes { missing: Vec::new() };
+    let recipes = Recipes {
+        missing: Vec::new(),
+    };
     let engine = Engine::new(&backend, &state, profile(), &recipes);
 
     let execution = engine
-        .apply(&install_plan("firefox", "128.0.0"), &Options::dry_run(), &())
+        .apply(
+            &install_plan("firefox", "128.0.0"),
+            &Options::dry_run(),
+            &(),
+        )
         .await
         .unwrap();
 
@@ -199,7 +209,9 @@ async fn an_upgrade_replaces_the_old_store_path() {
     seed(&backend, HELLO_OLD).await;
 
     let state = StateStore::open_in_memory().unwrap();
-    let recipes = Recipes { missing: Vec::new() };
+    let recipes = Recipes {
+        missing: Vec::new(),
+    };
     let engine = Engine::new(&backend, &state, profile(), &recipes);
 
     let mut plan = Plan::new(Channel::Stable, "x86_64-linux");
@@ -233,7 +245,9 @@ async fn an_upgrade_replaces_the_old_store_path() {
 async fn a_stale_removal_is_refused() {
     let backend = NullBackend::with_profile(&profile());
     let state = StateStore::open_in_memory().unwrap();
-    let recipes = Recipes { missing: Vec::new() };
+    let recipes = Recipes {
+        missing: Vec::new(),
+    };
     let engine = Engine::new(&backend, &state, profile(), &recipes);
 
     let mut plan = Plan::new(Channel::Stable, "x86_64-linux");
@@ -248,14 +262,19 @@ async fn a_stale_removal_is_refused() {
         .unwrap_err();
     assert!(matches!(error, TransactionError::StalePlan { .. }));
     assert!(error.is_user_error());
-    assert_eq!(state.history(10).unwrap()[0].status, OperationStatus::Failed);
+    assert_eq!(
+        state.history(10).unwrap()[0].status,
+        OperationStatus::Failed
+    );
 }
 
 #[tokio::test]
 async fn keeping_a_package_produces_no_profile_change() {
     let backend = NullBackend::with_profile(&profile());
     let state = StateStore::open_in_memory().unwrap();
-    let recipes = Recipes { missing: Vec::new() };
+    let recipes = Recipes {
+        missing: Vec::new(),
+    };
     let engine = Engine::new(&backend, &state, profile(), &recipes);
 
     let mut plan = Plan::new(Channel::Stable, "x86_64-linux");
@@ -275,7 +294,9 @@ async fn keeping_a_package_produces_no_profile_change() {
 async fn an_empty_plan_does_nothing_but_is_recorded() {
     let backend = NullBackend::with_profile(&profile());
     let state = StateStore::open_in_memory().unwrap();
-    let recipes = Recipes { missing: Vec::new() };
+    let recipes = Recipes {
+        missing: Vec::new(),
+    };
     let engine = Engine::new(&backend, &state, profile(), &recipes);
 
     let execution = engine
@@ -293,7 +314,9 @@ async fn removing_an_installed_package_updates_the_profile() {
     seed(&backend, FIREFOX).await;
 
     let state = StateStore::open_in_memory().unwrap();
-    let recipes = Recipes { missing: Vec::new() };
+    let recipes = Recipes {
+        missing: Vec::new(),
+    };
     let engine = Engine::new(&backend, &state, profile(), &recipes);
 
     let mut plan = Plan::new(Channel::Stable, "x86_64-linux");

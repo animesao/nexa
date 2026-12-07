@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 
 use semver::Version;
+use serde::{Deserialize, Serialize};
 
 /// One node in a resolved graph.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedNode {
     /// Package id.
     pub id: String,

@@ -4,11 +4,12 @@ use std::fmt::Write as _;
 
 use nexa_manifest::Channel;
 use semver::Version;
+use serde::{Deserialize, Serialize};
 
 use crate::graph::ResolvedNode;
 
 /// Why a package is in the plan.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InstallReason {
     /// The user named it.
     Requested,
@@ -31,7 +32,7 @@ impl InstallReason {
 }
 
 /// A change to a profile.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SystemChange {
     /// New package.
     Install {
@@ -70,7 +71,7 @@ pub enum SystemChange {
 }
 
 /// One step of a plan.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Step {
     /// A change.
     Change(SystemChange),
@@ -89,7 +90,11 @@ impl Step {
 }
 
 /// A complete plan.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Plans are serialisable because they are recorded verbatim in the operation history: a user
+/// asking "what did the upgrade on Tuesday actually do?" gets the plan that ran, not a
+/// re-resolution against today's repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plan {
     /// Channel the plan resolves against.
     pub channel: Channel,

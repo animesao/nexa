@@ -225,7 +225,11 @@ fn deps_shows_the_dependency_tree() {
     output.ok();
     // `firefox` has no runtime dependencies in the fixture repository, so the tree is its root
     // plus a note explaining why it stops there.
-    assert!(output.stdout.contains("firefox 128.0.0"), "{}", output.stdout);
+    assert!(
+        output.stdout.contains("firefox 128.0.0"),
+        "{}",
+        output.stdout
+    );
     assert!(
         output.stderr.contains("no runtime dependencies"),
         "{}",

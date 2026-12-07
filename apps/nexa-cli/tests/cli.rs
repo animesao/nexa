@@ -168,24 +168,13 @@ fn history_records_plan_and_items() {
 #[test]
 fn a_build_failure_leaves_the_profile_untouched_and_is_recorded() {
     let fixture = Fixture::new();
-    // `firefox` is in the registry but the fake refuses to build unknown attributes, so point
-    // the registry at a package whose attribute the fake does not know by using `hello` first
-    // and then installing a package whose build fails: `firefox` builds fine, so instead break
-    // the fake nix binary for one run.
     fixture.run(&["install", "hello"]).ok();
     let before = fixture.profile_paths();
     assert_eq!(before, vec![HELLO.to_string()]);
 
-    // Replace the fake with one that fails every build.
-    std::fs::write(
-        &fixture.nix,
-        "#!/bin/sh\necho 'builder exploded' >&2\nexit 1\n",
-    )
-    .unwrap();
-    let mut perms = std::fs::metadata(&fixture.nix).unwrap().permissions();
-    use std::os::unix::fs::PermissionsExt as _;
-    perms.set_mode(0o755);
-    std::fs::set_permissions(&fixture.nix, perms).unwrap();
+    // Only builds fail; every other command keeps working, which is what a broken derivation
+    // looks like in practice.
+    std::fs::write(fixture.nix_state.join("fail-build"), "").unwrap();
 
     let output = fixture.run(&["install", "firefox"]);
     output.failed();
@@ -239,9 +228,9 @@ fn verify_reports_drift_after_the_profile_changes_behind_nexa() {
     let fixture = Fixture::new();
     fixture.run(&["install", "hello"]).ok();
 
-    // Remove the package the way an older manager would: outside Nexa, so its database still
-    // believes it is installed.
-    std::fs::write(fixture.nix_state.join("profile"), "").unwrap();
+    // Damage the store behind Nexa's back: the store paths recorded during the build are no
+    // longer there, while the profile still claims them.
+    std::fs::write(fixture.nix_state.join("store"), "").unwrap();
     let output = fixture.run(&["--json", "verify"]);
     output.ok();
     let report: serde_json::Value = serde_json::from_str(&output.stdout).expect("valid JSON");
@@ -326,7 +315,7 @@ fn profile_list_and_show() {
     list.ok();
     let rows: serde_json::Value = serde_json::from_str(&list.stdout).expect("valid JSON");
     let rows = rows.as_array().expect("array");
-    assert_eq!(rows.len(), 1, "{}", list.stdout);
+    assert_eq!(rows.len(), 1, "stdout: {} stderr: {}", list.stdout, list.stderr);
     assert_eq!(rows[0]["name"], "default");
     assert_eq!(rows[0]["exists"], true);
     assert_eq!(rows[0]["packages"], 1);
@@ -359,7 +348,7 @@ fn repo_registration_is_recorded() {
     list.ok();
     let rows: serde_json::Value = serde_json::from_str(&list.stdout).expect("valid JSON");
     let rows = rows.as_array().expect("array");
-    assert_eq!(rows.len(), 1, "{}", list.stdout);
+    assert_eq!(rows.len(), 1, "stdout: {} stderr: {}", list.stdout, list.stderr);
     assert_eq!(rows[0]["id"], "community-test");
     assert_eq!(rows[0]["kind"], "community");
     assert_eq!(rows[0]["channels"][0], "testing");

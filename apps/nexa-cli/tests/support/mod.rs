@@ -70,6 +70,10 @@ case "$cmd" in
     echo '[{"path":"@FIREFOX_128@","nar_size":4096}]'
     ;;
   build)
+    if [ -f "$state/fail-build" ]; then
+      echo "error: builder for '/nix/store/00000000000000000000000000000000-x.drv' failed with exit code 1" >&2
+      exit 1
+    fi
     installable=""
     for arg in "$@"; do installable="$arg"; done
     attr="${installable##*#}"

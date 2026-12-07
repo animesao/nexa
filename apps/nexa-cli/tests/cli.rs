@@ -201,7 +201,8 @@ fn a_build_failure_leaves_the_profile_untouched_and_is_recorded() {
     let all = rows.as_array().expect("array");
     let latest = &all[0];
     assert_eq!(
-        latest["status"], "failed",
+        latest["status"],
+        "failed",
         "history: {}",
         serde_json::to_string_pretty(&rows).unwrap_or_default()
     );

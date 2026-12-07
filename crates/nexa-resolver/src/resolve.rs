@@ -211,7 +211,6 @@ impl<'r, 'a> Walk<'r, 'a> {
         debug!(id = %request.id, version = %entry.version, "resolved");
         Ok(())
     }
-
 }
 
 /// Resolver over one registry.

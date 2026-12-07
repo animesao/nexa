@@ -146,8 +146,6 @@ pub fn build_outputs(json: &str) -> Result<Vec<StorePath>, BackendError> {
     struct BuildResult {
         #[serde(default)]
         outputs: std::collections::BTreeMap<String, String>,
-        #[serde(default)]
-        drv_path: Option<String>,
     }
     let results: Vec<BuildResult> =
         serde_json::from_str(json).map_err(|e| parse_error("nix build", e))?;

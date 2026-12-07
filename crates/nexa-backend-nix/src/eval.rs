@@ -7,17 +7,6 @@ use serde::Deserialize;
 use crate::commands::NixBackend;
 use crate::installable::Installable;
 
-/// Response of a NixOS module's search, used by system-scope discovery.
-#[derive(Debug, Clone, Deserialize)]
-pub struct ModuleSearchHit {
-    /// Attribute name.
-    pub attr: String,
-    /// Package name.
-    pub name: Option<String>,
-    /// Package version.
-    pub version: Option<String>,
-}
-
 impl NixBackend {
     /// Evaluate `<flake>#<attr>.{name,version,meta.description}`.
     ///

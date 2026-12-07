@@ -58,9 +58,9 @@ impl NixBackend {
 
     /// Run a command that must succeed.
     async fn run(&self, runner: ProcessRunner) -> Result<nexa_backend::CommandOutcome> {
-        let display = runner.display();
+        let command_line = runner.display();
         let outcome = runner.run().await?;
-        debug!(command = %display, elapsed_ms = outcome.duration.as_millis(), "nix command finished");
+        debug!(command = %command_line, elapsed_ms = outcome.duration.as_millis(), "nix command finished");
         Ok(outcome)
     }
 

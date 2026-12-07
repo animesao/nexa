@@ -132,10 +132,10 @@ esac
         .replace("@STORE_B@", STORE_B);
         // Safe against `ETXTBSY` because the whole test holds `SERIAL`: no other test thread
         // can `fork` (and inherit this file's write descriptor) between the write and the exec.
-        std::fs::write(&script, body).expect("write fake nix");
-        let mut perms = std::fs::metadata(&script).expect("stat").permissions();
+        fs::write(&script, body).expect("write fake nix");
+        let mut perms = fs::metadata(&script).expect("stat").permissions();
         perms.set_mode(0o755);
-        std::fs::set_permissions(&script, perms).expect("chmod");
+        fs::set_permissions(&script, perms).expect("chmod");
         Self {
             dir,
             log,
@@ -151,7 +151,7 @@ esac
     }
 
     fn log(&self) -> BTreeMap<usize, String> {
-        std::fs::read_to_string(&self.log)
+        fs::read_to_string(&self.log)
             .unwrap_or_default()
             .lines()
             .enumerate()

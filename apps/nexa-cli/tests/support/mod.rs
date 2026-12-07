@@ -20,6 +20,41 @@ use std::process::Command;
 pub const FIREFOX_128: &str = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-firefox-128.0.0";
 /// Second store path the fake hands out (firefox 129).
 pub const FIREFOX_129: &str = "/nix/store/1b2c3d4f5g6h7j8k9l0m1n2p3q4r5s6v-firefox-129.0.0";
+/// A manifest for the signed repository the CLI tests sync.
+pub const SIGNED_MANIFEST: &str = r#"schema = 1
+
+[package]
+id = "greeter"
+name = "Greeter"
+version = "2.0.0"
+description = "Greets people, verifiably."
+license = "MIT"
+
+[compatibility]
+systems = ["x86_64-linux"]
+
+[repository]
+channel = "stable"
+
+[build]
+flake = "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7"
+attribute = "greeter"
+
+[metadata]
+maintainer = "Test Maintainer"
+"#;
+
+/// A signed repository built for a test.
+#[derive(Debug, Clone)]
+pub struct SignedRepository {
+    /// `file://` URL to register.
+    pub url: String,
+    /// Root key fingerprint to pin.
+    pub fingerprint: String,
+    /// Directory holding the repository tree.
+    pub root: PathBuf,
+}
+
 /// Store path for hello.
 pub const HELLO: &str = "/nix/store/2c3d4f5g6h7j8k9l0m1n2p3q4r5s6v0x-hello-1.0.0";
 
@@ -192,6 +227,8 @@ pub struct Fixture {
     pub nix_state: PathBuf,
     /// Configuration file.
     pub config: PathBuf,
+    /// Root of the throwaway environment, for tests that build extra fixtures.
+    pub root: PathBuf,
 }
 
 impl Fixture {
@@ -249,6 +286,55 @@ command_timeout_secs = 60
             nix,
             nix_state,
             config,
+            root: root.to_path_buf(),
+        }
+    }
+
+    /// Rewrite the configuration file with `extra` appended.
+    ///
+    /// Used by tests that need a different package source (a signed repository instead of the
+    /// unsigned fixture registry) without duplicating the environment setup.
+    pub fn append_config(&self, extra: &str) {
+        let current = std::fs::read_to_string(&self.config).expect("read config");
+        std::fs::write(&self.config, format!("{current}{extra}")).expect("write config");
+    }
+
+    /// Build a signed repository inside this environment and return its URL and fingerprint.
+    ///
+    /// The repository is created with the publishing pipeline, so what the tests sync is what
+    /// `nexa publish` produces, not a hand-written approximation of it.
+    pub fn signed_repository(&self) -> SignedRepository {
+        let root = self.root.join("signed");
+        let keys = nexa_signing::keys::KeySet::generate().unwrap();
+        let repository = nexa_publish_core::repo::Repository::create(
+            &root,
+            "nexa-signed",
+            "Nexa Signed Test",
+            nexa_repository::index::RepositoryKind::Local,
+            "https://example.invalid/nexa-signed/",
+            &[nexa_manifest::Channel::Stable],
+        )
+        .unwrap();
+        nexa_publish_core::pipeline::publish(
+            &keys,
+            &nexa_publish_core::pipeline::PublishRequest {
+                repository: &repository,
+                manifest_text: SIGNED_MANIFEST,
+                channel: nexa_manifest::Channel::Stable,
+                published_by: "test".into(),
+                outputs: Vec::new(),
+                derivation: None,
+            },
+            &nexa_signing::ExpiryPolicy::default(),
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(root.join("metadata/root.json")).unwrap();
+        let signed: nexa_security::tuf::Signed<nexa_security::tuf::RootPayload> =
+            serde_json::from_str(&text).unwrap();
+        SignedRepository {
+            url: format!("file://{}", root.display()),
+            fingerprint: nexa_repository::trust::root_fingerprint(&signed.signed),
+            root,
         }
     }
 

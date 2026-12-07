@@ -73,7 +73,7 @@ pub fn publish(
 
     if request.channel != manifest.repository.channel {
         return Err(PublishError::Refused {
-            id: validated.id.clone(),
+            id: manifest.package.id.to_string(),
             reason: format!(
                 "the manifest declares channel `{}` but publication was requested for `{}`",
                 manifest.repository.channel.as_str(),
@@ -99,7 +99,7 @@ pub fn publish(
         outputs: request.outputs.clone(),
         locked_inputs: manifest.build.locked_inputs.clone(),
         license: manifest.package.license.to_string(),
-        maintainer: manifest.metadata.maintainer.clone(),
+        maintainer: manifest.metadata.maintainer,
         published_by: request.published_by.clone(),
         published_at: Utc::now(),
     };
@@ -335,7 +335,7 @@ pub fn describe(manifest_text: &str) -> Result<(Validated, PackageEntry), Publis
         artefact_path: None,
         artefact_sha256: None,
         artefact_size: None,
-        summary: Some(manifest.package.description.clone()),
+        summary: Some(manifest.package.description),
         extra: std::collections::BTreeMap::new(),
         published_at: Some(Utc::now()),
     };

@@ -48,7 +48,7 @@ pub use manifest::{
     Package, RepositorySection, Source, SourceKind,
 };
 pub use schema::{SUPPORTED_SCHEMA, SchemaVersion};
-pub use validate::{ValidationOutcome, validate};
+pub use validate::{ValidationOutcome, deps_of, validate};
 
 /// Canonical file name of a Nexa package manifest.
 pub const MANIFEST_FILE_NAME: &str = "package.toml";

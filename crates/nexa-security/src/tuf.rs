@@ -551,9 +551,6 @@ mod tests {
     struct Fixture {
         root: Signed<RootPayload>,
         root_key: SigningKey,
-        timestamp_key: SigningKey,
-        snapshot_key: SigningKey,
-        targets_key: SigningKey,
     }
 
     fn key_entry(key: &SigningKey) -> KeyEntry {

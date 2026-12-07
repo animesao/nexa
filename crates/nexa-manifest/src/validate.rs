@@ -416,20 +416,6 @@ fn capitalise(text: &str) -> String {
     })
 }
 
-/// Convenience used by `nexa-build`: check the manifest's id matches its directory name.
-#[must_use]
-pub fn id_matches_directory(id: &str, dir: &std::path::Path) -> bool {
-    dir.file_name().and_then(|n| n.to_str()) == Some(id)
-}
-
-/// Dependency edges of a given kind.
-pub fn deps_of<'a>(
-    manifest: &'a Manifest,
-    kind: DependencyKind,
-) -> impl Iterator<Item = &'a Dependency> {
-    manifest.dependencies.iter().filter(move |d| d.kind == kind)
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(

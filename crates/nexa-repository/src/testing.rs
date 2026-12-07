@@ -284,6 +284,143 @@ maintainer = "Nexa Test"
 categories = ["development"]
 "#
     );
+    // Emit dependency tables *before* [metadata]: TOML keys after a table header belong to
+    // that table, so appending them at the end would put them under [metadata].
+    let metadata_header = text.find("[metadata]").unwrap_or(text.len());
+    let mut dependency_tables = String::new();
+    for (dep_id, kind, requirement) in dependencies.iter().chain(conflicts.iter()) {
+        let kind = match kind {
+            DependencyKind::Runtime => "runtime",
+            DependencyKind::Build => "build",
+            DependencyKind::Optional => "optional",
+            DependencyKind::Conflict => "conflict",
+        };
+        let mut table = format!("[[dependencies]]\nid = \"{dep_id}\"\nkind = \"{kind}\"\n");
+        if let Some(requirement) = requirement {
+            table.push_str(&format!("version = \"{requirement}\"\n"));
+        }
+        table.push('\n');
+        dependency_tables.push_str(&table);
+    }
+    text.insert_str(metadata_header, &dependency_tables);
+
+    let relative = format!("{channel}/{id}/{version}/package.toml");
+    let path = root.join(&relative);
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("package dir");
+    std::fs::write(&path, &text).expect("write manifest");
+
+    let summary = text
+        .lines()
+        .find(|line| line.starts_with("description = "))
+        .map(|line| {
+            line.trim_start_matches("description = \"")
+                .trim_end_matches('"')
+                .to_string()
+        });
+
+    PackageEntry {
+        id: id.to_string(),
+        version: version.parse().expect("semver"),
+        systems: vec!["x86_64-linux".into(), "aarch64-linux".into()],
+        manifest_sha256: Digest::sha256(text.as_bytes()).to_string(),
+        manifest_path: relative,
+        artefact_path: None,
+        artefact_sha256: None,
+        artefact_size: None,
+        summary,
+        extra: BTreeMap::new(),
+        published_at: Some(Utc::now()),
+    }
+}
+
+/// Append a manifest to the fixture repository and refresh both indexes.
+///
+/// The fixture is the shared contract test bed for the resolver and transaction tests, so
+/// this helper is part of the (doc-hidden) public surface of the crate.
+pub fn write_manifest(
+    repo: &FixtureRepo,
+    id: &str,
+    version: &str,
+    channel: &str,
+    systems: &[&str],
+    dependencies: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
+    conflicts: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
+) {
+    write_manifest_inner(
+        repo,
+        id,
+        version,
+        channel,
+        systems,
+        dependencies,
+        conflicts,
+        None,
+    );
+}
+
+/// Append a manifest with an explicit build flake (used to test reproducibility checks).
+pub fn write_manifest_with_flake(repo: &FixtureRepo, id: &str, version: &str, flake: &str) {
+    write_manifest_inner(
+        repo,
+        id,
+        version,
+        "stable",
+        &["x86_64-linux"],
+        &[],
+        &[],
+        Some(flake),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_manifest_inner(
+    repo: &FixtureRepo,
+    id: &str,
+    version: &str,
+    channel: &str,
+    systems: &[&str],
+    dependencies: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
+    conflicts: &[(&str, nexa_manifest::DependencyKind, Option<&str>)],
+    flake: Option<&str>,
+) {
+    use nexa_manifest::DependencyKind;
+
+    let flake = flake.map_or(
+        "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7".to_string(),
+        ToString::to_string,
+    );
+    // Nix attribute paths use underscores, package ids use hyphens.
+    let attribute = id.replace('-', "_");
+    let systems_toml = systems
+        .iter()
+        .map(|s| format!("\"{s}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut text = format!(
+        r#"schema = 1
+
+[package]
+id = "{id}"
+name = "{id}"
+version = "{version}"
+description = "Fixture package {id}"
+license = "MIT"
+
+[compatibility]
+systems = [{systems_toml}]
+
+[repository]
+channel = "{channel}"
+
+[build]
+flake = "{flake}"
+attribute = "{attribute}"
+
+[metadata]
+maintainer = "Nexa Test"
+categories = ["development"]
+"#
+    );
     for (dep_id, kind, requirement) in dependencies.iter().chain(conflicts.iter()) {
         let kind = match kind {
             DependencyKind::Runtime => "runtime",

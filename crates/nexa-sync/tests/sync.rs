@@ -204,10 +204,7 @@ async fn the_copy_holds_the_verified_metadata_documents() {
     // while the repository publishes the signed envelope.
     let local = std::fs::read(copy.directory().join("metadata/root.json")).unwrap();
     let local: RootPayload = serde_json::from_slice(&local).unwrap();
-    assert_eq!(
-        root_fingerprint(&local),
-        published.fingerprint()
-    );
+    assert_eq!(root_fingerprint(&local), published.fingerprint());
 }
 
 #[tokio::test]

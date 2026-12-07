@@ -26,14 +26,27 @@ use nexa_backend_nix::{NixBackend, NixConfig};
 const STORE_A: &str = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-firefox-128.0.0";
 const STORE_B: &str = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-hello-2.12.1";
 
+/// Serialises the tests in this binary.
+///
+/// Exec'ing a file fails with `ETXTBSY` if *any* process holds it open for writing, and a
+/// `fork` in another thread inherits that descriptor across the fork/exec window. Writing the
+/// fake script and spawning it are therefore done under one lock per test, so no test can fork
+/// while another is writing its script.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Writes a `nix` script that answers each subcommand from canned output and logs argv.
 struct FakeNix {
     dir: tempfile::TempDir,
     log: PathBuf,
+    // Dropped when the test ends, releasing the lock.
+    _serial: std::sync::MutexGuard<'static, ()>,
 }
 
 impl FakeNix {
     fn new() -> Self {
+        let serial = SERIAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let dir = tempfile::tempdir().expect("tempdir");
         let script = dir.path().join("nix");
         let log = dir.path().join("argv.log");
@@ -116,39 +129,22 @@ esac
         .replace("@DIR@", &dir.path().display().to_string())
         .replace("@STORE_A@", STORE_A)
         .replace("@STORE_B@", STORE_B);
-        // Write to a staging path and rename into place: exec must never observe a file that
-        // is still open for writing (a concurrent `fork` in another test thread would make the
-        // kernel return ETXTBSY), and a rename hands the exec a fresh, closed inode.
-        let staging = dir.path().join("nix.staging");
-        std::fs::write(&staging, body).expect("write fake nix");
-        let mut perms = std::fs::metadata(&staging).expect("stat").permissions();
+        // Safe against `ETXTBSY` because the whole test holds `SERIAL`: no other test thread
+        // can `fork` (and inherit this file's write descriptor) between the write and the exec.
+        std::fs::write(&script, body).expect("write fake nix");
+        let mut perms = std::fs::metadata(&script).expect("stat").permissions();
         perms.set_mode(0o755);
-        std::fs::set_permissions(&staging, perms).expect("chmod");
-        std::fs::rename(&staging, &script).expect("install fake nix");
-        Self { dir, log }
-    }
-
-    /// Initialise the `nix` command.
-    ///
-    /// Calling `sh script` would leave the path as a *script* to `/bin/sh`, and on Linux a
-    /// script handed to an interpreter is opened read-only, so this is safe; but returning the
-    /// script path itself means every exec of the fake goes through the kernel's `ETXTBSY`
-    /// window. Instead the script is copied once to a fresh inode and the copy is exec'd, so a
-    /// concurrent `fork` in another test thread cannot observe a half-written file.
-    fn exec(&self) -> PathBuf {
-        let target = self.dir.path().join("nix.bin");
-        if std::fs::metadata(&target).is_err() {
-            std::fs::copy(self.dir.path().join("nix"), &target).expect("copy fake nix");
-            let mut perms = std::fs::metadata(&target).expect("stat").permissions();
-            perms.set_mode(0o755);
-            std::fs::set_permissions(&target, perms).expect("chmod");
+        std::fs::set_permissions(&script, perms).expect("chmod");
+        Self {
+            dir,
+            log,
+            _serial: serial,
         }
-        target
     }
 
     fn backend(&self) -> NixBackend {
         NixBackend::new(NixConfig {
-            binary: self.exec().display().to_string(),
+            binary: self.dir.path().join("nix").display().to_string(),
             ..NixConfig::default()
         })
     }

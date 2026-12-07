@@ -130,10 +130,7 @@ impl Repository {
     /// # Errors
     /// [`PublishError::Missing`] when the channel is not served, or a parse error.
     pub fn channel_index(&self, channel: Channel) -> Result<ChannelIndex, PublishError> {
-        let path = self
-            .root
-            .join(channel.as_str())
-            .join("index.json");
+        let path = self.root.join(channel.as_str()).join("index.json");
         if !path.exists() {
             return Err(PublishError::Missing {
                 path,

@@ -17,7 +17,7 @@ use chrono::Utc;
 use nexa_manifest::Channel;
 use nexa_publish_core::pipeline::{PublishRequest, promote, publish};
 use nexa_publish_core::repo::Repository;
-use nexa_publish_core::{PublishError, Publication};
+use nexa_publish_core::{Publication, PublishError};
 use nexa_repository::LocalRegistry;
 use nexa_repository::index::RepositoryKind;
 use nexa_security::tuf::{self, TrustedVersions};
@@ -91,7 +91,13 @@ fn a_published_package_is_readable_by_a_client() {
     let keys = KeySet::generate().unwrap();
     let repo = repository(dir.path());
 
-    let outcome = publish_to(&keys, &repo, &manifest("1.0.0", "testing"), Channel::Testing).unwrap();
+    let outcome = publish_to(
+        &keys,
+        &repo,
+        &manifest("1.0.0", "testing"),
+        Channel::Testing,
+    )
+    .unwrap();
     assert!(outcome.changed);
     assert_eq!(outcome.channel, Channel::Testing);
 
@@ -110,7 +116,13 @@ fn publishing_signs_metadata_that_the_verifier_accepts() {
     let dir = tempfile::tempdir().unwrap();
     let keys = KeySet::generate().unwrap();
     let repo = repository(dir.path());
-    publish_to(&keys, &repo, &manifest("1.0.0", "testing"), Channel::Testing).unwrap();
+    publish_to(
+        &keys,
+        &repo,
+        &manifest("1.0.0", "testing"),
+        Channel::Testing,
+    )
+    .unwrap();
 
     let read = |name: &str| {
         let text = std::fs::read_to_string(dir.path().join("metadata").join(name)).unwrap();
@@ -153,7 +165,10 @@ fn republishing_identical_content_is_a_no_op() {
     let text = manifest("1.0.0", "testing");
     publish_to(&keys, &repo, &text, Channel::Testing).unwrap();
     let second = publish_to(&keys, &repo, &text, Channel::Testing).unwrap();
-    assert!(!second.changed, "an identical republication changes nothing");
+    assert!(
+        !second.changed,
+        "an identical republication changes nothing"
+    );
 }
 
 #[test]
@@ -161,7 +176,13 @@ fn replacing_a_published_version_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let keys = KeySet::generate().unwrap();
     let repo = repository(dir.path());
-    publish_to(&keys, &repo, &manifest("1.0.0", "testing"), Channel::Testing).unwrap();
+    publish_to(
+        &keys,
+        &repo,
+        &manifest("1.0.0", "testing"),
+        Channel::Testing,
+    )
+    .unwrap();
 
     // Same id and version, different bytes: this is how an attacker with a signing key would
     // serve new code under a version users already trust.
@@ -178,7 +199,13 @@ fn promotion_moves_the_package_without_changing_its_bytes() {
     let dir = tempfile::tempdir().unwrap();
     let keys = KeySet::generate().unwrap();
     let repo = repository(dir.path());
-    publish_to(&keys, &repo, &manifest("1.0.0", "testing"), Channel::Testing).unwrap();
+    publish_to(
+        &keys,
+        &repo,
+        &manifest("1.0.0", "testing"),
+        Channel::Testing,
+    )
+    .unwrap();
 
     let before = Publication::load(dir.path(), "hello", "1.0.0").unwrap();
     let outcome = promote(
@@ -203,8 +230,22 @@ fn promotion_moves_the_package_without_changing_its_bytes() {
 
     // Both channel indexes now name it, and the client sees one entry per channel.
     let registry = LocalRegistry::open(dir.path()).unwrap();
-    assert!(registry.channel_index(Channel::Stable).unwrap().packages.len() == 1);
-    assert!(registry.channel_index(Channel::Testing).unwrap().packages.len() == 1);
+    assert!(
+        registry
+            .channel_index(Channel::Stable)
+            .unwrap()
+            .packages
+            .len()
+            == 1
+    );
+    assert!(
+        registry
+            .channel_index(Channel::Testing)
+            .unwrap()
+            .packages
+            .len()
+            == 1
+    );
 }
 
 #[test]
@@ -230,8 +271,8 @@ fn a_manifest_for_the_wrong_channel_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let keys = KeySet::generate().unwrap();
     let repo = repository(dir.path());
-    let error = publish_to(&keys, &repo, &manifest("1.0.0", "stable"), Channel::Testing)
-        .unwrap_err();
+    let error =
+        publish_to(&keys, &repo, &manifest("1.0.0", "stable"), Channel::Testing).unwrap_err();
     assert!(
         error.to_string().contains("declares channel"),
         "unexpected error: {error}"
@@ -243,7 +284,13 @@ fn a_tampered_manifest_is_detected_before_signing() {
     let dir = tempfile::tempdir().unwrap();
     let keys = KeySet::generate().unwrap();
     let repo = repository(dir.path());
-    publish_to(&keys, &repo, &manifest("1.0.0", "testing"), Channel::Testing).unwrap();
+    publish_to(
+        &keys,
+        &repo,
+        &manifest("1.0.0", "testing"),
+        Channel::Testing,
+    )
+    .unwrap();
 
     // Edit the stored manifest after the index recorded its digest.
     let path = dir.path().join("packages/hello/1.0.0/package.toml");
@@ -254,11 +301,14 @@ fn a_tampered_manifest_is_detected_before_signing() {
     let registry = LocalRegistry::open(dir.path()).unwrap();
     let (_, entry) = registry.search("hello", None)[0];
     let (_, entry) = (entry.clone(), entry);
-    assert!(registry.manifest(&entry).is_err(), "a swapped manifest must fail its digest");
+    assert!(
+        registry.manifest(&entry).is_err(),
+        "a swapped manifest must fail its digest"
+    );
 
     // …and so does the publisher, before it signs a lie.
-    let error = nexa_publish_core::pipeline::resign(&keys, &repo, &ExpiryPolicy::default())
-        .unwrap_err();
+    let error =
+        nexa_publish_core::pipeline::resign(&keys, &repo, &ExpiryPolicy::default()).unwrap_err();
     assert!(
         error.to_string().contains("changed on disk"),
         "unexpected error: {error}"
@@ -271,8 +321,20 @@ fn each_publication_advances_the_metadata_versions() {
     let keys = KeySet::generate().unwrap();
     let repo = repository(dir.path());
 
-    let first = publish_to(&keys, &repo, &manifest("1.0.0", "testing"), Channel::Testing).unwrap();
-    let second = publish_to(&keys, &repo, &manifest("1.1.0", "testing"), Channel::Testing).unwrap();
+    let first = publish_to(
+        &keys,
+        &repo,
+        &manifest("1.0.0", "testing"),
+        Channel::Testing,
+    )
+    .unwrap();
+    let second = publish_to(
+        &keys,
+        &repo,
+        &manifest("1.1.0", "testing"),
+        Channel::Testing,
+    )
+    .unwrap();
 
     assert_eq!(first.metadata.targets, Some(1));
     assert_eq!(
@@ -290,11 +352,19 @@ fn one_file_serves_a_repository_and_nothing_else_is_trusted() {
     let dir = tempfile::tempdir().unwrap();
     let keys = KeySet::generate().unwrap();
     let repo = repository(dir.path());
-    publish_to(&keys, &repo, &manifest("1.0.0", "testing"), Channel::Testing).unwrap();
+    publish_to(
+        &keys,
+        &repo,
+        &manifest("1.0.0", "testing"),
+        Channel::Testing,
+    )
+    .unwrap();
 
     let targets: nexa_security::tuf::Signed<nexa_security::tuf::TargetsPayload> =
-        serde_json::from_str(&std::fs::read_to_string(dir.path().join("metadata/targets.json")).unwrap())
-            .unwrap();
+        serde_json::from_str(
+            &std::fs::read_to_string(dir.path().join("metadata/targets.json")).unwrap(),
+        )
+        .unwrap();
     let pinned: Vec<&String> = targets.signed.targets.keys().collect();
 
     for required in [

@@ -20,9 +20,7 @@ pub mod repo;
 pub mod validate;
 
 pub use error::PublishError;
-pub use pipeline::{
-    PublishRequest, PublicationOutcome, describe, promote, publish, resign,
-};
+pub use pipeline::{PublicationOutcome, PublishRequest, describe, promote, publish, resign};
 pub use record::{Publication, PublishedOutput};
 pub use repo::Repository;
 pub use validate::{TARGET_SYSTEMS, Validated, validate};

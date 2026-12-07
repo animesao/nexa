@@ -200,7 +200,8 @@ pub fn resign(
 
     // The descriptor itself is a target: a client must not accept a substituted base URL.
     let descriptor_path = repository.root().join("repository.json");
-    let descriptor_bytes = std::fs::read(&descriptor_path).map_err(crate::error::io(&descriptor_path))?;
+    let descriptor_bytes =
+        std::fs::read(&descriptor_path).map_err(crate::error::io(&descriptor_path))?;
     targets.push(target_entry(
         "repository.json",
         &descriptor_bytes,
@@ -209,10 +210,7 @@ pub fn resign(
 
     for channel in &descriptor.channels {
         let index = repository.channel_index(*channel)?;
-        let path = repository
-            .root()
-            .join(channel.as_str())
-            .join("index.json");
+        let path = repository.root().join(channel.as_str()).join("index.json");
         let bytes = std::fs::read(&path).map_err(crate::error::io(&path))?;
         targets.push(target_entry(
             &format!("{}/index.json", channel.as_str()),
@@ -270,7 +268,10 @@ fn previous_versions(repository: &Repository) -> TrustedVersions {
         ("snapshot", &mut versions.snapshot),
         ("timestamp", &mut versions.timestamp),
     ] {
-        let path = repository.root().join("metadata").join(format!("{name}.json"));
+        let path = repository
+            .root()
+            .join("metadata")
+            .join(format!("{name}.json"));
         if let Ok(text) = std::fs::read_to_string(&path)
             && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
             && let Some(version) = value.get("signed").and_then(|s| s.get("version"))
@@ -341,7 +342,13 @@ pub fn channel_summary(
 /// [`PublishError::Missing`] when the directory is not a repository and `create` is false.
 pub fn require_repository(
     dir: &Path,
-    create: Option<(&str, &str, nexa_repository::index::RepositoryKind, &str, &[Channel])>,
+    create: Option<(
+        &str,
+        &str,
+        nexa_repository::index::RepositoryKind,
+        &str,
+        &[Channel],
+    )>,
 ) -> Result<Repository, PublishError> {
     match create {
         Some((id, name, kind, url, channels)) => {

@@ -253,7 +253,11 @@ pub fn resign(
     // id twice; the digest is identical, so keeping the first is keeping the file's identity.
     targets.sort_by(|left, right| left.id.cmp(&right.id));
     targets.dedup_by(|next, kept| {
-        debug_assert_eq!(next.sha256, kept.sha256, "two channels disagree about {}", kept.id);
+        debug_assert_eq!(
+            next.sha256, kept.sha256,
+            "two channels disagree about {}",
+            kept.id
+        );
         next.id == kept.id
     });
 

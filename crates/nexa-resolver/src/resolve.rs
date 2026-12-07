@@ -575,5 +575,4 @@ mod tests {
         let (installs, upgrades, removals) = plan.summary();
         assert_eq!((installs, upgrades, removals), (1, 0, 0));
     }
-
 }

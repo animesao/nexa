@@ -124,7 +124,7 @@ impl MetadataCache {
                 ),
             });
         }
-        self.evict_until(self.limit_bytes.saturating_sub(body.len() as u64))?;
+        self.evict_until(self.limit_bytes.saturating_sub(body.len() as u64));
 
         let key = Self::key(url);
         let entry = CacheEntryMeta {
@@ -195,11 +195,11 @@ impl MetadataCache {
         out
     }
 
-    fn evict_until(&self, budget: u64) -> Result<(), RepositoryError> {
+    fn evict_until(&self, budget: u64) {
         let mut entries = self.entries();
         let mut total: u64 = entries.iter().map(|(_, size)| *size).sum();
         if total <= budget {
-            return Ok(());
+            return;
         }
         entries.sort_by_key(|(path, _)| {
             std::fs::metadata(path)
@@ -216,7 +216,6 @@ impl MetadataCache {
                 std::fs::remove_file(sidecar).ok();
             }
         }
-        Ok(())
     }
 
     /// Root directory.

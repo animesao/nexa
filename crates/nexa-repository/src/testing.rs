@@ -71,7 +71,9 @@ categories = ["development"]
 /// A throwaway repository in a temporary directory.
 #[derive(Debug)]
 pub struct FixtureRepo {
-    dir: tempfile::TempDir,
+    root: PathBuf,
+    // Kept alive for the lifetime of the fixture when the repository is temporary.
+    _dir: Option<tempfile::TempDir>,
 }
 
 impl Default for FixtureRepo {
@@ -85,7 +87,27 @@ impl FixtureRepo {
     #[must_use]
     pub fn new() -> Self {
         let dir = tempfile::tempdir().expect("temporary directory");
-        let root = dir.path();
+        let root = dir.path().to_path_buf();
+        Self::populate(&root);
+        Self {
+            root,
+            _dir: Some(dir),
+        }
+    }
+
+    /// Materialise the same fixture at an explicit directory.
+    ///
+    /// The caller owns the directory, so nothing is deleted when the fixture is dropped. Used by
+    /// integration tests that run a separate process against the registry.
+    #[must_use]
+    pub fn new_at(root: impl AsRef<Path>) -> Self {
+        let root = root.as_ref().to_path_buf();
+        std::fs::create_dir_all(&root).expect("fixture root");
+        Self::populate(&root);
+        Self { root, _dir: None }
+    }
+
+    fn populate(root: &Path) {
 
         let mut stable = ChannelIndex {
             format: 1,
@@ -136,14 +158,12 @@ impl FixtureRepo {
             .expect("write index");
         }
         std::fs::write(root.join("stable").join("README.md"), "fixture\n").ok();
-
-        Self { dir }
     }
 
     /// The repository root.
     #[must_use]
     pub fn path(&self) -> &Path {
-        self.dir.path()
+        &self.root
     }
 
     /// Path of a file inside the repository.

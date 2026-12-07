@@ -1,0 +1,287 @@
+//! End-to-end tests through the real `nexa` binary.
+//!
+//! These run the actual process against a registry on disk and a stateful scripted `nix`, so
+//! they cover argument parsing, configuration, repository reads, resolution, the transaction
+//! engine, the backend adapter's argv and history - the whole path a user takes.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod support;
+
+use support::{Fixture, FIREFOX_128, HELLO};
+
+#[test]
+fn search_finds_packages_and_reports_nothing_as_a_note() {
+    let fixture = Fixture::new();
+
+    let output = fixture.run(&["search", "fire"]);
+    output.ok();
+    assert!(output.stdout.contains("firefox"), "{}", output.stdout);
+    assert!(output.stdout.contains("128.0.0"), "{}", output.stdout);
+
+    let empty = fixture.run(&["search", "doesnotexist"]);
+    empty.ok();
+    assert!(empty.stdout.is_empty(), "{}", empty.stdout);
+    assert!(empty.stderr.contains("no package matches"), "{}", empty.stderr);
+}
+
+#[test]
+fn search_json_is_machine_readable() {
+    let fixture = Fixture::new();
+    let output = fixture.run(&["--json", "search", "hello"]);
+    output.ok();
+    let parsed: serde_json::Value = serde_json::from_str(&output.stdout).expect("valid JSON");
+    let hits = parsed.as_array().expect("array");
+    assert_eq!(hits.len(), 1, "{}", output.stdout);
+    assert_eq!(hits[0]["id"], "hello");
+    assert_eq!(hits[0]["channel"], "stable");
+}
+
+#[test]
+fn info_shows_the_manifest_fields() {
+    let fixture = Fixture::new();
+    let output = fixture.run(&["info", "firefox"]);
+    output.ok();
+    for expected in ["firefox", "128.0.0", "MPL-2.0", "x86_64-linux", "github:NixOS", "stable"] {
+        assert!(
+            output.stdout.contains(expected),
+            "missing `{expected}`:\n{}",
+            output.stdout
+        );
+    }
+
+    let json = fixture.run(&["--json", "info", "firefox"]);
+    json.ok();
+    let parsed: serde_json::Value = serde_json::from_str(&json.stdout).expect("valid JSON");
+    assert_eq!(parsed["id"], "firefox");
+    assert_eq!(parsed["license"], "MPL-2.0");
+    assert_eq!(parsed["build"]["attribute"], "firefox");
+}
+
+#[test]
+fn info_reports_an_unknown_package() {
+    let fixture = Fixture::new();
+    let output = fixture.run(&["info", "notapackage"]);
+    output.failed();
+    assert!(output.stderr.contains("no package"), "{}", output.stderr);
+}
+
+#[test]
+fn a_dry_run_installs_nothing() {
+    let fixture = Fixture::new();
+    let output = fixture.run(&["install", "hello", "--dry-run"]);
+    output.ok();
+    assert!(output.stdout.contains("install"), "{}", output.stdout);
+    assert!(fixture.profile_paths().is_empty());
+    // The dry run is still recorded.
+    let history = fixture.run(&["history"]);
+    history.ok();
+    assert!(history.stdout.contains("install"), "{}", history.stdout);
+}
+
+#[test]
+fn install_then_list_then_remove() {
+    let fixture = Fixture::new();
+
+    let install = fixture.run(&["install", "hello"]);
+    install.ok();
+    assert_eq!(fixture.profile_paths(), vec![HELLO.to_string()]);
+    assert!(install.stdout.contains("generation 1 active"), "{}", install.stdout);
+
+    let list = fixture.run(&["list"]);
+    list.ok();
+    assert!(list.stdout.contains("hello"), "{}", list.stdout);
+
+    let verify = fixture.run(&["verify"]);
+    verify.ok();
+    assert!(verify.stdout.contains("1 path(s) verified"), "{}", verify.stdout);
+
+    let remove = fixture.run(&["remove", "hello"]);
+    remove.ok();
+    assert!(fixture.profile_paths().is_empty(), "{:?}", fixture.profile_paths());
+
+    let list = fixture.run(&["list"]);
+    list.ok();
+    assert!(list.stderr.contains("is empty"), "{}", list.stderr);
+
+    // Removing again is an error, not a silent success.
+    let again = fixture.run(&["remove", "hello"]);
+    again.failed();
+    assert!(again.stderr.contains("not installed"), "{}", again.stderr);
+}
+
+#[test]
+fn history_records_plan_and_items() {
+    let fixture = Fixture::new();
+    fixture.run(&["install", "hello"]).ok();
+
+    let history = fixture.run(&["--json", "history"]);
+    history.ok();
+    let rows: serde_json::Value = serde_json::from_str(&history.stdout).expect("valid JSON");
+    let first = &rows.as_array().expect("array")[0];
+    assert_eq!(first["kind"], "install");
+    assert_eq!(first["status"], "succeeded");
+    assert_eq!(first["generation_after"], 1);
+
+    let id = first["id"].as_i64().expect("id");
+    let detail = fixture.run(&["--json", "history", "--show", &id.to_string()]);
+    detail.ok();
+    let detail: serde_json::Value = serde_json::from_str(&detail.stdout).expect("valid JSON");
+    assert_eq!(detail["items"][0]["package"], "hello");
+    assert_eq!(detail["items"][0]["status"], "installed");
+}
+
+#[test]
+fn a_build_failure_leaves_the_profile_untouched_and_is_recorded() {
+    let fixture = Fixture::new();
+    // `firefox` is in the registry but the fake refuses to build unknown attributes, so point
+    // the registry at a package whose attribute the fake does not know by using `hello` first
+    // and then installing a package whose build fails: `firefox` builds fine, so instead break
+    // the fake nix binary for one run.
+    fixture.run(&["install", "hello"]).ok();
+    let before = fixture.profile_paths();
+    assert_eq!(before, vec![HELLO.to_string()]);
+
+    // Replace the fake with one that fails every build.
+    std::fs::write(&fixture.nix, "#!/bin/sh\necho 'builder exploded' >&2\nexit 1\n").unwrap();
+    let mut perms = std::fs::metadata(&fixture.nix).unwrap().permissions();
+    use std::os::unix::fs::PermissionsExt as _;
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&fixture.nix, perms).unwrap();
+
+    let output = fixture.run(&["install", "firefox"]);
+    output.failed();
+    assert_eq!(
+        fixture.profile_paths(),
+        before,
+        "the profile must be unchanged after a failed build"
+    );
+
+    let history = fixture.run(&["--json", "history"]);
+    history.ok();
+    let rows: serde_json::Value = serde_json::from_str(&history.stdout).expect("valid JSON");
+    let latest = &rows.as_array().expect("array")[0];
+    assert_eq!(latest["status"], "failed");
+    assert_eq!(latest["kind"], "install");
+}
+
+#[test]
+fn doctor_reports_the_environment() {
+    let fixture = Fixture::new();
+    let output = fixture.run(&["doctor"]);
+    output.ok();
+    assert!(output.stdout.contains("ok"), "{}", output.stdout);
+    assert!(output.stdout.contains("2.24.9"), "{}", output.stdout);
+    assert!(output.stdout.contains("nexa-official"), "{}", output.stdout);
+    assert!(output.stdout.contains("registry"), "{}", output.stdout);
+}
+
+#[test]
+fn doctor_fails_when_the_backend_is_missing() {
+    let fixture = Fixture::new();
+    std::fs::remove_file(&fixture.nix).unwrap();
+    let output = fixture.run(&["doctor"]);
+    output.failed();
+    assert!(output.stderr.contains("problems"), "{}", output.stderr);
+}
+
+#[test]
+fn deps_shows_the_dependency_tree() {
+    let fixture = Fixture::new();
+    let output = fixture.run(&["deps", "firefox"]);
+    output.ok();
+    // `firefox` has no runtime dependencies in the fixture repository.
+    assert!(output.stdout.is_empty() || output.stdout.contains("firefox"));
+    assert!(output.stderr.contains("no runtime dependencies"), "{}", output.stderr);
+}
+
+#[test]
+fn profile_list_and_show() {
+    let fixture = Fixture::new();
+    fixture.run(&["install", "hello"]).ok();
+
+    let list = fixture.run(&["profile", "list"]);
+    list.ok();
+    assert!(list.stdout.contains("default"), "{}", list.stdout);
+
+    let show = fixture.run(&["profile", "show", "default"]);
+    show.ok();
+    assert!(show.stdout.contains("hello"), "{}", show.stdout);
+}
+
+#[test]
+fn repo_registration_is_recorded() {
+    let fixture = Fixture::new();
+    let add = fixture.run(&[
+        "repo",
+        "add",
+        "community-test",
+        "https://example.org/repo/",
+        "--kind",
+        "community",
+        "--channel",
+        "testing",
+    ]);
+    add.ok();
+
+    let list = fixture.run(&["repo", "list"]);
+    list.ok();
+    assert!(list.stdout.contains("community-test"), "{}", list.stdout);
+
+    // Bad input is refused.
+    let bad = fixture.run(&["repo", "add", "x", "http://insecure/"]);
+    bad.failed();
+    assert!(bad.stderr.contains("https"), "{}", bad.stderr);
+
+    let remove = fixture.run(&["repo", "remove", "community-test"]);
+    remove.ok();
+    let list = fixture.run(&["repo", "list"]);
+    list.ok();
+    assert!(!list.stdout.contains("community-test"), "{}", list.stdout);
+}
+
+#[test]
+fn a_misconfigured_backend_is_reported_clearly() {
+    let fixture = Fixture::new();
+    let config = std::fs::read_to_string(&fixture.config).unwrap();
+    std::fs::write(
+        &fixture.config,
+        config.replace("nix_binary = \"", "nix_binary = \"/nonexistent/"),
+    )
+    .unwrap();
+    let output = fixture.run(&["list"]);
+    output.failed();
+}
+
+#[test]
+fn invalid_profile_names_are_refused() {
+    let fixture = Fixture::new();
+    let output = fixture.run(&["--profile", "../escape", "list"]);
+    assert_eq!(output.status, 1, "{}", output.stderr);
+    assert!(output.stderr.contains("profile name"), "{}", output.stderr);
+}
+
+#[test]
+fn state_survives_across_invocations() {
+    let fixture = Fixture::new();
+    fixture.run(&["install", "hello"]).ok();
+    assert!(fixture.database().exists());
+
+    let history = fixture.run(&["history"]);
+    history.ok();
+    assert_eq!(history.stdout.matches("install").count(), 1, "{}", history.stdout);
+
+    // A second install creates a new generation and a second history row.
+    fixture.run(&["install", "firefox"]).ok();
+    assert_eq!(fixture.profile_paths().len(), 2);
+    let history = fixture.run(&["history"]);
+    history.ok();
+    assert_eq!(history.stdout.matches("install").count(), 2, "{}", history.stdout);
+}
+
+#[test]
+fn firefox_installs_with_the_documented_store_path() {
+    let fixture = Fixture::new();
+    fixture.run(&["install", "firefox"]).ok();
+    assert_eq!(fixture.profile_paths(), vec![FIREFOX_128.to_string()]);
+}

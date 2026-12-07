@@ -27,12 +27,17 @@ impl NixVersion {
     /// [`BackendError::Parse`] when no version-like token is present.
     pub fn parse(output: &str) -> Result<Self, BackendError> {
         let raw = output.lines().next().unwrap_or_default().trim().to_string();
-        // The version is the first whitespace-separated token that parses as SemVer.
+        // Nix prints `nix (Determinate Nix 3.5.2) 2.28.3`: the distribution's own version can
+        // appear in the parentheses, so the last SemVer-looking token is the Nix version.
+        let mut found: Option<Version> = None;
         for token in raw.split(|c: char| c.is_whitespace() || c == ')' || c == '(') {
             let candidate = token.trim().trim_start_matches('v');
             if let Ok(version) = Version::parse(candidate) {
-                return Ok(Self { version, raw });
+                found = Some(version);
             }
+        }
+        if let Some(version) = found {
+            return Ok(Self { version, raw });
         }
         Err(BackendError::Parse {
             subject: "nix --version".into(),

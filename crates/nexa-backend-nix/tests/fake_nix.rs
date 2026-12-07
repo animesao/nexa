@@ -13,6 +13,7 @@
 )]
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
@@ -292,19 +293,19 @@ async fn rollback_targets_a_generation() {
 /// A real directory at a store path, removed on drop.
 ///
 /// The test machine has no Nix store, so a store path is only "present" if the test makes it so.
-struct PresentPath(std::path::PathBuf);
+struct PresentPath(PathBuf);
 
 impl PresentPath {
     fn create(path: &str) -> Self {
-        let path = std::path::PathBuf::from(path);
-        std::fs::create_dir_all(&path).unwrap();
+        let path = PathBuf::from(path);
+        fs::create_dir_all(&path).unwrap();
         Self(path)
     }
 }
 
 impl Drop for PresentPath {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

@@ -5,23 +5,39 @@ use std::path::PathBuf;
 /// Database file name.
 pub const DATABASE_FILE: &str = "state.sqlite3";
 
-/// Resolve the default state directory:
-/// `$NEXA_STATE_DIR`, else `$XDG_STATE_HOME/nexa`, else `~/.local/state/nexa`.
+/// Resolve the state directory from an environment snapshot.
+///
+/// Precedence: `NEXA_STATE_DIR`, then `XDG_STATE_HOME/nexa`, then `HOME/.local/state/nexa`.
+/// Taking the values as arguments keeps the logic testable without mutating the process
+/// environment (which is `unsafe` in Rust 2024 because it races with other threads).
+#[must_use]
+pub fn resolve_state_dir(
+    nexa_state_dir: Option<&str>,
+    xdg_state_home: Option<&str>,
+    home: Option<&str>,
+) -> Option<PathBuf> {
+    if let Some(dir) = nexa_state_dir {
+        return Some(PathBuf::from(dir));
+    }
+    if let Some(dir) = xdg_state_home {
+        return Some(PathBuf::from(dir).join("nexa"));
+    }
+    home.map(|home| PathBuf::from(home).join(".local/state/nexa"))
+}
+
+/// Default state directory, read from the process environment.
 ///
 /// # Errors
-/// Returns an error string when neither the environment nor the home directory is available,
-/// which keeps callers from silently writing to a relative path.
+/// Returns an error when no directory can be determined, so callers never write to a
+/// relative path by accident.
 pub fn default_state_dir() -> Result<PathBuf, String> {
-    if let Some(dir) = std::env::var_os("NEXA_STATE_DIR") {
-        return Ok(PathBuf::from(dir));
-    }
-    if let Some(dir) = std::env::var_os("XDG_STATE_HOME") {
-        return Ok(PathBuf::from(dir).join("nexa"));
-    }
-    if let Some(home) = std::env::var_os("HOME") {
-        return Ok(PathBuf::from(home).join(".local/state/nexa"));
-    }
-    Err("cannot determine a state directory: set NEXA_STATE_DIR or HOME".into())
+    let var = |name: &str| std::env::var(name).ok();
+    resolve_state_dir(
+        var("NEXA_STATE_DIR").as_deref(),
+        var("XDG_STATE_HOME").as_deref(),
+        var("HOME").as_deref(),
+    )
+    .ok_or_else(|| "cannot determine a state directory: set NEXA_STATE_DIR, XDG_STATE_HOME or HOME".to_string())
 }
 
 /// Default database path.
@@ -39,19 +55,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn honours_explicit_override() {
-        // SAFETY-free environment manipulation is not available in tests; instead assert the
-        // path shape of the fallback when nothing is set.
-        std::env::remove_var("NEXA_STATE_DIR");
-        std::env::remove_var("XDG_STATE_HOME");
-        std::env::set_var("HOME", "/home/tester");
+    fn resolves_expected_precedence() {
         assert_eq!(
-            default_state_dir().unwrap(),
-            PathBuf::from("/home/tester/.local/state/nexa")
+            resolve_state_dir(Some("/custom"), Some("/xdg"), Some("/home/t")),
+            Some(PathBuf::from("/custom"))
         );
-        std::env::set_var("XDG_STATE_HOME", "/xdg");
-        assert_eq!(default_state_dir().unwrap(), PathBuf::from("/xdg/nexa"));
-        std::env::set_var("NEXA_STATE_DIR", "/custom");
-        assert_eq!(default_state_dir().unwrap(), PathBuf::from("/custom"));
+        assert_eq!(
+            resolve_state_dir(None, Some("/xdg"), Some("/home/t")),
+            Some(PathBuf::from("/xdg/nexa"))
+        );
+        assert_eq!(
+            resolve_state_dir(None, None, Some("/home/t")),
+            Some(PathBuf::from("/home/t/.local/state/nexa"))
+        );
+        assert_eq!(resolve_state_dir(None, None, None), None);
+    }
+
+    #[test]
+    fn default_database_path_ends_with_the_database_file() {
+        if let Ok(path) = default_database_path() {
+            assert!(path.ends_with(DATABASE_FILE));
+        }
     }
 }

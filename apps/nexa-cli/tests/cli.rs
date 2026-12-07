@@ -322,7 +322,13 @@ fn profile_list_and_show() {
     list.ok();
     let rows: serde_json::Value = serde_json::from_str(&list.stdout).expect("valid JSON");
     let rows = rows.as_array().expect("array");
-    assert_eq!(rows.len(), 1, "stdout: {} stderr: {}", list.stdout, list.stderr);
+    assert_eq!(
+        rows.len(),
+        1,
+        "stdout: {} stderr: {}",
+        list.stdout,
+        list.stderr
+    );
     assert_eq!(rows[0]["name"], "default");
     assert_eq!(rows[0]["exists"], true);
     assert_eq!(rows[0]["packages"], 1);

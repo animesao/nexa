@@ -4,7 +4,14 @@
 //! they cover argument parsing, configuration, repository reads, resolution, the transaction
 //! engine, the backend adapter's argv and history - the whole path a user takes.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    // Indexing a JSON value in a test reads more clearly than `get(..).and_then(..)` chains;
+    // a wrong shape is a test bug, and the panic message names the value.
+    clippy::indexing_slicing
+)]
 
 mod support;
 
@@ -311,29 +318,11 @@ fn profile_list_and_show() {
         profile_link.display()
     );
 
-    let listed: Vec<String> = std::fs::read_dir(fixture.path("state/profiles"))
-        .unwrap()
-        .map(|entry| {
-            let entry = entry.unwrap();
-            format!(
-                "{:?} -> metadata {:?}",
-                entry.file_name(),
-                entry.metadata().map(|m| m.is_dir())
-            )
-        })
-        .collect();
-
     let list = fixture.run(&["--json", "profile", "list"]);
     list.ok();
     let rows: serde_json::Value = serde_json::from_str(&list.stdout).expect("valid JSON");
     let rows = rows.as_array().expect("array");
-    assert_eq!(
-        rows.len(),
-        1,
-        "stdout: {} stderr: {} dir: {listed:?}",
-        list.stdout,
-        list.stderr
-    );
+    assert_eq!(rows.len(), 1, "stdout: {} stderr: {}", list.stdout, list.stderr);
     assert_eq!(rows[0]["name"], "default");
     assert_eq!(rows[0]["exists"], true);
     assert_eq!(rows[0]["packages"], 1);

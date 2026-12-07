@@ -116,10 +116,15 @@ esac
         .replace("@DIR@", &dir.path().display().to_string())
         .replace("@STORE_A@", STORE_A)
         .replace("@STORE_B@", STORE_B);
-        std::fs::write(&script, body).expect("write fake nix");
-        let mut perms = std::fs::metadata(&script).expect("stat").permissions();
+        // Write to a staging path and rename into place: exec must never observe a file that
+        // is still open for writing (a concurrent `fork` in another test thread would make the
+        // kernel return ETXTBSY), and a rename hands the exec a fresh, closed inode.
+        let staging = dir.path().join("nix.staging");
+        std::fs::write(&staging, body).expect("write fake nix");
+        let mut perms = std::fs::metadata(&staging).expect("stat").permissions();
         perms.set_mode(0o755);
-        std::fs::set_permissions(&script, perms).expect("chmod");
+        std::fs::set_permissions(&staging, perms).expect("chmod");
+        std::fs::rename(&staging, &script).expect("install fake nix");
         Self { dir, log }
     }
 

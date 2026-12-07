@@ -266,6 +266,7 @@ impl<'a> Resolver<'a> {
                 graph,
                 visiting,
                 resolved,
+                installed,
                 depth + 1,
             )?;
         }

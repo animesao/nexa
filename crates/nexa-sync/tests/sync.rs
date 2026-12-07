@@ -312,8 +312,7 @@ async fn a_tampered_manifest_is_refused_and_the_previous_copy_survives() {
 
     let error = sync(&req).await.unwrap_err();
     assert!(
-        error.to_string().contains("package.toml")
-            && error.to_string().contains("signed targets"),
+        error.to_string().contains("package.toml") && error.to_string().contains("signed targets"),
         "{error}"
     );
 

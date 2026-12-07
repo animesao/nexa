@@ -17,8 +17,8 @@ use nexa_manifest::Channel;
 use nexa_network::{Conditional, Fetcher, Url};
 use nexa_security::hash::Digest;
 use nexa_security::tuf::{
-    self, RootPayload, Signed, SnapshotPayload, TargetEntry, TargetsPayload, TimestampPayload,
-    TrustedVersions, VerifiedRepository,
+    self, KeyEntry, RootPayload, Signed, SnapshotPayload, TargetEntry, TargetsPayload,
+    TimestampPayload, TrustedVersions, VerifiedRepository,
 };
 
 use crate::cache::MetadataCache;
@@ -383,7 +383,7 @@ mod tests {
         for (name, key) in &keys {
             key_entries.insert(
                 key.keyid().to_string(),
-                nexa_security::tuf::KeyEntry {
+                KeyEntry {
                     keyval: key.public_key().to_hex(),
                     scheme: "ed25519".into(),
                 },

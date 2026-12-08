@@ -13,7 +13,7 @@
 )]
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// First store path the fake hands out (firefox 128).

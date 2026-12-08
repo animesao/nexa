@@ -223,9 +223,27 @@ fn a_malformed_declaration_is_refused_with_the_field_named() {
 }
 
 #[test]
+fn rollback_with_apply_needs_permission_from_the_declaration() {
+    let fixture = Fixture::new();
+    let env = env(&fixture, DECLARATION, &[1, 2, 3], 3);
+    let rollback = fixture.run_env(
+        &["system", "rollback", "--generation", "1", "--apply"],
+        &env_refs(&env),
+    );
+    // A rollback changes the running system exactly like a rebuild, so the same switch applies.
+    rollback.failed();
+    assert!(
+        rollback.stderr.contains("allowRebuild"),
+        "the refusal names the setting: {}",
+        rollback.stderr
+    );
+}
+
+#[test]
 fn rollback_targets_the_generation_it_names_not_the_previous_one() {
     let fixture = Fixture::new();
-    let env = env(&fixture, DECLARATION, &[1, 2, 3, 4], 4);
+    let permitted = format!("{DECLARATION}allow_rebuild = true\n");
+    let env = env(&fixture, &permitted, &[1, 2, 3, 4], 4);
     let rollback = fixture.run_env(
         &[
             "--json",

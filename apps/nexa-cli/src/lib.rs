@@ -271,10 +271,12 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                 generate_test_keys,
             } => commands::publish::init(
                 &repository,
-                &id,
-                &name,
-                &kind,
-                &base_url,
+                &commands::publish::RepositorySpec {
+                    id: &id,
+                    name: &name,
+                    kind: &kind,
+                    base_url: &base_url,
+                },
                 &channels,
                 generate_test_keys.as_deref(),
                 format,

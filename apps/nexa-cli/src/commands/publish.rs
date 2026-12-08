@@ -811,7 +811,7 @@ pub fn status(source: &ManifestSource<'_>, repository: &Path, format: Format) ->
                 .find(|entry| entry.id == id && entry.version.to_string() == version)
                 .cloned();
             if served == channel {
-                published = entry.clone();
+                published.clone_from(&entry);
             }
             channels.push(serde_json::json!({
                 "channel": served.as_str(),
@@ -914,28 +914,38 @@ pub fn status(source: &ManifestSource<'_>, repository: &Path, format: Format) ->
     Ok(())
 }
 
+/// What `nexa publish init` creates: the identity a client will pin.
+#[derive(Debug, Clone, Copy)]
+pub struct RepositorySpec<'a> {
+    /// Repository id.
+    pub id: &'a str,
+    /// Human-readable name.
+    pub name: &'a str,
+    /// `official`, `community` or `local`.
+    pub kind: &'a str,
+    /// Base URL clients fetch from.
+    pub base_url: &'a str,
+}
+
 /// `nexa publish init`: create an empty repository.
 ///
 /// # Errors
 /// An existing descriptor, an invalid kind or channel, or I/O failure.
 pub fn init(
     root: &Path,
-    id: &str,
-    name: &str,
-    kind: &str,
-    base_url: &str,
+    spec: &RepositorySpec<'_>,
     channels: &[String],
     test_keys: Option<&Path>,
     format: Format,
 ) -> Result<()> {
-    let kind = match kind {
+    let kind = match spec.kind {
         "official" => RepositoryKind::Official,
         "community" => RepositoryKind::Community,
         "local" => RepositoryKind::Local,
         other => bail!("unknown repository kind `{other}`; use official, community or local"),
     };
-    let parsed = url::Url::parse(base_url)
-        .map_err(|error| anyhow::anyhow!("`{base_url}` is not a URL: {error}"))?;
+    let parsed = url::Url::parse(spec.base_url)
+        .map_err(|error| anyhow::anyhow!("`{}` is not a URL: {error}", spec.base_url))?;
     if parsed.scheme() != "https" && parsed.scheme() != "file" {
         bail!("a repository base URL must be https (or file for a local mirror)");
     }
@@ -954,7 +964,7 @@ pub fn init(
         }
         out
     };
-    let repository = Repository::create(root, id, name, kind, base_url, &channels)
+    let repository = Repository::create(root, spec.id, spec.name, kind, spec.base_url, &channels)
         .with_context(|| format!("cannot create a repository in {}", root.display()))?;
     let descriptor: RepositoryIndex = repository.descriptor()?;
 
@@ -981,7 +991,11 @@ pub fn init(
             "test_keys": test_keys,
         }));
     }
-    output::line(format!("created repository `{id}` at {}", root.display()));
+    output::line(format!(
+        "created repository `{}` at {}",
+        spec.id,
+        root.display()
+    ));
     for channel in &channels {
         output::line(format!("  channel {}", channel.as_str()));
     }

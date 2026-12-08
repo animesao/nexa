@@ -100,11 +100,19 @@ let
     id:
     let
       path = descriptorPath id;
-      # `nexa publish` writes a descriptor of the form `{ }: { package = ...; }`, and the empty
-      # attribute set is what such a function accepts. A descriptor that is a plain attribute set
-      # is accepted too, so a hand-written one does not have to be wrapped in a function.
+      # `nexa publish` writes a descriptor of the form `{ }: { package = ...; }`. A hand-written
+      # one may also ask for `pkgs`, which is what makes it possible to describe a derivation
+      # without a flake, and a plain attribute set is accepted too. The arity is read, not
+      # guessed: calling a `{ pkgs }` function with `{ }` would fail with "unexpected argument",
+      # and passing `pkgs` to a `{ }` function would fail the same way.
       loaded = if builtins.pathExists path then import path else null;
-      descriptor = if builtins.isFunction loaded then loaded { } else loaded;
+      descriptor =
+        if !(builtins.isFunction loaded) then
+          loaded
+        else if builtins.functionArgs loaded == { } then
+          loaded { }
+        else
+          loaded { inherit pkgs; };
     in
     if descriptor == null then
       throw ''

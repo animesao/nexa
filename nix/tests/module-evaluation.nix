@@ -29,16 +29,24 @@ let
 
   # A repository tree shaped like the one `nexa publish` writes:
   # `packages/<id>/nexa-package.nix`, evaluating to an attribute set with a `package` derivation.
+  # The descriptor form `{ pkgs }: …` is the one a hand-written repository can use; the published
+  # form is `{ }: …` with a pinned flake inside, and `a_descriptor_may_be_a_plain_attribute_set`
+  # below covers that shape.
   fakeRepository = pkgs.runCommand "nexa-fake-repository" { } ''
-    mkdir -p $out/packages/hello $out/packages/other
+    mkdir -p $out/packages/hello $out/packages/other $out/packages/plain
     cat > $out/packages/hello/nexa-package.nix <<INNER
-    { }:
+    { pkgs }:
     {
-      package = builtins.toFile "hello" "hello 1.0.0";
+      package = pkgs.runCommand "hello-1.0.0" { } "mkdir -p $out/bin";
       meta = { id = "hello"; version = "1.0.0"; };
     }
     INNER
     cp $out/packages/hello/nexa-package.nix $out/packages/other/nexa-package.nix
+    cat > $out/packages/plain/nexa-package.nix <<INNER
+    {
+      package = { outPath = "/nix/store/00000000000000000000000000000000-plain"; };
+    }
+    INNER
   '';
 
   # The subset of NixOS options the module writes to. Declared here so the build evaluation does
@@ -118,11 +126,15 @@ let
       };
     }).config;
 
-  throws = expression:
-    let
-      result = builtins.tryEval (builtins.deepSeq expression true);
-    in
-    !result.success;
+  # Whether forcing `expression` throws. Deliberately *not* `deepSeq`: a NixOS configuration
+  # contains derivations, and walking one to the bottom recurses into their `builder` functions
+  # until the stack runs out. `toString` forces exactly one level of a value, which is what the
+  # cases below need — a list is forced through its spine and each element's store path.
+  throws = expression: !(builtins.tryEval (toString expression)).success;
+
+  # The system packages a configuration resolved, forced far enough that a `throw` inside
+  # `resolvePackage` is raised: the spine of the list *and* each entry.
+  resolved = config: toString (config.environment.systemPackages or [ ]);
 
   failedAssertions = config: lib.filter (a: !a.assertion) (config.assertions or [ ]);
 
@@ -151,12 +163,55 @@ let
         assert config.environment.etc ? "nexa/system.toml";
         assert config._nexa.declaration.channel == "testing";
         assert config._nexa.declaration.system_packages == [ "hello" ];
-        assert lib.length config._nexa.systemPackages == 1;
-        assert lib.length config.environment.systemPackages == 1;
+        assert builtins.length config._nexa.systemPackages == 1;
+        assert builtins.length config.environment.systemPackages == 1;
         true;
     };
 
-    the_package_is_the_descriptor_derivation_not_its_name = {
+    the_declaration_file_holds_the_declaration = {
+      config = derive {
+        services.nexa = {
+          enable = true;
+          channel = "edge";
+          repositories.official = "https://packages.example.org/";
+          systemPackages = [
+            "hello"
+            "other"
+          ];
+          repositoryRoot = fakeRepository;
+        };
+      };
+      # Read the file the module wrote, rather than trusting the attribute set it was rendered
+      # from: this is the half `nexa system plan` will parse with the Rust TOML reader.
+      expect = config:
+        let
+          text = builtins.readFile config._nexa.declarationFile;
+        in
+        assert lib.hasInfix "format = 1" text;
+        assert lib.hasInfix ''channel = "edge"'' text;
+        assert lib.hasInfix "enable = true" text;
+        assert lib.hasInfix ''system_packages = [ "hello", "other" ]'' text;
+        assert lib.hasInfix "allow_rebuild = false" text;
+        assert lib.hasInfix ''official = "https://packages.example.org/"'' text;
+        # No cache configured, so no key at all — not an empty string TOML cannot represent.
+        assert !(lib.hasInfix "cache" text);
+        true;
+    };
+
+    a_configured_cache_is_written_to_the_declaration = {
+      config = derive {
+        services.nexa = {
+          enable = true;
+          cache = "https://cache.example.org/";
+        };
+      };
+      expect = config:
+        assert lib.hasInfix ''cache = "https://cache.example.org/"''
+          (builtins.readFile config._nexa.declarationFile);
+        true;
+    };
+
+    package_ids_become_derivations_not_names = {
       config = derive {
         services.nexa = {
           enable = true;
@@ -164,15 +219,27 @@ let
           repositoryRoot = fakeRepository;
         };
       };
-      # The important half: what reached `environment.systemPackages` is a derivation whose
-      # `outPath` is a store path, not the string "hello" that the declaration names.
+      # The important half: what reached `environment.systemPackages` is a store path, not the
+      # string "hello" that the declaration names.
       expect = config:
         let
           entries = config._nexa.systemPackages;
         in
-        assert lib.length entries == 1;
-        assert builtins.isString (builtins.head entries);
+        assert builtins.length entries == 1;
         assert lib.hasPrefix "/nix/store/" (builtins.head entries);
+        true;
+    };
+
+    a_descriptor_may_be_a_plain_attribute_set = {
+      config = derive {
+        services.nexa = {
+          enable = true;
+          systemPackages = [ "plain" ];
+          repositoryRoot = fakeRepository;
+        };
+      };
+      expect = config:
+        assert config._nexa.systemPackages == [ "/nix/store/00000000000000000000000000000000-plain" ];
         true;
     };
 
@@ -195,7 +262,7 @@ let
           repositoryRoot = fakeRepository;
         };
       };
-      expect = config: lib.length config.environment.systemPackages == 2;
+      expect = config: builtins.length config.environment.systemPackages == 2;
     };
 
     user_packages_are_not_removed = {
@@ -207,7 +274,7 @@ let
           repositoryRoot = fakeRepository;
         };
       };
-      expect = config: lib.length config.environment.systemPackages == 2;
+      expect = config: builtins.length config.environment.systemPackages == 2;
     };
 
     an_unknown_channel_is_refused = {
@@ -227,7 +294,7 @@ let
           enabledRepositories = [ "official" ];
         };
       };
-      expect = config: lib.length (failedAssertions config) == 1;
+      expect = config: builtins.length (failedAssertions config) == 1;
     };
 
     a_plaintext_repository_url_is_refused = {
@@ -237,7 +304,13 @@ let
           repositories.insecure = "http://packages.example.org/";
         };
       };
-      expect = config: lib.length (failedAssertions config) == 1;
+      expect = config:
+        let
+          failed = failedAssertions config;
+        in
+        assert builtins.length failed == 1;
+        assert lib.any (a: lib.hasInfix "must be https" a.message) failed;
+        true;
     };
 
     a_bad_package_id_is_refused = {
@@ -247,7 +320,21 @@ let
           systemPackages = [ "../etc/passwd" ];
         };
       };
-      expect = config: lib.length (failedAssertions config) == 1;
+      expect = config: builtins.length (failedAssertions config) == 1;
+    };
+
+    a_path_like_package_id_is_refused_and_installs_nothing = {
+      # Two separate facts: the assertion rejects it, and nothing silently resolves to a
+      # derivation either. A module that only asserted would still have written a store path into
+      # the system profile if the descriptor happened to exist.
+      attempt = throws (derive {
+        services.nexa = {
+          enable = true;
+          systemPackages = [ "../etc/passwd" ];
+          repositoryRoot = fakeRepository;
+        };
+      });
+      expect = result: result;
     };
 
     a_system_restriction_that_excludes_this_machine_is_refused = {
@@ -257,7 +344,7 @@ let
           systems = [ "riscv64-linux" ];
         };
       };
-      expect = config: lib.length (failedAssertions config) == 1;
+      expect = config: builtins.length (failedAssertions config) == 1;
     };
 
     diagnostics_without_a_package_says_so = {
@@ -298,18 +385,19 @@ let
     };
 
     a_missing_descriptor_is_refused = {
-      attempt = throws (derive {
+      # Forcing the list is what raises the `throw` that names the missing package.
+      attempt = throws (resolved (derive {
         services.nexa = {
           enable = true;
           systemPackages = [ "absent" ];
           repositoryRoot = fakeRepository;
         };
-      });
+      }));
       expect = result: result;
     };
 
     a_descriptor_without_a_package_is_refused = {
-      attempt = throws (derive {
+      attempt = throws (resolved (derive {
         services.nexa = {
           enable = true;
           systemPackages = [ "broken" ];
@@ -318,7 +406,7 @@ let
             echo '{ }: { meta = { }; }' > $out/packages/broken/nexa-package.nix
           '';
         };
-      });
+      }));
       expect = result: result;
     };
 
@@ -329,7 +417,7 @@ let
           allowRebuild = true;
         };
       };
-      expect = config: lib.length (config.warnings or [ ]) == 1;
+      expect = config: builtins.length (config.warnings or [ ]) == 1;
     };
   };
 

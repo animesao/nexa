@@ -231,7 +231,10 @@ maintainer = "Test Maintainer"
                 ("flatpak", "flatpak", Some("org.mozilla.firefox")),
             ]
         );
-        assert_eq!(candidates[0].distributions, vec!["debian".to_string(), "ubuntu".to_string()]);
+        assert_eq!(
+            candidates[0].distributions,
+            vec!["debian".to_string(), "ubuntu".to_string()]
+        );
         assert_eq!(candidates[1].min_distro_version.as_deref(), Some("3.18"));
         assert_eq!(candidates[1].libc, vec!["musl".to_string()]);
         assert_eq!(candidates[0].priority, 10);
@@ -239,24 +242,29 @@ maintainer = "Test Maintainer"
 
     #[test]
     fn a_native_variant_without_a_backend_is_refused_rather_than_guessed() {
-        let manifest = Manifest::from_toml_str(
-            &SCHEMA_TWO.replace("backend = \"apt\"\n", ""),
-        )
-        .unwrap();
+        let manifest =
+            Manifest::from_toml_str(&SCHEMA_TWO.replace("backend = \"apt\"\n", "")).unwrap();
         let (candidates, broken) = candidates(&manifest);
         assert_eq!(candidates.len(), 2, "{candidates:?}");
         assert_eq!(broken.len(), 1);
         assert_eq!(broken[0].variant, "debian");
-        assert!(broken[0].reason.contains("must name its `backend`"), "{broken:?}");
+        assert!(
+            broken[0].reason.contains("must name its `backend`"),
+            "{broken:?}"
+        );
     }
 
     #[test]
     fn a_native_variant_without_a_package_name_is_refused() {
         let manifest =
-            Manifest::from_toml_str(&SCHEMA_TWO.replace("package = \"firefox-esr\"\n", "")).unwrap();
+            Manifest::from_toml_str(&SCHEMA_TWO.replace("package = \"firefox-esr\"\n", ""))
+                .unwrap();
         let (_, broken) = candidates(&manifest);
         assert_eq!(broken.len(), 1);
-        assert!(broken[0].reason.contains("needs a `package` name"), "{broken:?}");
+        assert!(
+            broken[0].reason.contains("needs a `package` name"),
+            "{broken:?}"
+        );
     }
 
     #[test]

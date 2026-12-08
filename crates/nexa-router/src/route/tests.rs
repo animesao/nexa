@@ -273,7 +273,10 @@ fn a_nixos_machine_chooses_the_nix_variant_when_the_manifest_offers_one() {
         route.identifier,
         "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7#firefox"
     );
-    assert!(!route.needs_privilege, "a single-user Nix install needs no root");
+    assert!(
+        !route.needs_privilege,
+        "a single-user Nix install needs no root"
+    );
     // Debian's variant is rejected because this is not Debian, and the message says so.
     let debian = route
         .rejected
@@ -401,7 +404,10 @@ fn a_manifest_whose_only_variants_are_broken_says_the_manifest_is_broken() {
         .route(&request(&manifest))
         .expect_err("the only variant lost its package name");
     assert!(matches!(error, RouteError::NoVariants { .. }), "{error:?}");
-    assert!(error.to_string().contains("declares no variants"), "{error}");
+    assert!(
+        error.to_string().contains("declares no variants"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -426,10 +432,7 @@ fn a_broken_sibling_is_reported_as_a_warning_on_a_working_route() {
     // The broken variant is not reported as a *rejection*, because it was never checked: it could
     // not be turned into a candidate at all. Inventing a rejection would be a different claim.
     assert!(
-        !route
-            .rejected
-            .iter()
-            .any(|row| row.variant == "debian"),
+        !route.rejected.iter().any(|row| row.variant == "debian"),
         "{:?}",
         route.rejected
     );
@@ -454,11 +457,11 @@ fn an_unprivileged_machine_rejects_a_native_variant_for_a_missing_capability() {
         .iter()
         .find(|rejected| rejected.name == "debian")
         .expect("debian was considered");
-    assert!(matches!(
-        row.rejection,
-        Rejection::MissingCapability { .. }
-    ));
-    assert!(row.rejection.explain().contains("install packages"), "{row:?}");
+    assert!(matches!(row.rejection, Rejection::MissingCapability { .. }));
+    assert!(
+        row.rejection.explain().contains("install packages"),
+        "{row:?}"
+    );
 }
 
 #[test]
@@ -473,10 +476,7 @@ fn a_variant_whose_backend_is_present_but_lacks_the_operation_is_rejected_at_rou
     let error = router(facts)
         .route(&request)
         .expect_err("apt was granted install but not remove");
-    assert!(
-        error.to_string().contains("remove packages"),
-        "{error}"
-    );
+    assert!(error.to_string().contains("remove packages"), "{error}");
 }
 
 #[test]
@@ -497,9 +497,7 @@ fn a_package_a_backend_confirmed_it_has_is_not_rejected_as_absent() {
     let manifest = manifest(MANIFEST);
     let mut facts = debian_facts();
     facts.add_present("apt", "firefox-esr");
-    let route = router(facts)
-        .route(&request(&manifest))
-        .expect("present");
+    let route = router(facts).route(&request(&manifest)).expect("present");
     assert_eq!(route.backend, "apt");
 }
 

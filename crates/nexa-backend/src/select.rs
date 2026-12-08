@@ -417,7 +417,10 @@ pub fn select(
                     "{}/{}/{}",
                     target.system,
                     target.libc,
-                    target.distribution.as_deref().unwrap_or("unknown distribution")
+                    target
+                        .distribution
+                        .as_deref()
+                        .unwrap_or("unknown distribution")
                 ),
                 explanation: evaluation.explain(),
             });

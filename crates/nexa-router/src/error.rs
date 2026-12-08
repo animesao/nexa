@@ -125,7 +125,9 @@ pub enum RouteError {
     /// A manifest variant names a backend Nexa cannot drive.
     ///
     /// Separate from [`Self::UnknownBackend`]: this one is a manifest bug and says so.
-    #[error("variant `{variant}` of `{package}` names backend `{backend}`, which Nexa cannot drive")]
+    #[error(
+        "variant `{variant}` of `{package}` names backend `{backend}`, which Nexa cannot drive"
+    )]
     UnsupportedBackend {
         /// Package id.
         package: String,

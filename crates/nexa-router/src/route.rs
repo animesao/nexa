@@ -517,9 +517,10 @@ impl Router {
                 package: request.package.to_string(),
             })?;
 
-        let variant = variant_of(&variants, &chosen.name).ok_or_else(|| RouteError::NoVariants {
-            package: request.package.to_string(),
-        })?;
+        let variant =
+            variant_of(&variants, &chosen.name).ok_or_else(|| RouteError::NoVariants {
+                package: request.package.to_string(),
+            })?;
         let source = Source::of(variant).ok_or_else(|| RouteError::Unrepresentable {
             package: request.package.to_string(),
             variant: variant.name.clone(),
@@ -680,10 +681,7 @@ impl Router {
                 refused.push(RejectionRow {
                     variant: variant.name.clone(),
                     check: "backend_availability".to_string(),
-                    reason: format!(
-                        "backend `{}` is not one Nexa can drive",
-                        candidate.backend
-                    ),
+                    reason: format!("backend `{}` is not one Nexa can drive", candidate.backend),
                 });
                 continue;
             }
@@ -705,17 +703,17 @@ impl Router {
             }
         }
         let mut rows: Vec<RejectionRow> = ordered(
-            viable.iter().map(|(_, candidate)| candidate.clone()).collect(),
+            viable
+                .iter()
+                .map(|(_, candidate)| candidate.clone())
+                .collect(),
             &Preferences::default(),
         )
         .into_iter()
         .map(|candidate| RejectionRow {
             variant: candidate.name.clone(),
             check: "viable".to_string(),
-            reason: format!(
-                "usable here: {} via {}",
-                candidate.kind, candidate.backend
-            ),
+            reason: format!("usable here: {} via {}", candidate.kind, candidate.backend),
         })
         .collect();
         rows.extend(refused);

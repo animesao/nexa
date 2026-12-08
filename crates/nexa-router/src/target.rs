@@ -53,9 +53,8 @@ pub fn claimed_capabilities(backend: BackendId, privileged: bool) -> Capabilitie
             Capability::TransactionHistory,
             Capability::OfflineOperations,
         ]),
-        native => nexa_backend_native::spec_for(native).map_or_else(Capabilities::none, |spec| {
-            spec.capabilities_for(privileged)
-        }),
+        native => nexa_backend_native::spec_for(native)
+            .map_or_else(Capabilities::none, |spec| spec.capabilities_for(privileged)),
     }
 }
 
@@ -152,7 +151,10 @@ mod tests {
         let target = target_of(&report.platform);
         assert_eq!(target.system, report.platform.system());
         assert_eq!(target.distribution, report.platform.distribution.id);
-        assert_eq!(target.distro_version, report.platform.distribution.version_id);
+        assert_eq!(
+            target.distro_version,
+            report.platform.distribution.version_id
+        );
         assert_eq!(target.libc, report.platform.libc.family.to_string());
     }
 

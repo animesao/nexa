@@ -206,7 +206,10 @@ mod tests {
         // One element, metacharacters intact. A space inside an argument is ordinary
         // (`--override-input` values have them); what must never happen is the vector being
         // joined into a string and re-split, which would turn this into three arguments.
-        assert_eq!(invocation.args.get(1).map(String::as_str), Some("pkg; rm -rf /"));
+        assert_eq!(
+            invocation.args.get(1).map(String::as_str),
+            Some("pkg; rm -rf /")
+        );
         assert!(!invocation.args.iter().any(|arg| arg == "rm"));
         assert!(!invocation.args.iter().any(|arg| arg == "/"));
     }

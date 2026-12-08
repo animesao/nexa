@@ -278,9 +278,14 @@ in
 
         # Exposed only through the internal option, so tests can assert the derivations the module
         # produced without reading `environment.systemPackages` and guessing which entries are ours.
+        # Plain values only. A derivation here would be a trap: anything that renders this
+        # attribute set (a test that `deepSeq`s the configuration, `nixos-option`, a future
+        # `toJSON`) would walk it, and a derivation is an attribute set with a `builder` function
+        # inside it. `declarationFile` is therefore its store path, and `declaration` is the same
+        # data the file was rendered from.
         _nexa = {
           systemPackages = map resolvePackage cfg.systemPackages;
-          declarationFile = declarationFile;
+          declarationFile = "${declarationFile}";
           inherit declaration;
         };
 

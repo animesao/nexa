@@ -26,7 +26,9 @@ python3 - "$label" "${clean}.annot" <<'PY'
 import sys, pathlib
 label, path = sys.argv[1], sys.argv[2]
 text = pathlib.Path(path).read_text(errors="replace")
-chunk = 30000
+# GitHub truncates a single annotation at 4 KiB; chunk below that so a compiler error is
+# readable in the check summary instead of being cut off mid-message.
+chunk = 3500
 lines = text.splitlines()
 cur = []
 size = 0
@@ -37,7 +39,7 @@ for line in lines:
     cur.append(line); size += len(line) + 1
 if cur:
     chunks.append("\n".join(cur))
-for i, c in enumerate(chunks[:40]):
+for i, c in enumerate(chunks[:80]):
     body = c.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     print(f"::error title={label} part {i+1}::{body}")
 PY

@@ -554,9 +554,12 @@ impl Router {
         // Ranked once: the head is the answer and the tail is the list of alternatives, so the
         // two can never disagree about the order.
         let mut ranked = ordered(evaluation.viable, &preferences);
-        let chosen = ranked.first().cloned().ok_or_else(|| RouteError::NoVariants {
-            package: request.package.to_string(),
-        })?;
+        let chosen = ranked
+            .first()
+            .cloned()
+            .ok_or_else(|| RouteError::NoVariants {
+                package: request.package.to_string(),
+            })?;
         ranked.remove(0);
 
         let variant =

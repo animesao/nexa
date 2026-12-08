@@ -613,7 +613,10 @@ fn a_pinned_route_that_cannot_be_used_is_a_structural_error() {
         row.rejection,
         Rejection::BackendUnavailable { .. }
     ));
-    assert!(row.rejection.explain().contains("not usable here"), "{row:?}");
+    assert!(
+        row.rejection.explain().contains("not usable here"),
+        "{row:?}"
+    );
 }
 
 #[test]

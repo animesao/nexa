@@ -71,8 +71,11 @@ jobs:
       # at least as new as the runner's: `debian:12` and `void` are older, and Alpine has no glibc
       # at all. The binary is built once here and mounted into each container.
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-musl
+      - name: add the musl target
+        # Via `rustup target add` rather than the action's `targets:` input: the action installs
+        # the target for the toolchain it selects, and installing it separately is what makes the
+        # target's `core` findable by the subsequent build.
+        run: rustup target add x86_64-unknown-linux-musl
       - uses: Swatinem/rust-cache@v2
       - name: build static binary
         # musl-gcc is the C compiler for the bundled SQLite and the TLS code; without it the build

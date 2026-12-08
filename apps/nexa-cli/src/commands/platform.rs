@@ -176,7 +176,7 @@ mod tests {
         for field in ["platform", "notices"] {
             assert!(value.get(field).is_some(), "missing `{field}`");
         }
-        let platform = &value["platform"];
+        let platform = value.get("platform").expect("platform field");
         for field in [
             "distribution",
             "architecture",

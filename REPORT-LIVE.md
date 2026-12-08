@@ -20,8 +20,9 @@ verdict at the end names exactly one of the five words it allows.
 | Commits in this milestone | 465 from `main`, of which ~40 are this phase's work |
 | Workflows | `CI`, `Platforms`, `Nix` green; `Release` committed but not yet registered by GitHub (see §12) |
 
-`CI` run **`48118432743`** (fmt, check, test, clippy `-D warnings`) and `Platforms` run
-**`48119554752`** (17/17 jobs) are green at `eafbae8`/`ad96886`. `Nix` last ran at `48f214e`; nothing
+`CI` run **`48122044988`** (fmt, check, test, clippy `-D warnings`) and `Platforms` run
+**`48122045156`** (17/17 jobs) are green at `b381f38`; the six `live` jobs are green in the
+`workflow_dispatch` run **`48119554752`** at `eafbae8`. `Nix` last ran at `48f214e`; nothing
 in this phase touched `nix/**`, and the workflow is path-filtered, so that result stands.
 
 ## 2. Architecture audit
@@ -199,7 +200,7 @@ is what makes it verifiable.
 
 | Workflow | Job | What it proves | State |
 | --- | --- | --- | --- |
-| `CI` | `fmt`, `check`, `test`, `clippy -D warnings` | the workspace compiles, all tests pass, no warning | green `48118432743` |
+| `CI` | `fmt`, `check`, `test`, `clippy -D warnings` | the workspace compiles, all tests pass, no warning | green `48122044988` |
 | `CI` | `aarch64 (build and test)` | the suite passes natively on ARM | green |
 | `Platforms` | `detect` × 8 | real detection/discovery/capabilities in Debian 12, Ubuntu 24.04, Fedora 40, Arch, openSUSE, Alpine, Void, Gentoo | green |
 | `Platforms` | `aarch64` × 2 | the ARM binary runs inside two containers | green |

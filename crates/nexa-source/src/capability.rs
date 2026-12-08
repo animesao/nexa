@@ -139,7 +139,8 @@ impl SourceCapabilities {
     }
 
     /// Everything in the set, in canonical order.
-    #[must_use]
+    ///
+    /// No `#[must_use]`: the iterator type already carries one, and a second was a lint error.
     pub fn iter(&self) -> impl Iterator<Item = SourceCapability> + '_ {
         self.0.iter().copied()
     }

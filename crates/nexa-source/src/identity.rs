@@ -105,7 +105,7 @@ impl FromStr for SourceKind {
             .iter()
             .copied()
             .find(|kind| kind.as_str() == lowered)
-            .ok_or_else(|| IdentifierError::UnknownSource(lowered))
+            .ok_or(IdentifierError::UnknownSource(lowered))
     }
 }
 

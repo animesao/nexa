@@ -139,9 +139,12 @@ impl Selection {
             (Some(asset), _) => format!("selected {}", asset.name),
             (None, true) => "the release has no downloadable assets".to_string(),
             (None, false) => {
+                use std::fmt::Write as _;
                 let mut out = String::from("no asset fits this machine:");
                 for (name, reason) in &self.rejected {
-                    out.push_str(&format!("\n  {name} {}", reason.explain()));
+                    // A write to a String cannot fail; the result is consumed rather than ignored
+                    // so the lint that forbids `format!` appended to a String stays satisfied.
+                    let _ = write!(out, "\n  {name} {}", reason.explain());
                 }
                 out
             }
@@ -178,17 +181,25 @@ pub fn select(assets: &[Asset], machine: &Machine) -> Selection {
 
 /// Whether one asset fits, and as what.
 fn fits(asset: &Asset, machine: &Machine) -> Result<ArtifactFormat, Rejection> {
+    // Lowercased on both sides, so `Tool-X86_64.TAR.GZ` is read the way a publisher who capitalised
+    // it expects; comparing a lowercased haystack against a mixed-case needle (or the reverse) is
+    // the case-sensitivity trap this comment exists to keep closed.
     let lowered = asset.name.to_ascii_lowercase();
     // Files that exist to help verify, not to install.
-    if lowered.ends_with(".sha256")
-        || lowered.ends_with(".sha256sum")
-        || lowered.ends_with(".sha256sums")
-        || lowered.ends_with(".sig")
-        || lowered.ends_with(".asc")
-        || lowered.ends_with(".sbom")
-        || lowered.ends_with(".json")
-        || lowered.ends_with(".txt")
-        || lowered.ends_with(".md")
+    const NOT_ARTIFACTS: &[&str] = &[
+        ".sha256",
+        ".sha256sum",
+        ".sha256sums",
+        ".sig",
+        ".asc",
+        ".sbom",
+        ".json",
+        ".txt",
+        ".md",
+    ];
+    if NOT_ARTIFACTS
+        .iter()
+        .any(|suffix| lowered.ends_with(&suffix.to_ascii_lowercase()))
     {
         return Err(Rejection::NotAnArtifact);
     }
@@ -219,7 +230,7 @@ fn fits(asset: &Asset, machine: &Machine) -> Result<ArtifactFormat, Rejection> {
     }
     if let Some(needs) = required_glibc(&lowered) {
         if let (Some(has), Some(needs)) = (machine.glibc_version.as_deref(), Some(needs.as_str())) {
-            if version_less(has, &needs) {
+            if version_less(has, needs) {
                 return Err(Rejection::GlibcTooOld {
                     needs: needs.to_string(),
                     has: has.to_string(),

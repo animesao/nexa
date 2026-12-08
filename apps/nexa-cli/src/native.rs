@@ -567,16 +567,22 @@ pub async fn remove(
                 "Nexa cannot tell who installed `{identifier}`; pass `--take-over` to remove it"
             )
         });
+        // The plan comes first in every format, so a refusal is never a bare error with no plan
+        // behind it — the same rule the privilege check follows.
+        print_plan(&intent.plan, format)?;
         // Recorded even though nothing ran: the user asked for a removal and history must say it
         // was refused and why.
         record_refusal(ctx, &intent.plan, &why)?;
         bail!("{why}");
     }
-    print_plan(&intent.plan, format)?;
     if let Err(error) = check_privilege(&intent.plan, report) {
+        print_plan(&intent.plan, format)?;
         record_refusal(ctx, &intent.plan, &format!("{error:#}"))?;
         return Err(error);
     }
+    // No plan printed here: `print_plan_and_outcome` prints plan and outcome as one document. An
+    // extra plan above made `nexa remove --json` two JSON objects on one stream, which parses as
+    // nothing — the live apt job found it.
     let outcome = execute_and_record(ctx, &intent.plan, adapter.as_ref()).await?;
     print_plan_and_outcome(&intent.plan, &outcome, format)?;
     if outcome.status().is_success() || intent.plan.dry_run {

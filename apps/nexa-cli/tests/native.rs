@@ -319,6 +319,28 @@ fn json_install_is_one_document_not_two() {
 }
 
 #[test]
+fn json_remove_is_one_document_not_two() {
+    // The same rule for `remove`, which had drifted: a plan document was printed before the
+    // combined one, so `nexa remove --json` emitted two objects and the live apt job could not
+    // parse the result of a removal that had actually worked.
+    let fixture = fixture();
+    fixture.run(&["install", "calculator"]).ok();
+    let output = fixture.run(&["--json", "remove", "calculator"]);
+    output.ok();
+    let document: serde_json::Value =
+        serde_json::from_str(&output.stdout).expect("one JSON document");
+    assert_eq!(document["status"], "confirmed");
+    assert_eq!(document["plan"]["backends"][0], "flatpak");
+    assert_eq!(
+        output.stdout.trim().matches("\n{").count(),
+        0,
+        "{}\n{}",
+        output.stdout,
+        output.stderr
+    );
+}
+
+#[test]
 fn list_shows_a_native_install_and_stops_showing_it_after_removal() {
     let fixture = fixture();
     fixture.run(&["install", "calculator"]).ok();

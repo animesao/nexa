@@ -244,6 +244,9 @@ async fn apts_permanent_lock_files_do_not_stop_a_real_install() {
         std::fs::create_dir_all(lock.parent().unwrap()).expect("lock dir");
         std::fs::write(&lock, "").expect("lock");
     }
+    // "Installed by apt" is `apt-get` exit 0 *and* the package in the listing afterwards, so the
+    // fakes have to answer both — the confirmation, not the spawn, is what the test is about.
+    apt_with(&fake);
     let backend = ManagerBackend::new(
         nexa_backend_native::spec_for(BackendId::Apt).unwrap(),
         native_config_with(&fake, true),

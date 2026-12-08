@@ -1057,10 +1057,18 @@ mod tests {
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].package, "hello");
         assert!(store.install_records_for("apt", "hello").unwrap().len() == 1);
-        assert!(store.install_records_for("apt", "nexa-live-test").unwrap().is_empty());
+        assert!(
+            store
+                .install_records_for("apt", "nexa-live-test")
+                .unwrap()
+                .is_empty()
+        );
         // ...and keeps the id the user typed with the item, so history still reads as they
         // typed it.
-        assert_eq!(store.operation(id).unwrap().items[0].package_id, "nexa-live-test");
+        assert_eq!(
+            store.operation(id).unwrap().items[0].package_id,
+            "nexa-live-test"
+        );
     }
 
     #[test]

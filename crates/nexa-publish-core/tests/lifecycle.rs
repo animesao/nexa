@@ -86,7 +86,7 @@ fn build_record(text: &str, channel: Channel) -> nexa_publish_core::BuildRecord 
         Some("/nix/store/00000000000000000000000000000000-hello.drv".into()),
         false,
         BTreeMap::new(),
-        chrono::Utc::now(),
+        Utc::now(),
     )
 }
 

@@ -11,18 +11,17 @@
 #                        `lib.evalModules` and a real NixOS configuration
 #                        (`nixos/modules/module-list.nix`). Minutes, no boot.
 #   * `vm-test`        - boots a NixOS machine and checks the packages are in its profile. Slow and
-#                        resource-hungry, so it is `workflow_dispatch`-only by default and labelled
-#                        so nobody mistakes it for a gate that always runs.
+#                        resource-hungry, so it runs on pushes that touch `nix/**` rather than on
+#                        every Rust change, and `workflow_dispatch` can run it on demand.
 #
 # nixpkgs comes from the `nix_path` each job sets (`nixos-24.11`). There is no `flake.nix` in this
 # tree on purpose (D-024), so nothing here pins nixpkgs by flake lock; the jobs state which channel
 # they evaluate against instead of implying a pin they do not have.
 name: Nix
 
-# Nothing here is a release gate yet: the module is not in a released Nexa, and a VM boot on a
-# shared runner is slow enough that making it mandatory would teach people to ignore red jobs. The
-# jobs are real — they evaluate the module and (on request) boot it — and the results are reported
-# where they can be read, not implied.
+# The module is not in a released Nexa yet, so these are not release gates. They are still real
+# checks: the module is evaluated against a real nixpkgs on every Nix change, and a machine is
+# booted with it, and the results are reported where they can be read rather than implied.
 
 on:
   push:

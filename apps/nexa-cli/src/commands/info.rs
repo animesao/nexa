@@ -109,7 +109,7 @@ pub fn run(
     // The schema-2 reader shares one digest-verified path with `manifest`, and it is the only
     // reader that can parse a package with no `[build]` — which is every package that installs
     // through a manager.
-    let manifest = registry.manifest_v2(entry)?;
+    let manifest = registry.manifest_v2(&entry)?;
 
     let mut info = Info {
         id: manifest.package.id.to_string(),

@@ -2,27 +2,30 @@
 #
 # Two evaluations of the same module, because the interesting facts live on different sides:
 #
-#   1. A *build* of the module body with a stub `systemPackages`, which produces the options, the
-#      declaration file and the `environment.systemPackages` entries. This catches option types,
-#      assertion *values* and the file the module writes.
-#   2. A *configuration evaluation* through the NixOS module system (`nixos/modules/module-list.nix`),
-#      which is what makes assertions fatal. A configuration whose assertions fail does not
-#      evaluate, which is the property a user relies on.
+#   1. A *build* of the module body against a small set of stub options, which produces the
+#      options, the declaration file and the `environment.systemPackages` entries. This catches
+#      option types, assertion *values* and the file the module writes.
+#   2. A *NixOS configuration* through `import <nixpkgs/nixos>`, which is what makes a failed
+#      assertion fatal: `eval-config.nix` throws when `config.assertions` contains a false one.
+#      That is the property a user relies on.
 #
-# Neither boots anything. `nixos/tests/nexa-vm.nix` is the boot test, and it is a separate
+# Neither boots anything. `nix/tests/nexa-vm.nix` is the boot test, and it is a separate
 # derivation on purpose so this one can run in every CI job.
 #
 #   nix-build nix/tests/module-evaluation.nix -A report
 {
-  pkgs ? import <nixpkgs> { },
-  # nixpkgs used for the NixOS-level cases. Separate from `pkgs` so a caller can evaluate the module
-  # against one nixpkgs while using another only for the NixOS library, which is what a CI job that
-  # pins nixpkgs by revision ends up doing.
-  nixpkgs ? pkgs.path,
+  # The nixpkgs to evaluate against: `<nixpkgs>` by default, or whatever a caller passes with
+  # `--arg nixpkgs`. One argument, used for both the library and the NixOS-level cases, so the
+  # build cases and the system cases cannot silently disagree about which nixpkgs they describe.
+  nixpkgs ? <nixpkgs>,
 }:
 
 let
+  pkgs = import nixpkgs { };
+
   lib = pkgs.lib;
+
+  system = pkgs.stdenv.hostPlatform.system;
 
   # A repository tree shaped like the one `nexa publish` writes:
   # `packages/<id>/nexa-package.nix`, evaluating to an attribute set with a `package` derivation.
@@ -38,8 +41,9 @@ let
     cp $out/packages/hello/nexa-package.nix $out/packages/other/nexa-package.nix
   '';
 
-  # The subset of NixOS options the module writes to. Declared here so the build evaluation does not
-  # need the whole of `nixos/modules`, which cannot be evaluated outside a system.
+  # The subset of NixOS options the module writes to. Declared here so the build evaluation does
+  # not need the whole of `nixos/modules`, which is what makes it a *module* test rather than a
+  # NixOS test: the NixOS cases below are the ones that go through the real module system.
   stubs = {
     options = {
       environment.etc = lib.mkOption {
@@ -54,6 +58,14 @@ let
         type = lib.types.attrs;
         default = { };
       };
+      assertions = lib.mkOption {
+        type = lib.types.listOf lib.types.raw;
+        default = [ ];
+      };
+      warnings = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+      };
     };
   };
 
@@ -65,28 +77,41 @@ let
     ];
   }).config;
 
-  # A full NixOS configuration: assertions are enforced, option types are NixOS's own.
-  nixosLib = (import nixpkgs { system = pkgs.system; }).lib;
-
-  nixos = userConfig: (nixosLib.nixosSystem {
-    system = pkgs.system;
-    modules = [
-      ./../modules/nexa.nix
-      {
-        boot.loader.grub.enable = false;
-        fileSystems."/" = {
-          device = "/dev/null";
-          fsType = "ext4";
-        };
-        system.stateVersion = "24.11";
-      }
-      userConfig
-    ];
-  }).config;
+  # A real NixOS configuration, evaluated through the documented `import <nixpkgs/nixos>`
+  # interface. Two things follow from using it rather than `lib.evalModules` directly:
+  #
+  #   * assertions are NixOS's own, with NixOS's types, so a config the module accepts here is a
+  #     config a user can really write;
+  #   * forcing `config.system.build.toplevel.drvPath` forces the assertion check
+  #     (`nixos/modules/system/activation/top-level.nix` throws on a failed assertion), which is
+  #     what makes a bad configuration *fail* instead of merely producing a warning.
+  #
+  # Forcing the toplevel is expensive (it evaluates the whole system), so it happens once below,
+  # in the case that says so; the other system cases only read the option values they assert.
+  nixos = userConfig:
+    (import (nixpkgs + "/nixos") {
+      inherit system;
+      configuration = {
+        imports = [
+          ./../modules/nexa.nix
+          {
+            boot.loader.grub.enable = false;
+            fileSystems."/" = {
+              device = "/dev/null";
+              fsType = "ext4";
+            };
+            system.stateVersion = "24.11";
+          }
+          userConfig
+        ];
+      };
+    }).config;
 
   throws = expression:
-    let result = builtins.tryEval (builtins.deepSeq expression true);
-    in !result.success;
+    let
+      result = builtins.tryEval (builtins.deepSeq expression true);
+    in
+    !result.success;
 
   failedAssertions = config: lib.filter (a: !a.assertion) (config.assertions or [ ]);
 
@@ -120,6 +145,26 @@ let
         true;
     };
 
+    the_package_is_the_descriptor_derivation_not_its_name = {
+      config = derive {
+        services.nexa = {
+          enable = true;
+          systemPackages = [ "hello" ];
+          repositoryRoot = fakeRepository;
+        };
+      };
+      # The important half: what reached `environment.systemPackages` is a derivation whose
+      # `outPath` is a store path, not the string "hello" that the declaration names.
+      expect = config:
+        let
+          entries = config._nexa.systemPackages;
+        in
+        assert lib.length entries == 1;
+        assert builtins.isString (builtins.head entries);
+        assert lib.hasPrefix "/nix/store/" (builtins.head entries);
+        true;
+    };
+
     enabled_without_packages = {
       config = derive { services.nexa.enable = true; };
       expect = config:
@@ -132,7 +177,10 @@ let
       config = derive {
         services.nexa = {
           enable = true;
-          systemPackages = [ "hello" "other" ];
+          systemPackages = [
+            "hello"
+            "other"
+          ];
           repositoryRoot = fakeRepository;
         };
       };
@@ -211,6 +259,19 @@ let
       expect = result: result;
     };
 
+    diagnostics_with_a_package_installs_it = {
+      config = derive {
+        services.nexa = {
+          enable = true;
+          diagnostics = true;
+          package = fakeRepository;
+        };
+      };
+      expect = config:
+        assert lib.elem fakeRepository config.environment.systemPackages;
+        true;
+    };
+
     a_cache_adds_a_substituter_and_never_a_key = {
       config = derive {
         services.nexa = {
@@ -235,6 +296,20 @@ let
       expect = result: result;
     };
 
+    a_descriptor_without_a_package_is_refused = {
+      attempt = throws (derive {
+        services.nexa = {
+          enable = true;
+          systemPackages = [ "broken" ];
+          repositoryRoot = pkgs.runCommand "nexa-broken-repository" { } ''
+            mkdir -p $out/packages/broken
+            echo '{ }: { meta = { }; }' > $out/packages/broken/nexa-package.nix
+          '';
+        };
+      });
+      expect = result: result;
+    };
+
     allow_rebuild_without_diagnostics_warns = {
       config = derive {
         services.nexa = {
@@ -246,27 +321,48 @@ let
     };
   };
 
-  # The NixOS-level cases: an assertion that fails must stop the configuration from evaluating.
+  # The NixOS-level cases. An assertion that fails must stop the configuration from evaluating,
+  # and a system package must arrive as a derivation in the real option, not a string.
   systemCases = {
     a_valid_configuration_evaluates = {
-      attempt = throws (nixos {
+      config = nixos {
         services.nexa = {
           enable = true;
           repositories.official = "https://packages.example.org/";
           enabledRepositories = [ "official" ];
         };
-      });
-      expect = result: !result;
+      };
+      expect = config:
+        assert failedAssertions config == [ ];
+        true;
     };
 
     an_assertion_failure_stops_the_configuration = {
+      # Forcing the system derivation is what makes the assertion fatal, so this is the case that
+      # proves the check is a refusal and not a warning.
       attempt = throws (nixos {
         services.nexa = {
           enable = true;
           repositories.official = "http://packages.example.org/";
         };
-      });
+      }).system.build.toplevel.drvPath;
       expect = result: result;
+    };
+
+    a_system_package_is_a_derivation_in_the_real_option = {
+      config = nixos {
+        services.nexa = {
+          enable = true;
+          systemPackages = [ "hello" ];
+          repositoryRoot = fakeRepository;
+        };
+      };
+      # The real `environment.systemPackages` has type `listOf package`; a name would not typecheck
+      # here, so reaching this assertion means the module produced an actual derivation.
+      expect = config:
+        assert lib.length config.environment.systemPackages == 1;
+        assert !(lib.elem "hello" config.environment.systemPackages);
+        true;
     };
   };
 

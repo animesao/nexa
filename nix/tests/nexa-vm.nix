@@ -10,12 +10,15 @@
 # disk, and the ability to download a kernel. It is therefore *not* part of the fast CI job;
 # `.github/workflows/nix.yml` runs it in a separate, optional job.
 {
-  pkgs ? import <nixpkgs> { },
+  # Same shape as `module-evaluation.nix`: `<nixpkgs>` unless the caller passes one.
+  nixpkgs ? <nixpkgs>,
+  # The Nexa CLI derivation, when this tree can build one. Kept a parameter so the VM test does
+  # not need a `pkgs.nexa` that does not exist yet.
   nexaLibrary ? null,
 }:
 
 let
-  lib = pkgs.lib;
+  pkgs = import nixpkgs { };
 
   # The package the test asks for, built from nothing but a text file: the point is that an
   # arbitrary derivation can arrive through `services.nexa.systemPackages`, not that nixpkgs has a

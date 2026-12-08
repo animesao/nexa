@@ -15,14 +15,19 @@
 #
 # Packages are the one place where declaring is not enough: a system package has to reach
 # `environment.systemPackages` as a *derivation*, and NixOS will not accept a name. The module
-# therefore resolves every `systemPackages` entry through the pinned flake index the package
-# descriptors name, and adds the resulting derivations. A package whose source does not evaluate
-# is a Nix evaluation error naming that package, not a silently missing program.
+# therefore resolves every `systemPackages` entry through the descriptor the publisher wrote
+# (`<repositoryRoot>/packages/<id>/nexa-package.nix`), and adds the resulting derivations. A
+# package whose descriptor is missing or does not evaluate is a Nix evaluation error naming that
+# package, not a silently missing program.
 #
-# The index is a plain Nix function of the repository descriptors
-# (`packages/<id>/nexa-package.nix`), so the same declarations drive both Nexa's plan and the NixOS
-# build. Neither reads the other's cache.
-{ config, lib, pkgs, options, ... }:
+# The descriptors are plain Nix functions of the pinned flake the manifest names, so the same
+# declarations drive both Nexa's plan and the NixOS build. Neither reads the other's cache.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.services.nexa;
@@ -31,12 +36,14 @@ let
   # build one yet, and a module that installed something else under the name `nexa` would be worse
   # than one that asks. The failure is a `throw`, so it happens only when `diagnostics = true`.
   nexaPackage =
-    if cfg.package != null then cfg.package
-    else throw ''
-      services.nexa.package is not set: this NixOS configuration has no Nexa CLI to install.
-      Set services.nexa.package = pkgs.nexa (once a released Nexa is in your nixpkgs), or leave
-      services.nexa.diagnostics = false and manage the declaration only.
-    '';
+    if cfg.package != null then
+      cfg.package
+    else
+      throw ''
+        services.nexa.package is not set: this NixOS configuration has no Nexa CLI to install.
+        Set services.nexa.package = pkgs.nexa (once a released Nexa is in your nixpkgs), or leave
+        services.nexa.diagnostics = false and manage the declaration only.
+      '';
 
   # The declaration file. Kept as a separate file rather than a read-only store path because it is
   # a description of intent for the system, and `nexa system plan` must be able to read it without
@@ -57,22 +64,27 @@ let
   toToml = lib.generators.toTOML { };
 
   # `systemPackages` are resolved from descriptors that ship beside each package manifest. The
-  # format is deliberately Nix, not a new DSL: `nexa publish package` writes it from the manifest's
-  # pinned flake, and Nix evaluates it directly.
-  packageDescriptor = id: "${cfg.repositoryRoot}/packages/${id}/nexa-package.nix";
+  # format is deliberately Nix, not a new DSL: `nexa publish` writes it from the manifest's pinned
+  # flake, and Nix evaluates it directly.
+  descriptorPath = id: "${cfg.repositoryRoot}/packages/${id}/nexa-package.nix";
 
-  resolvePackage = id:
+  resolvePackage =
+    id:
     let
-      path = packageDescriptor id;
-      descriptor = if builtins.pathExists path then import path { inherit pkgs; } else null;
+      path = descriptorPath id;
+      # `nexa publish` writes a descriptor of the form `{ }: { package = ...; }`, and the empty
+      # attribute set is what such a function accepts. A descriptor that is a plain attribute set
+      # is accepted too, so a hand-written one does not have to be wrapped in a function.
+      loaded = if builtins.pathExists path then import path else null;
+      descriptor = if builtins.isFunction loaded then loaded { } else loaded;
     in
     if descriptor == null then
       throw ''
-        services.nexa.systemPackages names `\${id}`, but \${path} does not exist.
+        services.nexa.systemPackages names `${id}`, but `${path}` does not exist.
         Publish it with `nexa publish publish`, or remove it from systemPackages.
       ''
     else if !(descriptor ? package) then
-      throw "services.nexa.systemPackages: \${path} has no `package` attribute"
+      throw "services.nexa.systemPackages: ${path} has no `package` attribute"
     else
       descriptor.package;
 
@@ -84,7 +96,11 @@ in
     enable = lib.mkEnableOption "Nexa, an independent package manager for Linux";
 
     channel = lib.mkOption {
-      type = lib.types.enum [ "stable" "testing" "edge" ];
+      type = lib.types.enum [
+        "stable"
+        "testing"
+        "edge"
+      ];
       default = "stable";
       description = ''
         Channel system packages are resolved from. `stable` is the default; `testing` and `edge`
@@ -116,13 +132,16 @@ in
     systemPackages = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      example = [ "firefox" "hello" ];
+      example = [
+        "firefox"
+        "hello"
+      ];
       description = ''
-        Package ids installed system-wide, from the Nexa repositories above. Each id resolves to
-        a derivation through `<repository>/packages/<id>/nexa-package.nix` and is added to
-        {option}`environment.systemPackages`, so the package is part of the NixOS generation
-        like any other. This is declarative: removing an id here means it is no longer
-        requested, and the next `nixos-rebuild` drops it because NixOS rebuilt the profile.
+        Package ids installed system-wide, from the Nexa repositories above. Each id resolves to a
+        derivation through `<repository>/packages/<id>/nexa-package.nix` and is added to
+        {option}`environment.systemPackages`, so the package is part of the NixOS generation like
+        any other. This is declarative: removing an id here means it is no longer requested, and
+        the next `nixos-rebuild` drops it because NixOS rebuilt the profile.
       '';
     };
 
@@ -131,9 +150,9 @@ in
       default = "/var/lib/nexa/repository";
       defaultText = lib.literalExpression ''"/var/lib/nexa/repository"'';
       description = ''
-        Local checkout of the repository that serves {option}`services.nexa.systemPackages`.
-        Nix evaluates descriptors here at build time, so the directory must be readable by the
-        Nix daemon. It is a mirror of the published tree, not a cache Nexa writes.
+        Local checkout of the repository that serves {option}`services.nexa.systemPackages`. Nix
+        evaluates descriptors here at build time, so the directory must be readable by the Nix
+        daemon. It is a mirror of the published tree, not a cache Nexa writes.
       '';
     };
 
@@ -142,8 +161,8 @@ in
       default = null;
       example = "https://cache.nexa.example/";
       description = ''
-        Optional additional binary cache. Its signing keys are added to the Nix trusted keys
-        *in addition to* any configured elsewhere; no existing key is removed. An https URL is
+        Optional additional binary cache. Its signing keys are added to the Nix trusted keys *in
+        addition to* any configured elsewhere; no existing key is removed. An https URL is
         required.
       '';
     };
@@ -161,9 +180,9 @@ in
       type = lib.types.bool;
       default = false;
       description = ''
-        Whether `nexa system rebuild` may run on this machine at all. Defaults to false: a
-        reconfiguration is a deliberate act, and a package manager should not have standing
-        permission to perform one.
+        Whether `nexa system rebuild` and `nexa system rollback --apply` may run on this machine at
+        all. Defaults to false: a reconfiguration is a deliberate act, and a package manager should
+        not have standing permission to perform one.
 
         Even when true, `nexa system rebuild` requires `--apply` (and `--switch` to change the boot
         default), and always prints a plan first.
@@ -185,8 +204,8 @@ in
       defaultText = lib.literalExpression "null";
       example = lib.literalExpression "pkgs.nexa";
       description = ''
-        The Nexa CLI to install when {option}`services.nexa.diagnostics` is enabled. Left at
-        `null` on purpose: this tree does not build a derivation yet, and a module that silently
+        The Nexa CLI to install when {option}`services.nexa.diagnostics` is enabled. Left at `null`
+        on purpose: this tree does not build a derivation yet, and a module that silently
         installed something else under the name `nexa` would be worse than one that asks.
       '';
     };
@@ -195,90 +214,91 @@ in
       type = lib.types.bool;
       default = false;
       description = ''
-        Install the `nexa` CLI and its shell completion, so `nexa system status`, `nexa doctor` and
-        `nexa verify` are available to users. Without it the module only declares intent.
+        Install the `nexa` CLI, so `nexa system status`, `nexa doctor` and `nexa verify` are
+        available to users. Without it the module only declares intent. Requires
+        {option}`services.nexa.package`.
       '';
+    };
+
+    # Derived facts about the declaration, for `nix/tests/module-evaluation.nix`. An option rather
+    # than `_module.args`, so a plain `lib.evalModules` sees it too, and internal so it stays out
+    # of `nixos-option` and the manual.
+    _nexa = lib.mkOption {
+      type = lib.types.raw;
+      default = { };
+      internal = true;
+      visible = false;
+      description = "Facts derived from `services.nexa`, for `nix/tests/module-evaluation.nix`.";
     };
   };
 
-  config = lib.mkIf cfg.enable (lib.mkMerge [
-    {
-      # No shell, no daemon, no privileged service: the module writes one declaration file and
-      # (optionally) installs the CLI. There is nothing here that runs as root on a timer.
-      environment.etc."nexa/system.toml".source = declarationFile;
+  config = lib.mkIf cfg.enable (
+    lib.mkMerge [
+      {
+        # No shell, no daemon, no privileged service: the module writes one declaration file and
+        # (optionally) installs the CLI. There is nothing here that runs as root on a timer.
+        environment.etc."nexa/system.toml".source = declarationFile;
 
-      # The derivations the declaration names, as NixOS understands them. `lib.mkAfter` keeps any
-      # package the user already listed: adding Nexa must never remove a program from the system.
-      environment.systemPackages = lib.mkAfter (map resolvePackage cfg.systemPackages);
+        # The derivations the declaration names, as NixOS understands them. `lib.mkAfter` keeps any
+        # package the user already listed: adding Nexa must never remove a program from the system.
+        environment.systemPackages = lib.mkAfter (map resolvePackage cfg.systemPackages);
 
-      assertions = [
-        {
-          assertion = cfg.enabledRepositories == [ ] || cfg.repositories != { };
-          message = "services.nexa.enabledRepositories needs services.nexa.repositories";
-        }
-        {
-          assertion = lib.all (id: cfg.repositories ? ${id}) cfg.enabledRepositories;
-          message = "services.nexa.enabledRepositories names a repository that is not declared";
-        }
-        {
-          assertion = lib.all (url: lib.hasPrefix "https://" url || lib.hasPrefix "file://" url)
-            (lib.attrValues cfg.repositories);
-          message = "services.nexa.repositories URLs must be https (or file for a local mirror)";
-        }
-        {
-          assertion = cfg.cache == null || lib.hasPrefix "https://" cfg.cache;
-          message = "services.nexa.cache must be an https URL";
-        }
-        {
-          assertion = lib.all (id: builtins.match "[a-z0-9][a-z0-9-]*" id != null)
-            cfg.systemPackages;
-          message = "services.nexa.systemPackages entries must be package ids (a-z, 0-9, '-')";
-        }
-        {
-          assertion = cfg.systems == [ ] || lib.elem pkgs.system cfg.systems;
-          message = "services.nexa.systems does not include this system (${pkgs.system})";
-        }
-      ];
+        assertions = [
+          {
+            assertion = cfg.enabledRepositories == [ ] || cfg.repositories != { };
+            message = "services.nexa.enabledRepositories needs services.nexa.repositories";
+          }
+          {
+            assertion = lib.all (id: cfg.repositories ? ${id}) cfg.enabledRepositories;
+            message = "services.nexa.enabledRepositories names a repository that is not declared";
+          }
+          {
+            assertion =
+              lib.all (url: lib.hasPrefix "https://" url || lib.hasPrefix "file://" url)
+                (lib.attrValues cfg.repositories);
+            message = "services.nexa.repositories URLs must be https (or file for a local mirror)";
+          }
+          {
+            assertion = cfg.cache == null || lib.hasPrefix "https://" cfg.cache;
+            message = "services.nexa.cache must be an https URL";
+          }
+          {
+            assertion = lib.all (id: builtins.match "[a-z0-9][a-z0-9-]*" id != null) cfg.systemPackages;
+            message = "services.nexa.systemPackages entries must be package ids (a-z, 0-9, '-')";
+          }
+          {
+            assertion = cfg.systems == [ ] || lib.elem pkgs.stdenv.hostPlatform.system cfg.systems;
+            message = "services.nexa.systems does not include this system (${pkgs.stdenv.hostPlatform.system})";
+          }
+        ];
 
-      warnings =
-        lib.optional (cfg.allowRebuild && !cfg.diagnostics)
+        # Exposed only through the internal option, so tests can assert the derivations the module
+        # produced without reading `environment.systemPackages` and guessing which entries are ours.
+        _nexa = {
+          systemPackages = map resolvePackage cfg.systemPackages;
+          declarationFile = declarationFile;
+          inherit declaration;
+        };
+
+        warnings = lib.optional (cfg.allowRebuild && !cfg.diagnostics)
           "services.nexa.allowRebuild is set but services.nexa.diagnostics is false; nobody can run `nexa system rebuild` without the CLI installed.";
-    }
+      }
 
-    (lib.mkIf (cfg.cache != null) {
-      # Additive on purpose: `mkAfter` may add a substituter, never remove one the user configured
-      # elsewhere. The cache's *signing key* is not added here — a key that arrives with the thing
-      # it authenticates authenticates nothing. It is supplied by the user, by whatever NixOS
-      # module manages that cache, or not at all (in which case Nix refuses its paths).
-      nix.settings.substituters = lib.mkAfter [ cfg.cache ];
-    })
+      (lib.mkIf (cfg.cache != null) {
+        # Additive on purpose: `mkAfter` may add a substituter, never remove one the user configured
+        # elsewhere. The cache's *signing key* is not added here — a key that arrives with the thing
+        # it authenticates authenticates nothing. It is supplied by the user, by whatever NixOS
+        # module manages that cache, or not at all (in which case Nix refuses its paths).
+        nix.settings.substituters = lib.mkAfter [ cfg.cache ];
+      })
 
-    (lib.mkIf (cfg.diagnostics) {
-      environment.systemPackages = [ nexaPackage ];
-      environment.etc."nexa/declaration-source".text = ''
-        This file is generated by services.nexa from configuration.nix.
-        Edit configuration.nix, not anything under /etc/nexa.
-      '';
-    })
-  ]);
-
-  meta.maintainers = [ ];
-
-  # Derived facts about the declaration, exposed so the module evaluation tests can assert them.
-  # They are an *option* rather than `_module.args` so a plain `lib.evalModules` sees them too.
-  # Infinite recursion is impossible: every field reads only `cfg`, and the `config` block below
-  # returns this attribute set alone.
-  options._nexa = lib.mkOption {
-    type = lib.types.raw;
-    default = { };
-    internal = true;
-    visible = false;
-    description = "Facts derived from `services.nexa`, for `nix/tests/module-evaluation.nix`.";
-  };
-
-  config._nexa = lib.mkIf cfg.enable {
-    systemPackages = map resolvePackage cfg.systemPackages;
-    declarationFile = declarationFile;
-    declaration = declaration;
-  };
+      (lib.mkIf cfg.diagnostics {
+        environment.systemPackages = [ nexaPackage ];
+        environment.etc."nexa/declaration-source".text = ''
+          This file is generated by services.nexa from configuration.nix.
+          Edit configuration.nix, not anything under /etc/nexa.
+        '';
+      })
+    ]
+  );
 }

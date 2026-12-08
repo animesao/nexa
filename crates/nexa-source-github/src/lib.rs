@@ -256,11 +256,10 @@ impl Adapter for GithubSource {
             ))
             .await?;
         let text = String::from_utf8_lossy(&latest.body);
-        let release: Value =
-            serde_json::from_str(&text).map_err(|error| SourceError::Invalid {
-                origin: "github".into(),
-                detail: format!("the latest release was not JSON: {error}"),
-            })?;
+        let release: Value = serde_json::from_str(&text).map_err(|error| SourceError::Invalid {
+            origin: "github".into(),
+            detail: format!("the latest release was not JSON: {error}"),
+        })?;
         self.candidate_from(&repository, &release)
     }
 

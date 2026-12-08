@@ -11,12 +11,16 @@ use nexa_backend::{
     SystemOutcome, SystemPackage, SystemRequest,
 };
 
-use crate::run::{Tool, run_capture};
+use crate::run::Tool;
 
-/// Flatpak's capabilities on a typical machine.
+/// Flatpak's capabilities.
+///
+/// An unprivileged Flatpak manages the *user* installation, which is the one Nexa uses anyway, so
+/// privilege does not change the set. The system installation would need `--system`, and the
+/// adapter never passes it without being asked.
 #[must_use]
-pub fn capabilities(privileged: bool) -> Capabilities {
-    let caps = Capabilities::from_iter_caps([
+pub fn capabilities() -> Capabilities {
+    Capabilities::from_iter_caps([
         Capability::PackageSearch,
         Capability::PackageInfo,
         Capability::PackageInstall,
@@ -24,15 +28,7 @@ pub fn capabilities(privileged: bool) -> Capabilities {
         Capability::PackageUpgrade,
         Capability::OfflineOperations,
         Capability::DryRun,
-    ]);
-    if privileged {
-        caps
-    } else {
-        // An unprivileged Flatpak can only manage the *user* installation, which is what Nexa
-        // uses anyway. Nothing is removed from the capability set: the system installation simply
-        // needs `--system`, which the adapter never passes without being asked.
-        caps
-    }
+    ])
 }
 
 /// The Flatpak backend.
@@ -60,6 +56,13 @@ impl FlatpakBackend {
             tool: Tool::new(binary),
             default_remote: None,
         }
+    }
+
+    /// Search these directories for `flatpak` before `PATH` (tests, non-standard prefixes).
+    #[must_use]
+    pub fn with_search_paths(mut self, directories: Vec<std::path::PathBuf>) -> Self {
+        self.tool = self.tool.with_search_paths(directories);
+        self
     }
 
     /// Require a specific remote for installs.
@@ -97,7 +100,7 @@ impl SystemBackend for FlatpakBackend {
     }
 
     fn capabilities(&self) -> Capabilities {
-        capabilities(false)
+        capabilities()
     }
 
     async fn detect(&self) -> Result<(), BackendError> {

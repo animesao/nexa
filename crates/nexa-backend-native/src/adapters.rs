@@ -119,33 +119,33 @@ macro_rules! adapter {
 
 adapter!(
     AptBackend,
-    &crate::manager::APT,
+    &manager::APT,
     "apt and dpkg (Debian, Ubuntu, Mint, Pop!_OS, …)."
 );
 adapter!(
     DnfBackend,
-    &crate::manager::DNF,
+    &manager::DNF,
     "dnf (Fedora, RHEL-compatible distributions)."
 );
 adapter!(
     PacmanBackend,
-    &crate::manager::PACMAN,
+    &manager::PACMAN,
     "pacman (Arch, EndeavourOS, Manjaro, …)."
 );
 adapter!(
     ZypperBackend,
-    &crate::manager::ZYPPER,
+    &manager::ZYPPER,
     "zypper (openSUSE and SUSE)."
 );
 adapter!(
     ApkBackend,
-    &crate::manager::APK,
+    &manager::APK,
     "apk (Alpine Linux, postmarketOS)."
 );
-adapter!(XbpsBackend, &crate::manager::XBPS, "xbps (Void Linux).");
+adapter!(XbpsBackend, &manager::XBPS, "xbps (Void Linux).");
 adapter!(
     PortageBackend,
-    &crate::manager::PORTAGE,
+    &manager::PORTAGE,
     "portage/emerge (Gentoo)."
 );
 

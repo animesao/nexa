@@ -49,6 +49,13 @@ impl SnapBackend {
         }
     }
 
+    /// Search these directories for `snap` before `PATH` (tests, non-standard prefixes).
+    #[must_use]
+    pub fn with_search_paths(mut self, directories: Vec<std::path::PathBuf>) -> Self {
+        self.tool = self.tool.with_search_paths(directories);
+        self
+    }
+
     /// Whether `snapd` is running, which is what makes snap usable at all.
     ///
     /// # Errors

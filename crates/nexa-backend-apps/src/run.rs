@@ -12,6 +12,8 @@ use nexa_platform::Probe;
 pub struct Tool {
     program: String,
     timeout: Duration,
+    /// Extra directories searched before `PATH`, for tests and non-standard prefixes.
+    search_paths: Vec<PathBuf>,
 }
 
 impl Tool {
@@ -21,7 +23,15 @@ impl Tool {
         Self {
             program: program.into(),
             timeout: Duration::from_secs(30 * 60),
+            search_paths: Vec::new(),
         }
+    }
+
+    /// Search these directories for the program before `PATH`.
+    #[must_use]
+    pub fn with_search_paths(mut self, directories: Vec<PathBuf>) -> Self {
+        self.search_paths = directories;
+        self
     }
 
     /// The program name, for messages.
@@ -42,7 +52,7 @@ impl Tool {
     /// # Errors
     /// [`BackendError::NotInstalled`] when the program is not on `PATH`.
     pub fn detect(&self) -> Result<(), BackendError> {
-        if Probe::which(&self.program).is_some() {
+        if Probe::which_in(&self.search_paths, &self.program).is_some() {
             Ok(())
         } else {
             Err(BackendError::NotInstalled {
@@ -55,7 +65,7 @@ impl Tool {
     /// The tool's version, when it answers.
     #[must_use]
     pub fn version(&self) -> Option<String> {
-        Probe::version_of(&self.program)
+        Probe::version_of_in(&self.search_paths, &self.program)
     }
 
     /// Run with owned arguments and return stdout.
@@ -68,7 +78,9 @@ impl Tool {
     /// - [`BackendError::Timeout`] if it outlives the budget.
     /// - [`BackendError::CommandFailed`] with the stderr tail on a non-zero exit.
     pub async fn run(&self, args: &[String]) -> Result<String, BackendError> {
-        let mut command = tokio::process::Command::new(&self.program);
+        let executable = Probe::which_in(&self.search_paths, &self.program)
+            .map_or_else(|| self.program.clone(), |path| path.to_string_lossy().into_owned());
+        let mut command = tokio::process::Command::new(&executable);
         command
             .args(args)
             .stdin(Stdio::null())

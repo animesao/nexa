@@ -117,7 +117,7 @@ pub enum Listing {
 
 macro_rules! specs {
     ($($(#[$meta:meta])* $vis:vis const $name:ident: ManagerSpec = $value:expr;)*) => {
-        $($(#[$meta])* $vis const $name:ident = $value;)*
+        $($(#[$meta])* $vis const $name: ManagerSpec = $value;)*
 
         /// Every native manager, in the order the documentation lists them.
         pub const ALL: &[&ManagerSpec] = &[$(&$name),*];

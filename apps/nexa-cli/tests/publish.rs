@@ -216,7 +216,7 @@ fn inspect_shows_the_package_without_leaking_anything_secret() {
     // The key material must never appear in a report, not even a path that names a key.
     let key_files = std::fs::read_dir(&keys)
         .unwrap()
-        .filter_map(|entry| entry.ok())
+        .filter_map(std::result::Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect::<Vec<_>>();
     assert!(
@@ -244,11 +244,10 @@ fn build_writes_a_record_that_names_the_real_store_output() {
     let value: serde_json::Value = serde_json::from_str(&record).unwrap();
     assert_eq!(value["package"], "hello");
     assert_eq!(value["outputs"][0]["store_path"], HELLO);
-    assert!(
-        value["derivation"]
-            .as_str()
-            .unwrap_or_default()
-            .ends_with(".drv"),
+    let derivation = value["derivation"].as_str().unwrap_or_default();
+    assert_eq!(
+        std::path::Path::new(derivation).extension(),
+        Some(std::ffi::OsStr::new("drv")),
         "the derivation the backend reported is recorded: {value}"
     );
 }
@@ -566,13 +565,14 @@ fn a_publication_is_recorded_in_history() {
     let history = fixture.run(&["history", "--json"]);
     history.ok();
     let value: serde_json::Value = serde_json::from_str(&history.stdout).unwrap();
-    let kinds: Vec<&str> = value
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|entry| entry["kind"].as_str())
-        .collect();
-    assert!(kinds.contains(&"publish"), "{value}");
+    assert!(
+        value
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["kind"] == "publish"),
+        "the publication is in the history: {value}"
+    );
 }
 
 #[test]

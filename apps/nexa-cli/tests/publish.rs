@@ -4,7 +4,12 @@
 //! the assertions read it back through `nexa sync`, which is the client code. Nothing here is a
 //! mock of the pipeline; the only stand-in is `nix` itself, which the fixture scripts.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 mod support;
 

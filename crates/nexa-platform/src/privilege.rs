@@ -86,7 +86,7 @@ mod tests {
         // The test process is not root in CI, and this asserts the probe is reading the same
         // answer the kernel would give rather than a constant.
         let detected = is_root();
-        let expected = std::fs::read_to_string("/proc/self/status").map_or(false, |status| {
+        let expected = std::fs::read_to_string("/proc/self/status").is_ok_and(|status| {
             status
                 .lines()
                 .find(|line| line.starts_with("Uid:"))

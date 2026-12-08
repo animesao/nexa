@@ -146,7 +146,10 @@ specs! {
         upgrade_all: Command { program: "apt-get", args: &["upgrade", "-y"] },
         list_installed: Command {
             program: "dpkg-query",
-            args: &["-W", "-f=${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n"],
+            args: &[
+                "-W",
+                "-f=${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n",
+            ],
         },
         search: Command { program: "apt-cache", args: &["search"] },
         info: Command { program: "apt-cache", args: &["show"] },

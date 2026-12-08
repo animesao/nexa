@@ -163,7 +163,7 @@ impl Repository {
             id: id.to_string(),
             reason: format!("`{relative}` is not inside the repository: {why}"),
         };
-        let path = std::path::Path::new(relative);
+        let path = Path::new(relative);
         if path.is_absolute() {
             return Err(refuse("it is absolute"));
         }

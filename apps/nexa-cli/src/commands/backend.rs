@@ -1,4 +1,4 @@
-//! `nexa backend list|info|doctor`.
+//! `nexa backend list|info|doctor|forget`.
 //!
 //! These report what is *there*, not what Nexa wishes were there. A backend that is installed but
 //! whose manager will not answer is listed with the reason, and a capability it lacks is a line of
@@ -9,6 +9,7 @@ use nexa_platform::{BackendId, Detector, Manager};
 use serde::Serialize;
 
 use crate::backends;
+use crate::context::Context;
 use crate::output::{self, Format};
 
 /// One row of `nexa backend list`.
@@ -229,6 +230,49 @@ pub async fn doctor(name: Option<&str>, format: Format) -> Result<()> {
             output::note(format!("{}: {problem}", report.backend));
         }
     }
+    Ok(())
+}
+
+/// `nexa backend forget <id>`.
+///
+/// Refuses an identifier that is not one of the journalled ones, so a typo cannot delete a file and
+/// so the command cannot be talked into touching a path outside the journal directory.
+///
+/// # Errors
+/// An unknown identifier, or a journal that cannot be read.
+pub fn forget(ctx: &Context, id: &str, format: Format) -> Result<()> {
+    let journal = nexa_backend_native::Journal::at(super::doctor::nexa_journal_dir(ctx));
+    let (pending, problems) = journal.pending();
+    let known = pending.iter().any(|entry| entry.id == id);
+    if !known {
+        let mut message = format!("no interrupted operation with id `{id}` is recorded");
+        if pending.is_empty() {
+            message.push_str("; the journal is empty");
+        } else {
+            message.push_str(&format!(
+                "; recorded ids: {}",
+                pending
+                    .iter()
+                    .map(|entry| entry.id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        for problem in problems {
+            message.push_str(&format!("\nnote: {problem}"));
+        }
+        return Err(anyhow::anyhow!(message));
+    }
+    if !journal.forget(id) {
+        return Err(anyhow::anyhow!(
+            "could not remove the journal entry `{id}` from {}",
+            journal.dir().display()
+        ));
+    }
+    if format.is_json() {
+        return output::json(&serde_json::json!({ "forgotten": id }));
+    }
+    output::line(format!("forgot the record of {id}"));
     Ok(())
 }
 

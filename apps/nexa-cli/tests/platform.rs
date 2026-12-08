@@ -239,3 +239,61 @@ fn text_output_never_panics_on_a_machine_with_no_managers() {
     assert!(output.stdout.contains("distribution"), "{}", output.stdout);
     assert!(output.stdout.contains("backends"), "{}", output.stdout);
 }
+
+#[test]
+fn an_interrupted_change_is_reported_by_doctor_and_can_be_forgotten() {
+    // Written the way the engine writes it, in the directory `doctor` reads. This is the recovery
+    // path end to end through the real binary: the note appears in the diagnosis, and only the
+    // recorded id can remove it.
+    let fixture = Fixture::new();
+    let journal = fixture.state_dir.join("journal");
+    std::fs::create_dir_all(&journal).expect("journal dir");
+    let id = "4242-1700000000";
+    std::fs::write(
+        journal.join(format!("{id}.json")),
+        r#"{
+  "id": "4242-1700000000",
+  "backend": "apt",
+  "program": "apt-get",
+  "args": ["install", "-y"],
+  "packages": ["firefox"],
+  "dry_run": false,
+  "started_at": 1700000000
+}"#,
+    )
+    .expect("journal entry");
+
+    let report = json(&fixture, &["doctor", "--json"]);
+    let details: Vec<&str> = report["checks"]
+        .as_array()
+        .expect("checks")
+        .iter()
+        .filter(|check| check["name"] == "journal")
+        .filter_map(|check| check["detail"].as_str())
+        .collect();
+    assert_eq!(details.len(), 1, "{report}");
+    assert!(details[0].contains("firefox"), "{report}");
+    // The note describes what was started. It must not claim the package is installed.
+    assert!(!details[0].contains("was installed"), "{report}");
+
+    // A guessed id is refused, and the real entry survives.
+    let wrong = fixture.run(&["backend", "forget", "1-1"]);
+    assert_ne!(wrong.status, 0);
+    assert!(wrong.stderr.contains("no interrupted operation"), "{}", wrong.stderr);
+    assert!(journal.join(format!("{id}.json")).exists());
+
+    let forgotten = fixture.run(&["backend", "forget", id]);
+    assert_eq!(forgotten.status, 0, "{}", forgotten.stderr);
+    assert!(!journal.join(format!("{id}.json")).exists());
+
+    // And the diagnosis is clean afterwards.
+    let report = json(&fixture, &["doctor", "--json"]);
+    assert!(
+        !report["checks"]
+            .as_array()
+            .expect("checks")
+            .iter()
+            .any(|check| check["name"] == "journal" && check["level"] != "Ok"),
+        "{report}"
+    );
+}

@@ -16,6 +16,7 @@ use nexa_backend::model::{ProgressEvent, ProgressSink};
 use nexa_backend::{BackendError, Confirmation, SystemOutcome, SystemRequest};
 use nexa_platform::BackendId;
 
+use crate::journal::Journal;
 use crate::manager::{Command, ManagerSpec};
 
 /// Where a manager's lock files live, re-rooted so tests never inspect the host.
@@ -71,6 +72,11 @@ pub struct EngineConfig {
     /// Empty on a real machine. Tests point this at a directory of fakes, which is also the only
     /// way to put a manager under a non-standard prefix without mutating the process environment.
     pub search_paths: Vec<PathBuf>,
+    /// Where to note a change before running it, so an interrupted run is discoverable.
+    ///
+    /// `None` disables journalling entirely, which is what a read-only caller wants. Writing the
+    /// note can never fail a change: see [`crate::journal`].
+    pub journal: Option<Journal>,
 }
 
 impl Default for EngineConfig {
@@ -81,6 +87,7 @@ impl Default for EngineConfig {
             root: Root::host(),
             privileged: false,
             search_paths: Vec::new(),
+            journal: None,
         }
     }
 }
@@ -210,6 +217,44 @@ impl Engine {
         self.spawn(&argv).await
     }
 
+    /// Run a changing command, noting it in the journal while it runs.
+    ///
+    /// The note is written before the manager starts and removed when it exits, whatever the exit
+    /// status: a failed change is not an interrupted one. Only the absence of a note distinguishes
+    /// "the process died here" from "the manager said no", and that distinction cannot be recovered
+    /// afterwards, which is why it is recorded now.
+    ///
+    /// # Errors
+    /// Whatever [`Engine::run`] returns.
+    pub async fn run_journaled(
+        &self,
+        command: Command,
+        packages: &[String],
+        plan: bool,
+    ) -> Result<String, BackendError> {
+        let Some(journal) = &self.config.journal else {
+            return self.run(command, packages, plan).await;
+        };
+        // A plan changes nothing, so it has nothing to recover from and would only make `nexa
+        // doctor` noisier.
+        if plan {
+            return self.run(command, packages, plan).await;
+        }
+        let argv = self.argv_for(command, packages, plan)?;
+        let id = journal.begin(
+            self.spec.id,
+            &argv.first().cloned().unwrap_or_default(),
+            argv.get(1..).unwrap_or_default(),
+            packages,
+            plan,
+        );
+        let outcome = self.spawn(&argv).await;
+        if let Some(id) = id {
+            journal.finish(&id);
+        }
+        outcome
+    }
+
     /// The exact argv a command would run. Separated from execution so the plan path is testable
     /// without pretending to run a real package manager.
     ///
@@ -323,7 +368,7 @@ impl Engine {
             ),
         });
         let plan = request.confirmation == Confirmation::PlanOnly;
-        self.run(command, &request.packages, plan).await?;
+        self.run_journaled(command, &request.packages, plan).await?;
         sink.emit(ProgressEvent::StageDone {
             key: "package-manager",
         });

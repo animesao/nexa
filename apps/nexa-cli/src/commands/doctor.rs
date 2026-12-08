@@ -87,6 +87,16 @@ impl Report {
     }
 }
 
+/// Where the package-manager journal lives: beside the state Nexa already keeps.
+///
+/// Not a new directory: a journal entry is a record of an operation, and operations live in the
+/// state directory. Putting it under `$XDG_STATE_HOME` is what makes it survive a reboot, which is
+/// the whole point of a recovery note.
+#[must_use]
+pub fn nexa_journal_dir(ctx: &Context) -> std::path::PathBuf {
+    ctx.paths().state_dir.join("journal")
+}
+
 /// Run the command.
 ///
 /// # Errors
@@ -182,6 +192,39 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
             detail: "not root and neither sudo nor doas was found, so system changes cannot be \
                      performed at all"
                 .to_string(),
+        });
+    }
+
+    // 0c. The package-manager journal. An entry left behind means a change was started and the
+    //     process died before the manager reported back. That is a fact about this machine, and a
+    //     diagnosis that omitted it would be describing a machine that is tidier than reality.
+    //     Whether the change actually happened is a question for `nexa verify`; the journal never
+    //     claims an outcome it did not observe.
+    let journal = nexa_backend_native::Journal::at(nexa_journal_dir(ctx));
+    let (pending, problems) = journal.pending();
+    for problem in problems {
+        checks.push(Check {
+            name: "journal".into(),
+            level: Level::Warn,
+            detail: problem,
+        });
+    }
+    if pending.is_empty() && journal.dir().exists() {
+        checks.push(Check {
+            name: "journal".into(),
+            level: Level::Ok,
+            detail: "no interrupted package-manager operation is recorded".to_string(),
+        });
+    }
+    for entry in &pending {
+        checks.push(Check {
+            name: "journal".into(),
+            level: Level::Warn,
+            detail: format!(
+                "{}; run `nexa verify`, then `nexa backend forget {}` once you have checked",
+                entry.describe(),
+                entry.id
+            ),
         });
     }
 

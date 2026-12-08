@@ -24,6 +24,7 @@
 
 mod adapters;
 mod engine;
+mod journal;
 mod output;
 
 pub mod manager;
@@ -33,6 +34,7 @@ pub use adapters::{
     PortageBackend, XbpsBackend, ZypperBackend, backend_for,
 };
 pub use engine::{Engine, EngineConfig, Root, is_lock_contention};
+pub use journal::{Entry, Journal};
 pub use manager::{ALL, Command, Listing, ManagerSpec, spec_for};
 pub use output::{
     parse_apk, parse_apk_search, parse_apt_search, parse_deb822, parse_listing, parse_pacman,

@@ -321,6 +321,7 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             Some(BackendCommand::Doctor { backend }) => {
                 commands::backend::doctor(backend.as_deref(), format).await
             }
+            Some(BackendCommand::Forget { id }) => commands::backend::forget(&ctx, &id, format),
         },
         Command::Deps { package } => commands::deps::run(&ctx, &package, format),
         Command::Profile { action } => match action {

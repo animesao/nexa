@@ -6,7 +6,7 @@
 
 use nexa_backend::{Capabilities, Capability, SystemBackend};
 use nexa_backend_apps::{FlatpakBackend, SnapBackend};
-use nexa_backend_native::{ManagerBackend, NativeBackendConfig, backend_for};
+use nexa_backend_native::{Journal, ManagerBackend, NativeBackendConfig, backend_for};
 use nexa_platform::BackendId;
 
 /// Capabilities for a backend without constructing an adapter that might spawn anything.
@@ -72,6 +72,19 @@ fn appimage_capabilities() -> Vec<Capability> {
 /// Construct the adapter for a backend, when Nexa has one.
 #[must_use]
 pub fn adapter(backend: BackendId, privileged: bool) -> Option<Box<dyn SystemBackend>> {
+    adapter_with_journal(backend, privileged, None)
+}
+
+/// Construct the adapter for a backend, journalling changes to `journal` when one is given.
+///
+/// The journal lives in the CLI rather than in the adapter because its location is a user-facing
+/// path (`<state dir>/journal`), and a backend should not know where a user's state lives.
+#[must_use]
+pub fn adapter_with_journal(
+    backend: BackendId,
+    privileged: bool,
+    journal: Option<&std::path::Path>,
+) -> Option<Box<dyn SystemBackend>> {
     match backend {
         // Nix is driven through `nexa-backend-nix` and `PackageBackend`, which is a much larger
         // contract; AppImage is Nexa's own store. Neither is a `SystemBackend`.
@@ -79,7 +92,10 @@ pub fn adapter(backend: BackendId, privileged: bool) -> Option<Box<dyn SystemBac
         BackendId::Flatpak => Some(Box::new(FlatpakBackend::new())),
         BackendId::Snap => Some(Box::new(SnapBackend::new())),
         native => {
-            let config = NativeBackendConfig::for_host(privileged);
+            let mut config = NativeBackendConfig::for_host(privileged);
+            if let Some(dir) = journal {
+                config.engine.journal = Some(Journal::at(dir));
+            }
             backend_for(native, &config)
                 .map(|manager: ManagerBackend| Box::new(manager) as Box<dyn SystemBackend>)
         }

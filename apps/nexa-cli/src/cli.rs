@@ -410,6 +410,15 @@ pub enum BackendCommand {
         /// One backend, or every usable one.
         backend: Option<String>,
     },
+    /// Discard the record of an interrupted operation, once its outcome has been checked.
+    ///
+    /// Nexa writes a note before it asks a package manager to change anything and removes it when
+    /// the manager exits. A note that is still there means the process died mid-change; delete it
+    /// with this command after `nexa verify` has told you what actually happened.
+    Forget {
+        /// The identifier `nexa doctor` printed.
+        id: String,
+    },
 }
 
 /// `nexa profile ...`.

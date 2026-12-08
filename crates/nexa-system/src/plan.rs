@@ -196,10 +196,7 @@ mod tests {
             channel: Channel::Stable,
             repositories: std::collections::BTreeMap::new(),
             enabled_repositories: Vec::new(),
-            system_packages: packages
-                .iter()
-                .map(std::string::ToString::to_string)
-                .collect(),
+            system_packages: packages.iter().map(|id| (*id).to_string()).collect(),
             cache: None,
             use_cache: true,
             allow_rebuild,

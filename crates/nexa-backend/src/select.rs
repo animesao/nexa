@@ -683,7 +683,7 @@ mod tests {
 
     /// The rejection behind a [`BackendError::NoVariant`], for tests that want the structure
     /// rather than the prose.
-    fn selection_rejection(error: &BackendError) -> Rejection {
+    fn selection_rejection(_error: &BackendError) -> Rejection {
         // `select` reports the whole list in the error message; this helper re-runs the same
         // single-candidate check that produced it, so the assertion is on the variant's shape and
         // not on a substring of a sentence.

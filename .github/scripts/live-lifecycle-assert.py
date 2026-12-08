@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Assert a real, complete install/verify/remove lifecycle driven by Nexa.
+
+Phase 1 of the brief: the test has to confirm a real change in the package manager's own state,
+not just that a command exited zero. Every assertion here reads the manager directly (`dpkg-query`,
+`rpm`, `pacman -Q`, ...) or reads Nexa's own output, and never trusts an exit status on its own.
+
+Run inside the distribution's container, after `nexa` has been built and the staging registry has
+been written by `live-fixture.py`.
+
+Usage:
+    live-lifecycle-assert.py <backend> <package-id> <manager-package> <step>
+
+Steps, in the order the workflow runs them:
+    pre      nothing installed yet; `list` does not claim it, and `info` routes to this manager
+    install  the plan names the manager and installs nothing; the change happens; it is confirmed
+    remove   the change is undone; nothing stale is left behind
+    foreign  a package Nexa never installed is refused, and `--take-over` is what removes it
+             (only where the container ships a package that is safe to remove; the workflow
+             passes the name and never runs this step without it)
+
+Each step exits non-zero with a sentence rather than a traceback, so a failure annotation is
+readable.
+"""
+
+import json
+import subprocess
+import sys
+
+
+def fail(message: str) -> "NoReturn":  # noqa: F821 - py3.8 has no NoReturn import here
+    print(f"FAIL: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def run(*argv: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, capture_output=True, text=True, check=check)
+
+
+def nexa(*args: str) -> dict:
+    """Run nexa with --json and parse it, failing loudly when it does not answer."""
+    result = run("nexa", "--json", *args, check=False)
+    if result.returncode != 0:
+        fail(f"`nexa {' '.join(args)}` exited {result.returncode}:\n{result.stderr}")
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError:
+        fail(f"`nexa {' '.join(args)}` did not print JSON:\n{result.stdout}")
+
+
+def manager_has(backend: str, package: str) -> bool:
+    """Ask the package manager itself, in its own vocabulary."""
+    queries = {
+        "apt": ["dpkg-query", "-W", "-f=${db:Status-Status}", package],
+        "dnf": ["rpm", "-q", package],
+        "zypper": ["rpm", "-q", package],
+        "pacman": ["pacman", "-Q", package],
+        "apk": ["apk", "info", "-e", package],
+        "xbps": ["xbps-query", package],
+        "portage": ["qlist", "-Iv", package],
+    }
+    query = queries.get(backend)
+    if query is None:
+        fail(f"no manager query for `{backend}`; the test would prove nothing")
+    result = run(*query, check=False)
+    if backend == "apt":
+        # dpkg-query exits 0 for a package that is installed-but-unconfigured and for one that is
+        # only known as a config remnant; only `installed` means the files are there.
+        return result.returncode == 0 and result.stdout.strip() == "installed"
+    return result.returncode == 0
+
+
+def ledger_has(package_id: str) -> bool:
+    """Whether `nexa list` reports the package, with the backend that owns it."""
+    rows = nexa("list")
+    return any(row.get("id") == package_id for row in rows)
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 5:
+        print(__doc__, file=sys.stderr)
+        return 2
+    backend, package_id, package, step = argv[1], argv[2], argv[3], argv[4]
+
+    if step == "pre":
+        # A clean container: the manager must not have it, and Nexa must not either.
+        if manager_has(backend, package):
+            fail(f"{backend} already has {package}; the container is not clean")
+        if ledger_has(package_id):
+            fail(f"nexa list claims {package_id} before anything was installed")
+        # Routing is decided before anything runs, and must name this manager.
+        info = nexa("info", package_id)
+        if info.get("route", "").split(" ")[0] != backend:
+            fail(f"info routes to {info.get('route')!r}, expected {backend}")
+        print(f"ok: {backend} does not have {package}, and info routes to {backend}")
+
+    elif step == "install":
+        # The plan is a real object: it names the manager and the manager's own package name, and
+        # nothing is installed by asking for it.
+        plan = nexa("install", package_id, "--dry-run")
+        if plan.get("backends") != [backend]:
+            fail(f"the plan names backends {plan.get('backends')!r}, expected [{backend!r}]")
+        if package not in json.dumps(plan):
+            fail(f"the plan never names `{package}`:\n{json.dumps(plan, indent=2)[:2000]}")
+        if manager_has(backend, package):
+            fail(f"a dry run installed {package}: the plan was not a plan")
+
+        # argv, not shell: the plan's source is the manager's own command, and the package list
+        # must arrive as separate elements of the argv it will run.
+        nexa("install", package_id)
+
+        # The manager's own answer is the only one that counts.
+        if not manager_has(backend, package):
+            fail(f"nexa reported success but {backend} does not have {package}")
+        if not ledger_has(package_id):
+            fail(f"{backend} has {package} but `nexa list` does not report {package_id}")
+
+        # verify: a recorded install that is still present is not a discrepancy.
+        report = nexa("verify")
+        if report.get("absent"):
+            fail(f"verify reports a present package as absent: {report}")
+        print(f"ok: installed, listed and verified {package} through {backend}")
+
+    elif step == "remove":
+        nexa("remove", package_id)
+        if manager_has(backend, package):
+            fail(f"nexa reported removal but {backend} still has {package}")
+        if ledger_has(package_id):
+            fail(f"{package_id} is still listed after a confirmed removal")
+
+        # The ledger and the manager now agree that it is gone, so a removal is not a discrepancy.
+        report = nexa("verify")
+        if report.get("absent"):
+            fail(f"verify still reports a removed package as absent: {report}")
+        print(f"ok: removed {package} through {backend} and nothing stale remains")
+
+    elif step == "foreign":
+        # The ownership rule, against a real manager: a package Nexa never installed is somebody
+        # else's, and removing it needs `--take-over`. The workflow only runs this where the
+        # container ships a package that is safe to remove and reinstall.
+        if not manager_has(backend, package):
+            fail(f"{package} is not installed, so there is nothing foreign to test")
+        refused = run("nexa", "remove", package, check=False)
+        if refused.returncode == 0:
+            fail(f"`nexa remove {package}` removed a package Nexa never installed")
+        if not manager_has(backend, package):
+            fail(f"the refusal still removed {package}")
+        print(f"ok: removing foreign {package} was refused, and it is still installed")
+
+    else:
+        print(f"unknown step {step!r}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -136,6 +136,117 @@ jobs:
           path: reports/
           if-no-files-found: warn
 
+  # A real install, and a real removal, through the manager that owns the package.
+  #
+  # This is the job the support table needs: nothing here is a fake. The registry is a staging
+  # repository written by `.github/scripts/live-fixture.py` whose single package has one `native`
+  # variant naming the manager and a package that distribution actually ships, so `nexa install`
+  # routes to the real manager and performs a real change. Every assertion reads the manager's own
+  # database.
+  #
+  # `workflow_dispatch` only, on purpose: it installs packages, and a push-triggered job that
+  # installs software into a container on every commit is a risk the rest of the matrix does not
+  # carry. It is run on demand and its result is quoted; a green run of it is evidence, a comment
+  # claiming it works is not. Nothing here touches the host: every step is inside `docker run`.
+  live:
+    name: live ${{ matrix.distro }} (${{ matrix.backend }})
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian-12
+            image: debian:12
+            backend: apt
+            package: hello
+            foreign: hello
+            # Non-interactive, or a container with no tty answers a debconf question with an error
+            # rather than a default.
+            prepare: apt-get update -qq; export DEBIAN_FRONTEND=noninteractive
+          - distro: ubuntu-24.04
+            image: ubuntu:24.04
+            backend: apt
+            package: hello
+            foreign: hello
+            # Non-interactive, or a container with no tty answers a debconf question with an error
+            # rather than a default.
+            prepare: apt-get update -qq; export DEBIAN_FRONTEND=noninteractive
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: add the musl target
+        run: rustup target add x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: build static binary
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          AR_x86_64_unknown_linux_musl: ar
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends musl-tools file
+          cargo build -p nexa-cli --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/static.log
+          test "${PIPESTATUS[0]}" -eq 0
+          file target/x86_64-unknown-linux-musl/debug/nexa | grep -Eq "statically linked|static-pie linked"
+      - name: annotate the static build
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/static.log "static build"
+      - name: stage the registry and the config
+        run: |
+          set -euo pipefail
+          mkdir -p live
+          python3 .github/scripts/live-fixture.py live/registry "${{ matrix.backend }}" "${{ matrix.package }}"
+          # The config names container paths, because it is read inside the container. Written
+          # out here rather than through a shell one-liner in the container: a config file that
+          # exists before the test starts is one less thing whose quoting can be wrong.
+          cat > live/config.toml <<'CONF'
+          channel = "stable"
+          profile = "default"
+
+          [paths]
+          state_dir = "/tmp/nexa/state"
+          cache_dir = "/tmp/nexa/cache"
+          registry = "/tmp/registry"
+
+          [backend]
+          command_timeout_secs = 300
+          CONF
+          sed -i 's/^          //' live/config.toml
+          cat live/config.toml
+      - name: run the lifecycle inside ${{ matrix.distro }}
+        run: |
+          set -uo pipefail
+          docker run --rm \
+            --volume "$PWD/target/x86_64-unknown-linux-musl/debug/nexa:/usr/local/bin/nexa:ro" \
+            --volume "$PWD/live:/live:ro" \
+            --volume "$PWD/.github/scripts/live-lifecycle-assert.py:/usr/local/bin/live-assert.py:ro" \
+            "${{ matrix.image }}" \
+            sh -ec '${{ matrix.prepare }}
+                    set -x
+                    export HOME=/root
+                    export DEBIAN_FRONTEND=noninteractive
+                    cp -r /live/registry /tmp/registry
+                    cp /live/config.toml /tmp/nexa-config.toml
+                    nexa --config /tmp/nexa-config.toml platform --json >/dev/null
+                    python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} pre
+                    python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} install
+                    python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} remove
+                    python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.foreign }} foreign'
+          2>&1 | tee /tmp/live.log || status=$?
+          tail -n 120 /tmp/live.log
+          exit "${status:-0}"
+      - name: annotate the live run
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/live.log "live ${{ matrix.distro }}"
+      - name: keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-${{ matrix.distro }}
+          path: /tmp/live.log
+          if-no-files-found: warn
+
   # The job that would run a package manager, kept in plan mode: `apt-get --simulate` needs no root
   # and changes nothing. It drives the adapter through the fake-manager tests, which assert the
   # exact argv and the exact exit-code handling, and then asks the real apt for its metadata to

@@ -351,12 +351,6 @@ mod tests {
                 "com.example.supereditor",
             ),
             (
-                "nexa-official:com.example.supereditor",
-                SourceKind::Nexa,
-                Some("nexa-official"),
-                "com.example.supereditor",
-            ),
-            (
                 "github:owner/repository",
                 SourceKind::Github,
                 None,

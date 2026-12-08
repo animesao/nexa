@@ -168,6 +168,16 @@ pub enum Command {
         action: RepoCommand,
     },
 
+    /// Refresh package metadata: Nexa's repositories and each manager's, and nothing else.
+    ///
+    /// Not an upgrade. `nexa upgrade` changes installed packages; this only asks the sources what
+    /// they now offer, and reports each source separately.
+    Update {
+        /// Refresh only this backend's metadata.
+        #[arg(long, value_name = "BACKEND")]
+        backend: Option<String>,
+    },
+
     /// Fetch and verify repository metadata.
     Sync {
         /// Repositories to sync; omit with --all to sync every enabled one.

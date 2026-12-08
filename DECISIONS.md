@@ -632,3 +632,29 @@ rather than being written to justify a table entry.
 support table and the testing document say why; `.github/scripts/platform-assert.py` asserts the
 absence for every manager; three crate-level tests pin the exact list. The capability returns, with
 tests, when an adapter can actually drive `dnf history undo` / `zypper rollback`.
+
+## D-044 - `update` refreshes metadata and `upgrade` changes packages, and neither is the other
+
+**Decision.** `nexa update` refreshes package metadata only: Nexa's verified repository copies
+through the existing sync pipeline, and each native manager through its own metadata command
+(`apt-get update`, `dnf makecache`, `pacman -Sy`, `zypper refresh`, `apk update`, `xbps-install -S`,
+`emerge --sync`). It never installs, removes or upgrades anything, it records no operation, and it
+never escalates privilege on its own. `nexa upgrade` is the command that changes installed packages,
+and it keeps its explicit scope: a named package, a named backend, or the whole profile.
+**Problem.** "Update" is the most over-loaded word in package management. In apt it means "refresh
+the index"; in dnf `update` *is* an upgrade; in Flatpak `update` installs newer versions. A single
+Nexa command called `update` that did either thing silently would break a user's expectation of the
+other, and a command that fanned out across apt, dnf, Nix and Flatpak in one transaction would
+either lie about atomicity or lose a successful result when a later source failed.
+**Options.** (a) one `nexa update` that refreshes and upgrades; (b) `update` = refresh only, and
+`upgrade` = change packages; (c) no `update`, tell users to run each manager's own command.
+**Chosen.** (b).
+**Rationale.** (a) makes a command whose name is ambiguous perform an irreversible action. (c) is
+what the project is trying to stop being. (b) is the only split where the command names say what
+happens, and it matches `nexa sync` (which already refreshes *Nexa's* copies) by widening the same
+idea to the machine's own managers.
+**Consequences.** The command reports one row per source and exits non-zero if any of them failed,
+because there is no transaction spanning two managers and pretending there is would hide a
+partial success. Sources it deliberately does not refresh (Nix flake inputs, a Flatpak remote,
+snapd) are printed as rows with the reason, so "update" never reads as "everything is current". A
+`--backend <name>` that Nexa does not know is refused rather than silently refreshing nothing.

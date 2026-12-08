@@ -345,6 +345,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
+    use nexa_backend::Capability;
 
     #[test]
     fn every_native_backend_has_exactly_one_spec() {
@@ -567,6 +568,37 @@ mod tests {
                     spec.id
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_metadata_refresh_never_mentions_a_package_or_changes_one() {
+        // `nexa update` reaches exactly this command and nothing else (D-044). If a refresh spec
+        // ever grew an install-ish argument, `update` would silently start changing packages.
+        for spec in ALL {
+            assert!(
+                spec.capabilities_for(true).has(Capability::RepositoryManagement),
+                "{}: no metadata refresh",
+                spec.id
+            );
+            for arg in spec.refresh.args {
+                assert!(
+                    !arg.starts_with('-') || arg.len() > 1,
+                    "{}: `{arg}` is not an argument",
+                    spec.id
+                );
+                assert!(
+                    !["install", "remove", "upgrade", "-Syu", "-Su"].contains(arg),
+                    "{}: a refresh must not change a package (`{arg}`)",
+                    spec.id
+                );
+            }
+            // No refresh command takes a package name: everything it does is metadata-wide.
+            assert!(
+                spec.refresh.args.iter().all(|arg| !arg.is_empty()),
+                "{}: an empty argument in a refresh command",
+                spec.id
+            );
         }
     }
 

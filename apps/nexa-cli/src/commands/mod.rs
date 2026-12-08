@@ -19,5 +19,6 @@ pub mod repo;
 pub mod rollback;
 pub mod search;
 pub mod sync;
+pub mod update;
 pub mod system;
 pub mod verify;

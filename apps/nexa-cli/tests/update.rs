@@ -1,0 +1,173 @@
+//! `nexa update`, end to end, through the real binary.
+//!
+//! Two things have to be true, and they are the two things the brief separates:
+//!
+//! 1. **`update` is not `upgrade`.** It refreshes metadata and changes no installed package. A test
+//!    that only checked the exit status would pass for an implementation that quietly installed
+//!    something.
+//! 2. **Partial success is reported as partial.** One source failing must not hide the ones that
+//!    worked, and must not be hidden by them.
+//!
+//! The fixture is a real signed repository served over `file://` and a fake manager on `PATH`, so
+//! nothing here needs a network or a system package manager.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+mod support;
+
+use std::fs;
+
+use support::Fixture;
+
+/// Register the fixture's signed repository, pinned, so `nexa sync` would accept it.
+fn registered(fixture: &Fixture) -> String {
+    fixture.without_local_registry();
+    let repo = fixture.signed_repository();
+    fixture
+        .run(&[
+            "repo",
+            "add",
+            "nexa-signed",
+            &repo.url,
+            "--kind",
+            "local",
+            "--channel",
+            "stable",
+            "--root-key",
+            &repo.fingerprint,
+        ])
+        .ok();
+    repo.fingerprint
+}
+
+#[test]
+fn update_refreshes_nexa_repositories_and_installs_nothing() {
+    let fixture = Fixture::new();
+    registered(&fixture);
+    let before = fixture.profile_paths();
+
+    let run = fixture.run(&["--json", "update"]);
+    run.ok();
+    let document: serde_json::Value = serde_json::from_str(&run.stdout).expect("one JSON document");
+
+    assert_eq!(document["ok"], true, "{document}");
+    let sources = document["sources"].as_array().expect("sources");
+    let repository = sources
+        .iter()
+        .find(|row| row["id"] == "nexa-signed")
+        .unwrap_or_else(|| panic!("the repository has no row: {document}"));
+    assert_eq!(repository["status"], "refreshed", "{document}");
+
+    // The verified copy really exists now: this is a state change in the cache, not a message.
+    assert!(
+        fixture.cache_dir.join("repositories").join("nexa-signed").exists(),
+        "no verified copy was written"
+    );
+    // And nothing was installed: the profile is byte-for-byte what it was.
+    assert_eq!(fixture.profile_paths(), before, "update changed the profile");
+}
+
+#[test]
+fn update_is_not_upgrade() {
+    // The distinction the brief insists on. `update` may not reach a manager's changing commands:
+    // the profile is untouched, no install/remove/upgrade argv is recorded by the fake managers,
+    // and the ledger has no operation in it.
+    let fixture = Fixture::new();
+    registered(&fixture);
+    fixture.run(&["update"]).ok();
+
+    // The fixture's only manager is the fake Nix, named `nix` on `PATH`.
+    for program in ["nix"] {
+        let argv = fixture.path(&format!("fake-bin/{program}.argv"));
+        if argv.exists() {
+            let text = fs::read_to_string(&argv).unwrap();
+            for forbidden in ["install", "remove", "upgrade", "--upgrade"] {
+                assert!(
+                    !text.contains(forbidden),
+                    "`nexa update` ran `{program} {forbidden}`: {text}"
+                );
+            }
+        }
+    }
+    let history = fixture.run(&["--json", "history"]);
+    history.ok();
+    let rows: serde_json::Value = serde_json::from_str(&history.stdout).expect("history json");
+    let recorded = rows.as_array().map_or(0, Vec::len);
+    assert_eq!(recorded, 0, "update recorded an operation: {history:?}");
+}
+
+#[test]
+fn a_source_that_fails_is_a_row_and_a_failure_exit() {
+    // A pinned fingerprint that is not the repository's: registration is accepted (the pin is
+    // checked at sync time), so the refresh fails — and that failure must be visible as that
+    // source's own row rather than as a crash or a silent success.
+    let fixture = Fixture::new();
+    fixture.without_local_registry();
+    let repo = fixture.signed_repository();
+    fixture
+        .run(&[
+            "repo",
+            "add",
+            "nexa-signed",
+            &repo.url,
+            "--kind",
+            "local",
+            "--channel",
+            "stable",
+            "--root-key",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+        ])
+        .ok();
+
+    let run = fixture.run(&["--json", "update"]);
+    assert_eq!(run.status, 1, "a failed source must exit non-zero: {run:?}");
+
+    let document: serde_json::Value = serde_json::from_str(&run.stdout).expect("one document");
+    assert_eq!(document["ok"], false, "{document}");
+    let row = document["sources"]
+        .as_array()
+        .expect("sources")
+        .iter()
+        .find(|row| row["id"] == "nexa-signed")
+        .expect("the failing repository still has a row");
+    assert_eq!(row["status"], "failed", "{document}");
+    assert!(
+        row["detail"].as_str().is_some_and(|detail| !detail.is_empty()),
+        "a failure must say why: {document}"
+    );
+}
+
+#[test]
+fn an_unknown_backend_is_refused_rather_than_refreshing_nothing() {
+    let fixture = Fixture::new();
+    let run = fixture.run(&["update", "--backend", "nosuchmanager"]);
+    run.failed();
+    assert!(
+        run.stderr.contains("nosuchmanager"),
+        "the refusal names the backend: {}",
+        run.stderr
+    );
+}
+
+#[test]
+fn the_text_output_says_nothing_was_installed() {
+    let fixture = Fixture::new();
+    registered(&fixture);
+    let run = fixture.run(&["update"]);
+    run.ok();
+    assert!(
+        run.stdout.contains("refreshed"),
+        "the text report has a status per source: {}",
+        run.stdout
+    );
+    assert!(
+        run.stderr.contains("nothing was installed"),
+        "the report says what did not happen: {}",
+        run.stderr
+    );
+}

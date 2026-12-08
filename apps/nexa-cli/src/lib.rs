@@ -272,6 +272,22 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             ),
             RepoCommand::Remove { id } => commands::repo::remove(&ctx, &id, format),
         },
+        Command::Update { backend } => {
+            // A backend name that Nexa does not know is a refusal, not an empty refresh: the user
+            // asked for one source and got none.
+            let scope = match backend.as_deref() {
+                None => commands::update::Scope::default(),
+                Some(name) => {
+                    let Some(id) = nexa_platform::BackendId::parse(name) else {
+                        anyhow::bail!("`{name}` is not a backend Nexa knows");
+                    };
+                    commands::update::Scope {
+                        backend: Some(id.as_str()),
+                    }
+                }
+            };
+            commands::update::run(&ctx, scope, format).await
+        }
         Command::Sync {
             repositories,
             all,

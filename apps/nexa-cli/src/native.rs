@@ -389,7 +389,9 @@ struct Lister<'a>(&'a dyn SystemBackend);
 
 #[async_trait::async_trait]
 impl nexa_exec::SystemLister for Lister<'_> {
-    async fn list_installed(&self) -> Result<Vec<nexa_backend::SystemPackage>, nexa_backend::BackendError> {
+    async fn list_installed(
+        &self,
+    ) -> Result<Vec<nexa_backend::SystemPackage>, nexa_backend::BackendError> {
         self.0.list_installed().await
     }
 }

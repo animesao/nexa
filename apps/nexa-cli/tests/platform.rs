@@ -124,12 +124,11 @@ fn backend_info_describes_capabilities_and_never_claims_more_than_it_has() {
     let fixture = Fixture::new();
     let detail = json(&fixture, &["backend", "info", "apt", "--json"]);
     assert_eq!(detail["backend"], "apt");
-    assert!(
-        detail["description"]
-            .as_str()
-            .unwrap()
-            .contains("apt and dpkg")
-    );
+    // The description names both programs, because calling apt a single command is the mistake
+    // this output exists to prevent.
+    let description = detail["description"].as_str().unwrap();
+    assert!(description.contains("apt"), "{description}");
+    assert!(description.contains("dpkg"), "{description}");
     let names: Vec<&str> = detail["capabilities"]
         .as_array()
         .unwrap()
@@ -144,7 +143,9 @@ fn backend_info_describes_capabilities_and_never_claims_more_than_it_has() {
 #[test]
 fn backend_info_for_an_unknown_backend_fails_with_the_known_names() {
     let fixture = Fixture::new();
-    let output = fixture.run(&["backend", "info", "yum"]);
+    // `chocolatey` is not a Linux manager and is not one of the documented aliases, so it is the
+    // honest stand-in for "a name Nexa does not know".
+    let output = fixture.run(&["backend", "info", "chocolatey"]);
     assert_ne!(output.status, 0);
     assert!(
         output.stderr.contains("unknown backend"),
@@ -152,6 +153,17 @@ fn backend_info_for_an_unknown_backend_fails_with_the_known_names() {
         output.stderr
     );
     assert!(output.stderr.contains("pacman"), "{}", output.stderr);
+}
+
+#[test]
+fn backend_info_accepts_the_documented_aliases() {
+    // `yum` and `dnf5` are names a user's own muscle memory produces; they must resolve to dnf
+    // rather than be rejected, and the answer must say which backend it actually describes.
+    let fixture = Fixture::new();
+    for alias in ["dnf5", "yum"] {
+        let detail = json(&fixture, &["backend", "info", alias, "--json"]);
+        assert_eq!(detail["backend"], "dnf", "{alias}: {detail}");
+    }
 }
 
 #[test]

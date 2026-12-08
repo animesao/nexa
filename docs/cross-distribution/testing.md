@@ -10,9 +10,36 @@ and what it would not.
 | Unit | `#[cfg(test)]` in every module | pure logic: parsing, detection from a fake `Sys`, argv construction, capability maths |
 | Fake-executable integration | `crates/nexa-backend-native/tests/fake_manager.rs`, `crates/nexa-backend-apps/tests/fake_apps.rs` | the adapter drives real processes: argv, exit-code handling, lock detection |
 | CLI end to end | `apps/nexa-cli/tests/*.rs` | the real binary, real config/state directories, real JSON output |
+| Execution | `crates/nexa-exec/tests/execution.rs` | the conclusion drawn from a scripted backend: transitions, refusals, ambiguity, what reaches the ledger |
+| Routed install | `apps/nexa-cli/tests/native.rs` | the whole native pipeline through the real binary, against a fake `flatpak` that keeps its own installed list |
 | Container matrix | `.github/workflows/platforms.yml` (`detect`) | detection, discovery and the capability table on eight real distributions |
 | Real-metadata job | `.github/workflows/platforms.yml` (`apt`) | the parser reads what a real apt and dpkg actually print |
 | NixOS VM | `.github/workflows/nix.yml` | the module evaluates and a machine boots with the module applied |
+
+## The execution path
+
+`nexa-exec`'s tests drive `execute` with a backend whose answer is a value, so a manager that exits
+zero and changes nothing, and one that fails and changes something, are both spelled out rather than
+hoped for. What they prove is the conclusion and the ledger row:
+
+- an install that makes the package appear is `Confirmed` and is recorded as an install that owns
+  the package;
+- an install that leaves it absent is `NotConfirmed`, recorded `ambiguous`, and owns nothing;
+- an install of a package that was already there and still is is `NotConfirmed`, because nothing
+  this run did was observed — the transition is the evidence, not the presence;
+- a manager that failed but whose change is visible is `Ambiguous`, never success;
+- a backend that cannot be asked at all is `Ambiguous`, never failure.
+
+`apps/nexa-cli/tests/native.rs` then runs the real binary: a real registry on disk holding a schema-2
+manifest whose only variant is a Flatpak application, and a `flatpak` script that keeps its own list.
+An install really changes what a later list reports, so the confirmation is of something that
+happened. `NEXA_TEST_FLATPAK_NOOP=1` makes the same script exit zero and change nothing, which is
+the case the whole design exists for. The test asserts the exit code, the stderr sentence, and the
+`ambiguous` row in `history --show`.
+
+What none of this proves: that apt, dnf, pacman, zypper, apk, xbps, portage, Flatpak or snapd behave
+as their fakes do. That claim needs a job that installs a package and removes it again, and no such
+job exists (D-040).
 
 Nothing here is a mock passed off as an integration test: the fakes are `/bin/sh` scripts that are
 really executed, and the container jobs really run the binary on the distribution.

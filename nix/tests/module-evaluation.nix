@@ -69,7 +69,10 @@ let
     };
   };
 
+  # `lib.evalModules` has no `pkgs` of its own — NixOS supplies it through `eval-config.nix` —
+  # so the test supplies one the same way NixOS does, as a module argument.
   derive = userConfig: (lib.evalModules {
+    specialArgs = { inherit pkgs; };
     modules = [
       ./../modules/nexa.nix
       stubs

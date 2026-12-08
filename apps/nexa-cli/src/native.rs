@@ -385,6 +385,7 @@ pub fn record_refusal(ctx: &Context, plan: &Plan, why: &str) -> Result<()> {
 }
 
 /// A backend, seen as the one thing `execute` needs to ask it: what it has installed.
+#[derive(Debug)]
 struct Lister<'a>(&'a dyn SystemBackend);
 
 #[async_trait::async_trait]

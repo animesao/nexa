@@ -306,7 +306,11 @@ fn recoverable_identifiers(plan_json: &str) -> Vec<(String, String, String)> {
 ///
 /// # Errors
 /// Only state failures. A backend that cannot be asked is recorded in the note, not returned.
-pub async fn reconcile_recovered(ctx: &Context, report: &PlatformReport, ids: &[i64]) -> Result<()> {
+pub async fn reconcile_recovered(
+    ctx: &Context,
+    report: &PlatformReport,
+    ids: &[i64],
+) -> Result<()> {
     let privilege = report.platform.privilege;
     for id in ids {
         let Ok(operation) = ctx.state().operation(*id) else {
@@ -585,9 +589,7 @@ struct Lister<'a>(&'a dyn SystemBackend);
 
 #[async_trait::async_trait]
 impl nexa_exec::SystemLister for Lister<'_> {
-    async fn list_installed(
-        &self,
-    ) -> Result<Vec<SystemPackage>, nexa_backend::BackendError> {
+    async fn list_installed(&self) -> Result<Vec<SystemPackage>, nexa_backend::BackendError> {
         self.0.list_installed().await
     }
 }
@@ -673,10 +675,7 @@ pub fn ownership(
     // comparison between the two vocabularies would be a comparison of spellings.
     let records = ctx.state().install_records_for(backend, package)?;
     let listed = listing.iter().any(|entry| {
-        nexa_exec::matches_identifier(
-            &SystemPackage::named(entry.clone()),
-            identifier,
-        )
+        nexa_exec::matches_identifier(&SystemPackage::named(entry.clone()), identifier)
     });
     Ok(nexa_state::classify_one(
         backend, identifier, listed, &records,

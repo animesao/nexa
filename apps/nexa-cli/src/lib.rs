@@ -86,7 +86,9 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
         // with its explanation, which is where it was before reconciliation existed.
         if let Err(error) = native::reconcile_recovered(&ctx, &platform_report(), &recovered).await
         {
-            output::warn(format!("could not reconcile interrupted operations: {error}"));
+            output::warn(format!(
+                "could not reconcile interrupted operations: {error}"
+            ));
         }
     }
     for id in recovered {

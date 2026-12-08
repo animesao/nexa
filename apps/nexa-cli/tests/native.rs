@@ -241,10 +241,9 @@ fn info_says_where_the_package_would_be_installed() {
 
 /// Leave a `running` native install in the ledger, as a killed process would.
 fn abandon_an_install(fixture: &Fixture, backend: &str, package: &str) -> i64 {
-    let store = nexa_state::StateStore::open(
-        fixture.state_dir.join(nexa_state::schema::DATABASE_FILE),
-    )
-    .expect("state store");
+    let store =
+        nexa_state::StateStore::open(fixture.state_dir.join(nexa_state::schema::DATABASE_FILE))
+            .expect("state store");
     let id = store
         .begin_operation(
             nexa_state::OperationKind::Install,

@@ -184,27 +184,45 @@ jobs:
         run: bash .github/scripts/annotate.sh /tmp/arm-build.log "aarch64 build"
       - name: probe inside ${{ matrix.distro }}
         run: |
-          set -uo pipefail
+          set -o pipefail
+          # The x86_64 matrix gets Docker from the runner image; an ARM runner is a different
+          # image and this step failing on a missing `docker` would look like a Nexa bug. Say
+          # which one it is before running anything.
+          command -v docker || { echo "no docker on this runner"; exit 1; }
+          docker info > /tmp/docker-info.log 2>&1 || tail -n 20 /tmp/docker-info.log
+          # Everything the container says is captured: this step runs a whole probe inside a
+          # distribution, and a bare exit code would leave the next reader to guess which command
+          # failed. The annotation below prints the tail.
           docker run --rm \
             --volume "$PWD/target/debug/nexa:/usr/local/bin/nexa:ro" \
             --volume "$PWD/.github/scripts/platform-assert.py:/usr/local/bin/platform-assert.py:ro" \
             "${{ matrix.image }}" \
             sh -ec '${{ matrix.install }}
                     set -x
-                    nexa platform --json > /tmp/platform.json
-                    cat /tmp/platform.json
+                    nexa platform --json | tee /tmp/platform.json
                     # The architecture is a fact about the machine, and the JSON has to say so.
                     python3 -c "import json,sys; d=json.load(open(\"/tmp/platform.json\")); sys.exit(0 if d[\"platform\"][\"architecture\"][\"machine\"]==\"aarch64\" else 1)"
-                    nexa backend list --json > /tmp/backends.json
+                    nexa backend list --json | tee /tmp/backends.json
                     nexa backend info ${{ matrix.backend }} --json | tee /tmp/info.json
                     python3 /usr/local/bin/platform-assert.py ${{ matrix.distro }} ${{ matrix.backend }}
-                    nexa backend doctor ${{ matrix.backend }} --json | tee /tmp/doctor.json'
+                    nexa backend doctor ${{ matrix.backend }} --json | tee /tmp/doctor.json
+                    python3 -c "import json,sys; d=json.load(open(\"/tmp/doctor.json\")); sys.exit(0 if d and d[0][\"backend\"]==\"${{ matrix.backend }}\" else 1)"' \
+            2>&1 | tee /tmp/probe.log
+          status=${PIPESTATUS[0]}
+          tail -n 60 /tmp/probe.log
+          exit "$status"
+      - name: annotate the ARM probe
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/probe.log "aarch64 probe (${{ matrix.distro }})"
       # The fake-manager lifecycle, so this machine also runs a change and a recovery rather than
       # only read-only probes.
       - name: test the whole workspace on ARM
         run: |
           set -o pipefail
           cargo test --workspace --all-targets 2>&1 | tee /tmp/arm-test.log
+          status=${PIPESTATUS[0]}
+          tail -n 60 /tmp/arm-test.log
+          exit "$status"
       - name: annotate the ARM tests
         if: failure()
         run: bash .github/scripts/annotate.sh /tmp/arm-test.log "aarch64 tests"

@@ -425,7 +425,7 @@ impl Router {
     }
 
     /// Turn the request's flags into selector preferences.
-    fn preferences(&self, request: &Request<'_>) -> Preferences {
+    fn preferences(request: &Request<'_>) -> Preferences {
         let mut preferences = Preferences::default();
         match &request.strictness {
             Strictness::Free => {}
@@ -563,7 +563,7 @@ impl Router {
             }
         }
 
-        let preferences = self.preferences(request);
+        let preferences = Self::preferences(request);
         let needed = Self::required(request.operation);
         let evaluation = evaluate(
             &candidates,

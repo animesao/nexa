@@ -207,11 +207,13 @@ pub struct Hit {
 /// results": that distinction is the reason this command exists rather than folding everything into
 /// `nexa search`.
 ///
+/// Async because it awaits each source: the dispatcher already runs on a runtime, and blocking on
+/// one from inside it panics with "cannot block the current thread from within a runtime".
+///
 /// # Errors
 /// Serialisation failures. A source failure is reported, not raised.
-pub fn search(config: &Config, query: &str, format: Format) -> Result<()> {
+pub async fn search(config: &Config, query: &str, format: Format) -> Result<()> {
     let registry = sources::build(config, &sources::default_selection())?;
-    let runtime = tokio::runtime::Handle::current();
     let (usable, unusable) = registry.usable();
     let mut hits: Vec<Hit> = Vec::new();
     let mut failures: Vec<(String, String)> = Vec::new();
@@ -222,10 +224,12 @@ pub fn search(config: &Config, query: &str, format: Format) -> Result<()> {
         if !adapter.supports(SourceCapability::Search) {
             continue;
         }
-        let page = runtime.block_on(adapter.search(SearchQuery {
-            text: query,
-            limit: 20,
-        }));
+        let page = adapter
+            .search(SearchQuery {
+                text: query,
+                limit: 20,
+            })
+            .await;
         match page {
             Ok(page) => {
                 for candidate in page.candidates {

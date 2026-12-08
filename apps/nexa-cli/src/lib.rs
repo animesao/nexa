@@ -459,7 +459,7 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             None | Some(SourceCommand::List) => commands::source::list(ctx.config(), format),
             Some(SourceCommand::Info { id }) => commands::source::info(ctx.config(), &id, format),
             Some(SourceCommand::Search { query }) => {
-                commands::source::search(ctx.config(), &query, format)
+                commands::source::search(ctx.config(), &query, format).await
             }
         },
         Command::Deps { package } => commands::deps::run(&ctx, &package, format),

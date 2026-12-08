@@ -27,6 +27,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "0004_publish_operation",
         include_str!("../migrations/0004_publish_operation.sql"),
     ),
+    (
+        "0005_ownership",
+        include_str!("../migrations/0005_ownership.sql"),
+    ),
 ];
 
 /// Highest schema version this build understands.
@@ -125,6 +129,53 @@ mod tests {
         assert_eq!(schema_version(&conn).unwrap(), LATEST_SCHEMA);
         // Idempotent.
         assert_eq!(apply_migrations(&mut conn, path).unwrap(), LATEST_SCHEMA);
+    }
+
+    #[test]
+    fn the_ownership_columns_appear_and_old_items_are_attributed_to_nix() {
+        // Migration 5 adds `backend` and `source` to items. An item written before it existed was
+        // written by a Nexa that only knew Nix, so the migration says so rather than leaving a
+        // NULL that would make every old install look like somebody else's.
+        let mut conn = Connection::open_in_memory().unwrap();
+        let path = std::path::Path::new("<memory>");
+        let initial = MIGRATIONS.first().expect("initial migration").1;
+        conn.execute_batch(initial).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (
+                 version    INTEGER PRIMARY KEY,
+                 applied_at TEXT NOT NULL
+             );",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (1, 'x')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO operations (kind, scope, status, started_at, plan_json)
+             VALUES ('install', 'user', 'succeeded', '2026-01-01T00:00:00Z', '{}')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO operation_items
+                (operation_id, position, package_id, action, status)
+             VALUES (1, 0, 'firefox', 'install', 'applied')",
+            [],
+        )
+        .unwrap();
+
+        apply_migrations(&mut conn, path).unwrap();
+        let (backend, source): (Option<String>, Option<String>) = conn
+            .query_row(
+                "SELECT backend, source FROM operation_items WHERE package_id='firefox'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(backend.as_deref(), Some("nix"));
+        assert_eq!(source.as_deref(), Some("nexa"));
     }
 
     #[test]

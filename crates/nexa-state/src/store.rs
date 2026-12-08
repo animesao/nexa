@@ -12,6 +12,7 @@ use crate::history::{
     Scope, StoredOperation,
 };
 use crate::migrations;
+use crate::ownership::InstallRecord;
 
 /// A SQLite-backed store.
 ///
@@ -183,8 +184,9 @@ impl StateStore {
         for (position, item) in items.iter().enumerate() {
             tx.execute(
                 "INSERT INTO operation_items
-                   (operation_id, position, package_id, version, store_path, action, status, detail)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                   (operation_id, position, package_id, version, store_path, action, status,
+                    detail, backend, source)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     operation,
                     position as i64,
@@ -193,7 +195,9 @@ impl StateStore {
                     item.store_path,
                     item.action,
                     item.status,
-                    item.detail
+                    item.detail,
+                    item.backend,
+                    item.source
                 ],
             )
             .map_err(|e| StateError::db(&self.path, e))?;
@@ -328,7 +332,7 @@ impl StateStore {
 
         let mut item_stmt = conn
             .prepare(
-                "SELECT package_id, version, store_path, action, status, detail
+                "SELECT package_id, version, store_path, action, status, detail, backend, source
                    FROM operation_items WHERE operation_id = ?1 ORDER BY position",
             )
             .map_err(|e| StateError::db(&self.path, e))?;
@@ -341,6 +345,8 @@ impl StateStore {
                     action: row.get(3)?,
                     status: row.get(4)?,
                     detail: row.get(5)?,
+                    backend: row.get(6)?,
+                    source: row.get(7)?,
                 })
             })
             .map_err(|e| StateError::db(&self.path, e))?
@@ -380,6 +386,62 @@ impl StateStore {
     /// [`StateError::NotFound`] if the operation does not exist.
     pub fn mark_recovered(&self, id: i64, note: &str) -> Result<(), StateError> {
         self.finish_operation(id, OperationStatus::Recovered, Some(note))
+    }
+
+    /// Every package a *succeeded* install operation put on the machine through `backend`.
+    ///
+    /// This is the ledger half of the ownership question. It is deliberately not a cache of what
+    /// is installed: it says what Nexa *did*, and the backend is asked separately what *is*.
+    ///
+    /// # Errors
+    /// Propagates SQL failures.
+    pub fn install_records(&self) -> Result<Vec<InstallRecord>, StateError> {
+        let conn = self.conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT i.backend, i.package_id, o.id, o.finished_at
+                   FROM operation_items i
+                   JOIN operations o ON o.id = i.operation_id
+                  WHERE o.kind = 'install'
+                    AND o.status = 'succeeded'
+                    AND o.dry_run = 0
+                    AND i.action = 'install'
+                    AND i.status = 'installed'
+                    AND i.backend IS NOT NULL
+                  ORDER BY o.id",
+            )
+            .map_err(|e| StateError::db(&self.path, e))?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(InstallRecord {
+                    backend: row.get(0)?,
+                    package: row.get(1)?,
+                    operation: row.get(2)?,
+                    finished_at: row.get(3)?,
+                })
+            })
+            .map_err(|e| StateError::db(&self.path, e))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| StateError::db(&self.path, e))?);
+        }
+        Ok(out)
+    }
+
+    /// The install records for one backend and one identifier.
+    ///
+    /// # Errors
+    /// Propagates SQL failures.
+    pub fn install_records_for(
+        &self,
+        backend: &str,
+        package: &str,
+    ) -> Result<Vec<InstallRecord>, StateError> {
+        Ok(self
+            .install_records()?
+            .into_iter()
+            .filter(|record| record.backend == backend && record.package == package)
+            .collect())
     }
 
     // ---- repositories -----------------------------------------------------
@@ -764,6 +826,8 @@ mod tests {
                     action: "install".into(),
                     status: "pending".into(),
                     detail: None,
+                    backend: Some("nix".into()),
+                    source: Some("nexa".into()),
                 }],
             )
             .unwrap();
@@ -780,6 +844,8 @@ mod tests {
         assert_eq!(operation.entry.generation_after, Some(4));
         assert_eq!(operation.items.len(), 1);
         assert_eq!(operation.items[0].status, "installed");
+        assert_eq!(operation.items[0].backend.as_deref(), Some("nix"));
+        assert_eq!(operation.items[0].source.as_deref(), Some("nexa"));
         assert!(operation.entry.duration().is_some());
     }
 

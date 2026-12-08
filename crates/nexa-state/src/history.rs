@@ -239,6 +239,13 @@ pub struct OperationItem {
     pub status: String,
     /// Free-form detail (e.g. build error excerpt).
     pub detail: Option<String>,
+    /// Backend that performed the action (`nix`, `apt`, `flatpak`, …).
+    ///
+    /// `None` only for a row written before migration 5 learned the column; every new row has it.
+    /// `nexa remove` uses it, with `package_id`, to decide whether Nexa owns a package.
+    pub backend: Option<String>,
+    /// What kind of source it came from (`nexa`, `nix`, `native`, `flatpak`, …).
+    pub source: Option<String>,
 }
 
 /// A registered repository.

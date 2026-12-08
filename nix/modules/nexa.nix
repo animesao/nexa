@@ -48,18 +48,22 @@ let
   # The declaration file. Kept as a separate file rather than a read-only store path because it is
   # a description of intent for the system, and `nexa system plan` must be able to read it without
   # a Nix evaluation (an offline machine still has it).
-  declaration = {
-    format = 1;
-    enable = cfg.enable;
-    channel = cfg.channel;
-    repositories = cfg.repositories;
-    enabled_repositories = cfg.enabledRepositories;
-    system_packages = cfg.systemPackages;
-    cache = cfg.cache;
-    use_cache = cfg.useCache;
-    allow_rebuild = cfg.allowRebuild;
-    systems = cfg.systems;
-  };
+  # The fields are the ones `Declaration` in `nexa-system` reads. `cache` is omitted when unset
+  # rather than written as an empty value: TOML has no null, and the Rust side defaults a missing
+  # key to `None`, so omitting it is the format's own way of saying "no extra cache".
+  declaration =
+    {
+      format = 1;
+      enable = cfg.enable;
+      channel = cfg.channel;
+      repositories = cfg.repositories;
+      enabled_repositories = cfg.enabledRepositories;
+      system_packages = cfg.systemPackages;
+      use_cache = cfg.useCache;
+      allow_rebuild = cfg.allowRebuild;
+      systems = cfg.systems;
+    }
+    // lib.optionalAttrs (cfg.cache != null) { cache = cfg.cache; };
 
   toToml = lib.generators.toTOML { };
 

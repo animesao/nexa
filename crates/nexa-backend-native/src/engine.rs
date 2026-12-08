@@ -312,7 +312,7 @@ impl Engine {
                 }
                 Err(error) if error.raw_os_error() == Some(ETXTBSY) && attempt < ATTEMPTS => {
                     tracing::debug!(program, attempt, "executable is still being written");
-                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    tokio::time::sleep(Duration::from_millis(20)).await;
                 }
                 Err(error) => {
                     return Err(BackendError::io(PathBuf::from(executable), error));

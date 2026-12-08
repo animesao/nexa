@@ -34,11 +34,7 @@ pub struct Listing {
 /// Serialisation failures.
 pub fn list(format: Format) -> Result<()> {
     let platform = Detector::live().detect().platform;
-    let rows: Vec<Listing> = platform
-        .managers
-        .iter()
-        .map(row)
-        .collect();
+    let rows: Vec<Listing> = platform.managers.iter().map(row).collect();
     if format.is_json() {
         return output::json(&rows);
     }

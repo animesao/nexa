@@ -165,15 +165,14 @@ impl CatalogueSource {
                 // Architecture filtering belongs here, not in the caller: an entry for another
                 // system is not a lower-ranked result, it is not a result.
                 entry.systems.is_empty()
-                    || entry.systems.iter().any(|system| system == &self.config.system)
+                    || entry
+                        .systems
+                        .iter()
+                        .any(|system| system == &self.config.system)
             })
             .collect();
         // Newest first, then by id, so two runs of the same catalogue agree.
-        matches.sort_by(|a, b| {
-            b.version
-                .cmp(&a.version)
-                .then_with(|| a.id.cmp(&b.id))
-        });
+        matches.sort_by(|a, b| b.version.cmp(&a.version).then_with(|| a.id.cmp(&b.id)));
         matches
     }
 

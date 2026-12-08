@@ -86,13 +86,15 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends musl-tools
+          sudo apt-get install -y -qq --no-install-recommends musl-tools file
           cargo build -p nexa-cli --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/static.log
           test "${PIPESTATUS[0]}" -eq 0
           file target/x86_64-unknown-linux-musl/debug/nexa
           # Static is the property the containers need: Alpine has no glibc, and Debian 12's is
-          # older than the runner's.
-          file target/x86_64-unknown-linux-musl/debug/nexa | grep -q "statically linked"
+          # older than the runner's. `file` says "statically linked" or, for a static PIE,
+          # "static-pie linked"; either is fine, a dynamic interpreter is not.
+          file target/x86_64-unknown-linux-musl/debug/nexa | grep -Eq "statically linked|static-pie linked"
+          ! file target/x86_64-unknown-linux-musl/debug/nexa | grep -q "interpreter"
       - name: annotate the static build
         if: failure()
         run: bash .github/scripts/annotate.sh /tmp/static.log "static build"

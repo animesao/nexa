@@ -28,10 +28,19 @@ impl Fake {
         }
     }
 
+    /// Install a script named `program`.
+    ///
+    /// Written to a temporary name and renamed into place. Writing the executable directly leaves
+    /// a window in which another test thread forks while this file is open for writing, and the
+    /// child then fails to `exec` it with `ETXTBSY` — a flake with nothing to do with the code
+    /// under test. A rename means the executable path is only ever a complete file.
     fn install(&self, program: &str, body: &str) -> &Self {
         let path = self.dir.path().join(program);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write fake");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let staging = self.dir.path().join(format!(".{program}.staged"));
+        std::fs::write(&staging, format!("#!/bin/sh\n{body}\n")).expect("write fake");
+        std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod");
+        std::fs::rename(&staging, &path).expect("install fake");
         self
     }
 

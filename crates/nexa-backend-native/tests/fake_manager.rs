@@ -36,10 +36,17 @@ impl FakeBin {
     }
 
     /// Install a script named `program`.
+    /// Install a script named `program`.
+    ///
+    /// Renamed into place rather than written directly: an executable that another test thread
+    /// forks while it is still open for writing makes the child's `exec` fail with `ETXTBSY`.
     fn install(&self, program: &str, body: &str) -> &Self {
         let path = self.dir.path().join(program);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write fake");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let staging = self.dir.path().join(format!(".{program}.staged"));
+        std::fs::write(&staging, format!("#!/bin/sh\n{body}\n")).expect("write fake");
+        std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod");
+        std::fs::rename(&staging, &path).expect("install fake");
         self
     }
 

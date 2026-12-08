@@ -15,10 +15,13 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 chrono.workspace = true
-clap.workspace = true
+clap = { workspace = true, features = ["derive"] }
 directories.workspace = true
 nexa-backend.workspace = true
 nexa-backend-nix.workspace = true
+nexa-backend-native.workspace = true
+nexa-backend-apps.workspace = true
+nexa-platform.workspace = true
 nexa-manifest.workspace = true
 nexa-profiles.workspace = true
 nexa-publish-core.workspace = true

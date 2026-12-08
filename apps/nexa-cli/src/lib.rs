@@ -7,6 +7,7 @@
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
+pub mod backends;
 pub mod cli;
 pub mod commands;
 pub mod config;
@@ -15,7 +16,10 @@ pub mod output;
 
 use anyhow::{Context as _, Result};
 
-use crate::cli::{Cli, Command, ProfileCommand, PublishCommand, RepoCommand, SystemCommand};
+use crate::cli::{
+    BackendCommand, Cli, Command, PlatformCommand, ProfileCommand, PublishCommand, RepoCommand,
+    SystemCommand,
+};
 use crate::config::{Config, PathsConfig};
 use crate::context::Context;
 use crate::output::Format;
@@ -299,6 +303,18 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             ),
             SystemCommand::Rollback { generation, apply } => {
                 commands::system::rollback(&ctx, generation, apply, format)
+            }
+        },
+        Command::Platform { action } => match action {
+            None | Some(PlatformCommand::Detect) => commands::platform::detect(format),
+            Some(PlatformCommand::Backends) => commands::platform::backends(format),
+            Some(PlatformCommand::Capabilities) => commands::platform::capabilities(format),
+        },
+        Command::Backend { action } => match action {
+            None | Some(BackendCommand::List) => commands::backend::list(format),
+            Some(BackendCommand::Info { name }) => commands::backend::info(&name, format),
+            Some(BackendCommand::Doctor { backend }) => {
+                commands::backend::doctor(backend.as_deref(), format).await
             }
         },
         Command::Deps { package } => commands::deps::run(&ctx, &package, format),

@@ -37,6 +37,7 @@ mod license;
 mod manifest;
 mod schema;
 mod validate;
+mod variants;
 
 pub use diagnostic::{Diagnostic, DiagnosticCode, Severity};
 pub use error::ManifestError;
@@ -44,11 +45,13 @@ pub use flake_ref::{FULL_REVISION_LEN, FlakeRef};
 pub use id::{PackageId, PackageIdError};
 pub use license::{License, LicenseFamily};
 pub use manifest::{
-    Build, Category, Channel, Compatibility, Dependency, DependencyKind, Manifest, Metadata,
-    Package, RepositorySection, Source, SourceKind,
+    Build, Category, Channel, Compatibility, Dependency, DependencyKind, Manifest, ManifestV2,
+    Metadata, Package, RepositorySection, Source, SourceKind, SourceKindV2, Variant,
+    VariantConstraints, VariantSource,
 };
 pub use schema::{SUPPORTED_SCHEMA, SchemaVersion};
 pub use validate::{ValidationOutcome, validate};
+pub use variants::{NATIVE_BACKENDS, to_schema_1, validate_variants};
 
 /// Canonical file name of a Nexa package manifest.
 pub const MANIFEST_FILE_NAME: &str = "package.toml";

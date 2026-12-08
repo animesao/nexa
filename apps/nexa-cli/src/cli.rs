@@ -10,10 +10,12 @@ use clap::{Args, Parser, Subcommand};
 #[command(
     name = "nexa",
     version,
-    about = "An independent package manager for Linux, powered by Nix",
+    about = "An independent package manager for Linux, across distributions",
     long_about = "Nexa installs software described by a declarative package format into user \
                   profiles, with generations, history and rollback. It reuses the Nix store and \
-                  binary caches, and never modifies your system configuration.",
+                  binary caches where Nix is available, and drives the distribution's own package \
+                  manager through capability-declaring adapters where it is not. It never \
+                  modifies your system configuration on its own.",
     // The version flag is not propagated: `info` uses `--version` for "this package version",
     // and `nexa --version` still prints the Nexa version.
     propagate_version = false
@@ -184,6 +186,31 @@ pub enum Command {
         #[command(subcommand)]
         action: ProfileCommand,
     },
+
+    /// Report the distribution, architecture, libc, init system and privileges of this machine.
+    Platform {
+        /// What to show; the default is the full report.
+        #[command(subcommand)]
+        action: Option<PlatformCommand>,
+    },
+
+    /// Inspect the package backends available on this machine.
+    Backend {
+        /// What to do.
+        #[command(subcommand)]
+        action: Option<BackendCommand>,
+    },
+}
+
+/// `nexa platform ...`.
+#[derive(Debug, Subcommand)]
+pub enum PlatformCommand {
+    /// The full platform report (the same as `nexa platform`).
+    Detect,
+    /// Package backends found, and whether each is usable.
+    Backends,
+    /// Capabilities of each usable backend.
+    Capabilities,
 }
 
 /// `nexa repo ...`.
@@ -364,6 +391,24 @@ pub enum SystemCommand {
         /// Actually switch; without it, only describe what would happen.
         #[arg(long)]
         apply: bool,
+    },
+}
+
+/// `nexa backend ...`.
+#[derive(Debug, Subcommand)]
+pub enum BackendCommand {
+    /// Every backend Nexa knows, whether or not it is usable here.
+    List,
+    /// Details of one backend: tools, versions and capabilities.
+    Info {
+        /// Backend name (`apt`, `dnf`, `pacman`, `zypper`, `apk`, `xbps`, `portage`, `nix`,
+        /// `flatpak`, `snap`, `appimage`).
+        name: String,
+    },
+    /// Ask each usable backend's own health check.
+    Doctor {
+        /// One backend, or every usable one.
+        backend: Option<String>,
     },
 }
 

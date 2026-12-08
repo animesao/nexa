@@ -1,27 +1,52 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://nexa.dev/schemas/package-1.json",
+  "$id": "https://nexa.dev/schemas/package-2.json",
   "title": "Nexa package manifest",
-  "description": "Schema for package.toml (schema = 1). The canonical rules are implemented and enforced by crates/nexa-manifest; this document is the published, tool-readable form of those rules so editors and CI can validate manifests without linking Rust code. Where the two disagree, the Rust validator is authoritative and the schema is a bug.",
+  "description": "Schema for package.toml (schema = 1 and schema = 2). The canonical rules are implemented and enforced by crates/nexa-manifest; this document is the published, tool-readable form of those rules so editors and CI can validate manifests without linking Rust code. Where the two disagree, the Rust validator is authoritative and the schema is a bug.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "package", "compatibility", "repository", "build", "metadata"],
+  "required": [
+    "schema",
+    "package",
+    "compatibility",
+    "repository",
+    "build",
+    "metadata"
+  ],
   "properties": {
     "schema": {
-      "description": "Manifest schema version. Only 1 is accepted by current releases.",
-      "const": 1
+      "description": "Manifest schema version. 1 and 2 are accepted; 1 has no variants and its `[build]` is the only way to provide the package.",
+      "enum": [
+        1,
+        2
+      ]
     },
-    "package": { "$ref": "#/$defs/package" },
-    "compatibility": { "$ref": "#/$defs/compatibility" },
-    "repository": { "$ref": "#/$defs/repository" },
+    "package": {
+      "$ref": "#/$defs/package"
+    },
+    "compatibility": {
+      "$ref": "#/$defs/compatibility"
+    },
+    "repository": {
+      "$ref": "#/$defs/repository"
+    },
     "dependencies": {
       "description": "Dependency and conflict edges. Order is not significant. At most one entry per (id, kind).",
       "type": "array",
       "maxItems": 256,
-      "items": { "$ref": "#/$defs/dependency" }
+      "items": {
+        "$ref": "#/$defs/dependency"
+      }
     },
-    "build": { "$ref": "#/$defs/build" },
-    "metadata": { "$ref": "#/$defs/metadata" }
+    "build": {
+      "$ref": "#/$defs/build"
+    },
+    "metadata": {
+      "$ref": "#/$defs/metadata"
+    },
+    "variants": {
+      "$ref": "#/$defs/variants"
+    }
   },
   "$defs": {
     "package_id": {
@@ -97,67 +122,109 @@
     "package": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "version", "description", "license"],
+      "required": [
+        "id",
+        "name",
+        "version",
+        "description",
+        "license"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/package_id" },
+        "id": {
+          "$ref": "#/$defs/package_id"
+        },
         "name": {
           "description": "Display name, 1-120 characters, conventionally starting with a capital letter.",
           "type": "string",
           "minLength": 1,
           "maxLength": 120
         },
-        "version": { "$ref": "#/$defs/semver" },
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
         "description": {
           "description": "One-line summary, 1-500 characters.",
           "type": "string",
           "minLength": 1,
           "maxLength": 500
         },
-        "license": { "$ref": "#/$defs/license" },
-        "homepage": { "$ref": "#/$defs/https_url" },
-        "source_url": { "$ref": "#/$defs/https_url" }
+        "license": {
+          "$ref": "#/$defs/license"
+        },
+        "homepage": {
+          "$ref": "#/$defs/https_url"
+        },
+        "source_url": {
+          "$ref": "#/$defs/https_url"
+        }
       }
     },
     "compatibility": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["systems"],
+      "required": [
+        "systems"
+      ],
       "properties": {
         "systems": {
           "type": "array",
           "minItems": 1,
           "maxItems": 32,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/system" }
+          "items": {
+            "$ref": "#/$defs/system"
+          }
         },
         "min_nexa": {
           "description": "Oldest Nexa release able to install this package.",
-          "allOf": [{ "$ref": "#/$defs/semver" }]
+          "allOf": [
+            {
+              "$ref": "#/$defs/semver"
+            }
+          ]
         }
       }
     },
     "repository": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["channel"],
+      "required": [
+        "channel"
+      ],
       "properties": {
         "channel": {
           "type": "string",
-          "enum": ["stable", "testing", "edge"]
+          "enum": [
+            "stable",
+            "testing",
+            "edge"
+          ]
         }
       }
     },
     "dependency": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind"],
+      "required": [
+        "id",
+        "kind"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/package_id" },
+        "id": {
+          "$ref": "#/$defs/package_id"
+        },
         "kind": {
           "type": "string",
-          "enum": ["runtime", "build", "optional", "conflict"]
+          "enum": [
+            "runtime",
+            "build",
+            "optional",
+            "conflict"
+          ]
         },
-        "version": { "$ref": "#/$defs/version_requirement" },
+        "version": {
+          "$ref": "#/$defs/version_requirement"
+        },
         "reason": {
           "type": "string",
           "maxLength": 200
@@ -166,8 +233,23 @@
       "allOf": [
         {
           "description": "'version' is meaningless for conflicts: they apply to the whole package.",
-          "if": { "properties": { "kind": { "const": "conflict" } }, "required": ["kind"] },
-          "then": { "not": { "required": ["version"] } }
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "conflict"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "version"
+              ]
+            }
+          }
         }
       ]
     },
@@ -181,38 +263,75 @@
     "source": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "url", "hash"],
+      "required": [
+        "kind",
+        "url",
+        "hash"
+      ],
       "properties": {
-        "kind": { "type": "string", "enum": ["git", "tarball", "archive"] },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "git",
+            "tarball",
+            "archive"
+          ]
+        },
         "url": {
-          "allOf": [{ "$ref": "#/$defs/https_url" }]
+          "allOf": [
+            {
+              "$ref": "#/$defs/https_url"
+            }
+          ]
         },
         "rev": {
           "description": "Full git commit id; required for kind = git.",
           "type": "string",
           "pattern": "^[0-9a-f]{40}$"
         },
-        "hash": { "$ref": "#/$defs/sri_sha256" }
+        "hash": {
+          "$ref": "#/$defs/sri_sha256"
+        }
       },
       "allOf": [
         {
-          "if": { "properties": { "kind": { "const": "git" } }, "required": ["kind"] },
-          "then": { "required": ["rev"] }
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "git"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "rev"
+            ]
+          }
         }
       ]
     },
     "build": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["flake", "attribute"],
+      "required": [
+        "flake",
+        "attribute"
+      ],
       "properties": {
         "backend": {
           "description": "Schema 1 supports only the Nix backend.",
           "type": "string",
-          "enum": ["nix"],
+          "enum": [
+            "nix"
+          ],
           "default": "nix"
         },
-        "flake": { "$ref": "#/$defs/flake_ref" },
+        "flake": {
+          "$ref": "#/$defs/flake_ref"
+        },
         "attribute": {
           "description": "Nix attribute path inside the flake, dot-separated, e.g. 'python3Packages.requests'.",
           "type": "string",
@@ -223,7 +342,9 @@
         "sources": {
           "type": "array",
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/source" }
+          "items": {
+            "$ref": "#/$defs/source"
+          }
         },
         "unfree": {
           "description": "Set when the package needs an unfree licence exception at build time.",
@@ -234,15 +355,22 @@
           "description": "Flake inputs captured at publish time (input name -> locked revision). A manifest without a pinned flake revision must carry these to be installable.",
           "type": "object",
           "maxProperties": 64,
-          "propertyNames": { "pattern": "^[A-Za-z0-9_-]+$" },
-          "additionalProperties": { "type": "string", "minLength": 1 }
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
     "metadata": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["maintainer"],
+      "required": [
+        "maintainer"
+      ],
       "properties": {
         "maintainer": {
           "type": "string",
@@ -276,12 +404,156 @@
           "type": "array",
           "maxItems": 32,
           "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[^\\s]+$" }
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^[^\\s]+$"
+          }
         },
         "definition_license": {
           "description": "Licence of the package definition itself, if different from the software.",
           "type": "string",
           "maxLength": 64
+        }
+      }
+    },
+    "variants": {
+      "description": "Ways of providing the package on different platforms. Introduced in schema 2; mutually exclusive with nothing (a `nexa` variant may coexist with `[build]`).",
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/variant"
+      }
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "source"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+          "description": "Stable name, unique within the manifest, used when explaining the choice."
+        },
+        "priority": {
+          "type": "integer",
+          "default": 0,
+          "description": "Preference among variants that all fit; higher wins."
+        },
+        "requires": {
+          "$ref": "#/$defs/variantConstraints"
+        },
+        "source": {
+          "$ref": "#/$defs/variantSource"
+        }
+      }
+    },
+    "variantConstraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "systems": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+-[a-z0-9_]+(-[a-z0-9_]+)?$"
+          }
+        },
+        "distributions": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          }
+        },
+        "min_distro_version": {
+          "type": "string"
+        },
+        "libc": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "enum": [
+              "glibc",
+              "musl"
+            ]
+          }
+        },
+        "backends": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/backendName"
+          }
+        }
+      }
+    },
+    "backendName": {
+      "description": "A backend Nexa can drive. `native` variants may only name a distribution package manager.",
+      "enum": [
+        "nix",
+        "apt",
+        "dnf",
+        "pacman",
+        "zypper",
+        "apk",
+        "xbps",
+        "portage",
+        "flatpak",
+        "snap",
+        "appimage"
+      ]
+    },
+    "variantSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "nexa",
+            "nix",
+            "native",
+            "flatpak",
+            "snap",
+            "appimage"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "Flatpak application id, snap name, or any source-specific identifier."
+        },
+        "package": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9+._:@-]*$",
+          "description": "Package name in the distribution manager's own vocabulary (native only)."
+        },
+        "backend": {
+          "$ref": "#/$defs/backendName"
+        },
+        "flake": {
+          "type": "string"
+        },
+        "attribute": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "hash": {
+          "type": "string"
         }
       }
     }

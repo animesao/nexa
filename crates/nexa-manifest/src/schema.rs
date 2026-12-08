@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::ManifestError;
 
 /// Highest manifest schema version this build understands.
-pub const SUPPORTED_SCHEMA: u32 = 1;
+pub const SUPPORTED_SCHEMA: u32 = 2;
 
 /// A schema version, checked against [`SUPPORTED_SCHEMA`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -48,6 +48,12 @@ impl fmt::Display for SchemaVersion {
     }
 }
 
+/// The schema version in which `[[variants]]` was introduced.
+///
+/// A schema-1 manifest is not deprecated: it is read, published and installed exactly as before,
+/// and `[build]` becomes one implicit `nexa` variant (see [`crate::Manifest::variants`]).
+pub const VARIANTS_SCHEMA: u32 = 2;
+
 #[cfg(test)]
 mod tests {
     #![allow(
@@ -62,13 +68,21 @@ mod tests {
     #[test]
     fn accepts_supported_and_rejects_newer() {
         assert!(SchemaVersion(1).check().is_ok());
+        assert!(SchemaVersion(2).check().is_ok());
         assert!(matches!(
-            SchemaVersion(2).check(),
+            SchemaVersion(3).check(),
             Err(ManifestError::Schema {
-                found: 2,
-                supported: 1
+                found: 3,
+                supported: 2
             })
         ));
         assert!(SchemaVersion(0).check().is_err());
+    }
+
+    #[test]
+    fn schema_1_is_still_supported() {
+        // Backwards compatibility is a promise: an existing repository must keep working.
+        assert!(VARIANTS_SCHEMA > 1);
+        assert!(SchemaVersion(1).check().is_ok());
     }
 }

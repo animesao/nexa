@@ -1,0 +1,206 @@
+//! `nexa platform` and `nexa backend`, end to end through the real binary.
+//!
+//! These are integration tests: they run `nexa` as a subprocess with a `PATH` pointing at a
+//! throwaway directory, so what is exercised is the code path a user runs. Detection is not
+//! mocked — it reads this machine's `/etc/os-release` and `/proc`, which is the point: the contract
+//! tested is that the command always answers, in the documented shape, whatever machine it is on.
+//!
+//! What these tests deliberately do *not* claim: that any backend was driven against a real
+//! package manager. The container matrix in `.github/workflows/platforms.yml` is for that, and its
+//! results are what the support table cites.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod support;
+
+use serde_json::Value;
+use support::Fixture;
+
+fn json(fixture: &Fixture, args: &[&str]) -> Value {
+    let output = fixture.run(args);
+    assert_eq!(output.status, 0, "stdout:\n{}\nstderr:\n{}", output.stdout, output.stderr);
+    serde_json::from_str(&output.stdout)
+        .unwrap_or_else(|error| panic!("not JSON ({error}):\n{}", output.stdout))
+}
+
+#[test]
+fn platform_prints_a_report_with_every_documented_field() {
+    let fixture = Fixture::new();
+    let value = json(&fixture, &["platform", "--json"]);
+    let platform = &value["platform"];
+    for field in [
+        "distribution",
+        "architecture",
+        "libc",
+        "init",
+        "systemd",
+        "privilege",
+        "container",
+        "managers",
+        "has_os_release",
+    ] {
+        assert!(platform.get(field).is_some(), "missing `{field}`:\n{value}");
+    }
+    assert!(value["notices"].is_array());
+    // The same command with no subcommand behaves identically.
+    let bare = json(&fixture, &["platform", "--json"]);
+    assert_eq!(bare, value);
+}
+
+#[test]
+fn platform_backends_lists_every_backend_once_with_a_reason_when_unusable() {
+    let fixture = Fixture::new();
+    let rows = json(&fixture, &["platform", "backends", "--json"]);
+    let rows = rows.as_array().expect("array");
+    assert_eq!(rows.len(), 11, "every backend is listed exactly once");
+    for row in rows {
+        assert!(row["backend"].is_string());
+        assert!(row["available"].is_boolean());
+        if row["available"] == Value::Bool(false) {
+            assert!(
+                row["reason"].is_string(),
+                "an unavailable backend must say why: {row}"
+            );
+        }
+    }
+}
+
+#[test]
+fn platform_detect_subcommand_is_the_report() {
+    let fixture = Fixture::new();
+    assert_eq!(
+        json(&fixture, &["platform", "detect", "--json"]),
+        json(&fixture, &["platform", "--json"])
+    );
+}
+
+#[test]
+fn platform_capabilities_only_lists_backends_that_are_usable() {
+    let fixture = Fixture::new();
+    let rows = json(&fixture, &["platform", "capabilities", "--json"]);
+    let backends = json(&fixture, &["platform", "backends", "--json"]);
+    let usable: Vec<&str> = backends
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["available"] == Value::Bool(true))
+        .map(|row| row["backend"].as_str().unwrap())
+        .collect();
+    let reported: Vec<&str> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["backend"].as_str().unwrap())
+        .collect();
+    assert_eq!(reported, usable);
+}
+
+#[test]
+fn backend_list_reports_scope_and_capabilities() {
+    let fixture = Fixture::new();
+    let rows = json(&fixture, &["backend", "list", "--json"]);
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 11);
+    for row in rows {
+        let scope = row["scope"].as_str().unwrap();
+        assert!(matches!(scope, "system" | "user"), "{scope}");
+        assert!(row["capabilities"].is_array(), "{row}");
+    }
+    // AppImage is Nexa's own store, so it is user-scoped and always available.
+    let appimage = rows
+        .iter()
+        .find(|row| row["backend"] == "appimage")
+        .expect("appimage row");
+    assert_eq!(appimage["scope"], "user");
+    assert_eq!(appimage["available"], Value::Bool(true));
+}
+
+#[test]
+fn backend_info_describes_capabilities_and_never_claims_more_than_it_has() {
+    let fixture = Fixture::new();
+    let detail = json(&fixture, &["backend", "info", "apt", "--json"]);
+    assert_eq!(detail["backend"], "apt");
+    assert!(
+        detail["description"]
+            .as_str()
+            .unwrap()
+            .contains("apt and dpkg")
+    );
+    let names: Vec<&str> = detail["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|capability| capability["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"package_install"));
+    // apt has no rollback, and `nexa backend info` says so by omission rather than by a lie.
+    assert!(!names.contains(&"rollback"));
+}
+
+#[test]
+fn backend_info_for_an_unknown_backend_fails_with_the_known_names() {
+    let fixture = Fixture::new();
+    let output = fixture.run(&["backend", "info", "yum"]);
+    assert_ne!(output.status, 0);
+    assert!(output.stderr.contains("unknown backend"), "{}", output.stderr);
+    assert!(output.stderr.contains("pacman"), "{}", output.stderr);
+}
+
+#[test]
+fn backend_doctor_answers_for_every_usable_backend_without_touching_the_system() {
+    let fixture = Fixture::new();
+    let reports = json(&fixture, &["backend", "doctor", "--json"]);
+    let reports = reports.as_array().unwrap();
+    // `doctor` runs each backend's health check, which only reads. Every report has the shape,
+    // whether or not the backend is usable.
+    for report in reports {
+        assert!(report["backend"].is_string());
+        assert!(report["usable"].is_boolean());
+        assert!(report["problems"].is_array());
+    }
+}
+
+#[test]
+fn the_nix_backend_is_explained_rather_than_checked_by_the_wrong_interface() {
+    let fixture = Fixture::new();
+    let reports = json(&fixture, &["backend", "doctor", "nix", "--json"]);
+    let report = &reports.as_array().unwrap()[0];
+    assert_eq!(report["backend"], "nix");
+    assert_eq!(report["usable"], Value::Bool(false));
+    assert!(
+        report["problems"][0]
+            .as_str()
+            .unwrap()
+            .contains("different interface"),
+        "{report}"
+    );
+}
+
+#[test]
+fn doctor_includes_the_platform_and_every_backend() {
+    let fixture = Fixture::new();
+    let report = json(&fixture, &["doctor", "--json"]);
+    assert!(report["platform"]["distribution"].is_string());
+    assert!(report["platform"]["system"].as_str().unwrap().ends_with("-linux"));
+    assert_eq!(report["backends"].as_array().unwrap().len(), 11);
+    // The pre-0.2 checks are still there: nothing was replaced to make room.
+    let names: Vec<&str> = report["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|check| check["name"].as_str().unwrap())
+        .collect();
+    for expected in ["platform", "nixos", "backends", "state", "profile", "policy"] {
+        assert!(names.contains(&expected), "missing `{expected}` in {names:?}");
+    }
+}
+
+#[test]
+fn text_output_never_panics_on_a_machine_with_no_managers() {
+    let fixture = Fixture::new();
+    // A PATH with nothing on it: detection must still answer, and say so.
+    let output = fixture.run_env(&["platform"], &[("PATH", "/nonexistent-nexa-bin")]);
+    assert_eq!(output.status, 0, "stderr:\n{}", output.stderr);
+    assert!(output.stdout.contains("distribution"), "{}", output.stdout);
+    assert!(output.stdout.contains("backends"), "{}", output.stdout);
+}

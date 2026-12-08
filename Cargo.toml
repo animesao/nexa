@@ -1,6 +1,25 @@
 [workspace]
 resolver = "3"
-members = ["crates/nexa-signing", "crates/nexa-publish-core", "crates/nexa-sync", "crates/nexa-system", "crates/nexa-backend", "crates/nexa-manifest", "crates/nexa-security", "crates/nexa-network", "crates/nexa-repository", "crates/nexa-state", "crates/nexa-backend-nix", "crates/nexa-profiles", "crates/nexa-resolver", "crates/nexa-transaction", "apps/nexa-cli"]
+members = [
+    "crates/nexa-signing",
+    "crates/nexa-publish-core",
+    "crates/nexa-sync",
+    "crates/nexa-system",
+    "crates/nexa-backend",
+    "crates/nexa-backend-native",
+    "crates/nexa-backend-apps",
+    "crates/nexa-manifest",
+    "crates/nexa-security",
+    "crates/nexa-network",
+    "crates/nexa-platform",
+    "crates/nexa-repository",
+    "crates/nexa-state",
+    "crates/nexa-backend-nix",
+    "crates/nexa-profiles",
+    "crates/nexa-resolver",
+    "crates/nexa-transaction",
+    "apps/nexa-cli",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -21,6 +40,9 @@ nexa-resolver = { path = "crates/nexa-resolver" }
 nexa-transaction = { path = "crates/nexa-transaction" }
 nexa-backend = { path = "crates/nexa-backend" }
 nexa-backend-nix = { path = "crates/nexa-backend-nix" }
+nexa-backend-native = { path = "crates/nexa-backend-native" }
+nexa-backend-apps = { path = "crates/nexa-backend-apps" }
+nexa-platform = { path = "crates/nexa-platform" }
 nexa-profiles = { path = "crates/nexa-profiles" }
 nexa-state = { path = "crates/nexa-state" }
 nexa-network = { path = "crates/nexa-network" }
@@ -95,6 +117,8 @@ missing_const_for_fn = "allow"
 return_self_not_must_use = "allow"
 significant_drop_tightening = "allow"
 suboptimal_flops = "allow"
+needless_for_each = "allow"
+manual_is_variant_and = "allow"
 float_arithmetic = "allow"
 unwrap_used = "deny"
 expect_used = "deny"

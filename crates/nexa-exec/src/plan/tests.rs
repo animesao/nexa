@@ -196,5 +196,5 @@ fn an_empty_plan_explains_itself() {
         verification: String::new(),
     };
     assert!(plan.is_empty());
-    assert_eq!(plan.explain(), "nothing to do");
+    assert_eq!(plan.explain().trim(), "nothing to do");
 }

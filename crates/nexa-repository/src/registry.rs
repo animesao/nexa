@@ -202,13 +202,15 @@ impl LocalRegistry {
     /// # Errors
     /// [`RepositoryError::ManifestMismatch`] if the bytes do not match the index digest,
     /// [`RepositoryError::Manifest`] if the manifest is invalid.
-    pub fn manifest_v2(&self, entry: &PackageEntry) -> Result<nexa_manifest::ManifestV2, RepositoryError> {
+    pub fn manifest_v2(
+        &self,
+        entry: &PackageEntry,
+    ) -> Result<nexa_manifest::ManifestV2, RepositoryError> {
         let text = self.verified_text(entry)?;
-        let manifest =
-            Manifest::read_v2(&text).map_err(|source| RepositoryError::Manifest {
-                id: entry.id.clone(),
-                source,
-            })?;
+        let manifest = Manifest::read_v2(&text).map_err(|source| RepositoryError::Manifest {
+            id: entry.id.clone(),
+            source,
+        })?;
         // The package-level rules are written against the schema-1 type, so they run whenever the
         // document also reads as schema 1 — which is every document that has a `[build]`. A
         // schema-2 document with only `native`/`flatpak`/`snap` variants has no schema-1 spelling

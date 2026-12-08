@@ -964,8 +964,9 @@ pub fn init(
         }
         out
     };
-    let repository = Repository::create(root, spec.id, spec.name, kind, spec.base_url, &channels)
-        .with_context(|| format!("cannot create a repository in {}", root.display()))?;
+    let repository =
+        Repository::create(root, spec.id, spec.name, kind, spec.base_url, &channels)
+            .with_context(|| format!("cannot create a repository in {}", root.display()))?;
     let descriptor: RepositoryIndex = repository.descriptor()?;
 
     let generated = match test_keys {

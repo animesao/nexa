@@ -233,11 +233,14 @@ impl Engine {
     ///
     /// # Errors
     /// As [`Self::run`], without the lock refusal.
-    pub async fn run_read(&self, command: Command, tail: &[String]) -> Result<String, BackendError> {
+    pub async fn run_read(
+        &self,
+        command: Command,
+        tail: &[String],
+    ) -> Result<String, BackendError> {
         let argv = self.argv_for(command, tail, false)?;
         self.spawn(&argv).await
     }
-
 
     /// Run a changing command, noting it in the journal while it runs.
     ///
@@ -548,11 +551,7 @@ mod tests {
         let engine = engine(&PACMAN, dir.path(), true);
         assert!(engine.ensure_unlocked().is_err());
         // The read path builds the same argv and does not consult the lock at all.
-        assert!(
-            engine
-                .argv_for(PACMAN.list_installed, &[], false)
-                .is_ok()
-        );
+        assert!(engine.argv_for(PACMAN.list_installed, &[], false).is_ok());
     }
 
     #[test]

@@ -61,10 +61,7 @@ impl ManagerBackend {
 
     async fn listed(&self) -> Result<Vec<SystemPackage>, BackendError> {
         // A reading command: `run_read`, so a momentary lock never turns into "cannot tell".
-        let text = self
-            .engine
-            .run_read(self.spec.list_installed, &[])
-            .await?;
+        let text = self.engine.run_read(self.spec.list_installed, &[]).await?;
         Ok(output::parse_listing(&text, self.spec.listing))
     }
 

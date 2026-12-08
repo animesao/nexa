@@ -2,13 +2,10 @@ name: Platforms
 
 # A real machine per distribution, running the real `nexa platform` and `nexa backend doctor`.
 #
-# This is the evidence the support table cites, so it does not mock a manager: each job installs
-# `nexa` into a container of the distribution in question and asks it what it found. The commands
-# it runs are read-only (`platform`, `backend list`, `backend info`, `doctor` selects a backend and
-# its tests use `--dry-run`/plan mode), so no package is installed and no repository is changed.
-#
-# The manifest's own `--plan` path is exercised for apt only, because that is the one manager whose
-# simulation mode is non-interactive on an untouched image.
+# This is the evidence the support table cites, so nothing here mocks a manager: each job runs the
+# binary inside a container of the distribution in question and asks it what it found. Every
+# command is read-only (`platform`, `backend list`, `backend info`, `backend doctor`), so no package
+# is installed, no repository is changed and no lock is touched.
 
 on:
   push:
@@ -17,7 +14,10 @@ on:
 
 env:
   CARGO_TERM_COLOR: never
-  RUSTFLAGS: -D warnings
+  # `-D warnings` is deliberately not set for these builds: failing the platform matrix because of
+  # a warning the crate's own lints allow would report a package-manager problem that does not
+  # exist. CI's `check-test-clippy` job owns warning strictness.
+  CARGO_INCREMENTAL: "0"
 
 concurrency:
   group: platforms-${{ github.ref }}
@@ -33,97 +33,93 @@ jobs:
         include:
           - distro: debian-12
             image: debian:12
-            expect_backend: apt
-            install: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl
+            backend: apt
+            install: apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates python3
           - distro: ubuntu-24.04
             image: ubuntu:24.04
-            expect_backend: apt
-            install: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl
+            backend: apt
+            install: apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates python3
           - distro: fedora-40
             image: fedora:40
-            expect_backend: dnf
-            install: dnf install -y ca-certificates curl
+            backend: dnf
+            install: dnf install -y -q ca-certificates python3
           - distro: arch
             image: archlinux:base
-            expect_backend: pacman
-            install: pacman -Sy --noconfirm ca-certificates curl
+            backend: pacman
+            install: pacman -Sy --noconfirm --quiet ca-certificates python
           - distro: opensuse-tumbleweed
             image: opensuse/tumbleweed
-            expect_backend: zypper
-            install: zypper --non-interactive install ca-certificates curl
+            backend: zypper
+            install: zypper --non-interactive --quiet install ca-certificates python3
           - distro: alpine-3.20
             image: alpine:3.20
-            expect_backend: apk
-            install: apk add --no-cache ca-certificates curl
+            backend: apk
+            install: apk add --no-cache --quiet ca-certificates python3
           - distro: void
             image: ghcr.io/void-linux/void-glibc-full
-            expect_backend: xbps
-            install: xbps-install -Sy ca-certificates curl
+            backend: xbps
+            install: xbps-install -Sy ca-certificates python3
           - distro: gentoo-stage3
             image: gentoo/stage3
-            expect_backend: portage
-            install: emerge --quiet --usepkgonly --buildpkgonly ca-certificates curl || true
+            backend: portage
+            # The stage3 image has Python; only ca-certificates is worth installing, and its
+            # absence must not fail the job.
+            install: (emerge --quiet --oneshot ca-certificates || true)
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: build
         run: cargo build --locked -p nexa-cli
-      - name: upload binary
-        uses: actions/upload-artifact@v4
-        with:
-          name: nexa-${{ matrix.distro }}
-          path: target/debug/nexa
-          retention-days: 3
-      - name: run inside ${{ matrix.distro }}
+      - name: probe inside ${{ matrix.distro }}
         run: |
           set -euo pipefail
           docker run --rm \
-            -v "$PWD/target/debug/nexa:/usr/local/bin/nexa:ro" \
+            --volume "$PWD/target/debug/nexa:/usr/local/bin/nexa:ro" \
+            --volume "$PWD/.github/scripts/platform-assert.py:/usr/local/bin/platform-assert.py:ro" \
             "${{ matrix.image }}" \
-            sh -c '${{ matrix.install }} && nexa platform --json > /tmp/platform.json && cat /tmp/platform.json'
-      - name: assert the expected backend was found
-        run: |
-          set -euo pipefail
-          docker run --rm \
-            -v "$PWD/target/debug/nexa:/usr/local/bin/nexa:ro" \
-            "${{ matrix.image }}" \
-            sh -c '${{ matrix.install }} > /dev/null 2>&1
-                   nexa platform --json > /tmp/platform.json
-                   nexa backend list --json > /tmp/backends.json
-                   nexa backend info ${{ matrix.expect_backend }} --json > /tmp/info.json
-                   grep -q "\"backend\": \"${{ matrix.expect_backend }}\"" /tmp/backends.json
-                   grep -q "\"available\": true" /tmp/backends.json
-                   grep -q "\"package_install\"" /tmp/info.json
-                   nexa backend doctor ${{ matrix.expect_backend }} --json > /tmp/doctor.json
-                   grep -q "\"backend\": \"${{ matrix.expect_backend }}\"" /tmp/doctor.json
-                   echo "ok: ${{ matrix.distro }} reports ${{ matrix.expect_backend }} as usable"'
-      - name: upload report
+            sh -ec '${{ matrix.install }}
+                    nexa platform --json > /tmp/platform.json
+                    nexa backend list --json > /tmp/backends.json
+                    nexa backend info ${{ matrix.backend }} --json > /tmp/info.json
+                    python3 /usr/local/bin/platform-assert.py ${{ matrix.distro }} ${{ matrix.backend }}
+                    nexa backend doctor ${{ matrix.backend }} --json > /tmp/doctor.json
+                    python3 -c "import json,sys; d=json.load(open(\"/tmp/doctor.json\")); sys.exit(0 if d and d[0][\"backend\"]==\"${{ matrix.backend }}\" else 1)"'
+      - name: keep the reports
         if: always()
-        uses: actions/upload-artifact@v4
+        run: |
+          mkdir -p reports
+          docker run --rm \
+            --volume "$PWD/target/debug/nexa:/usr/local/bin/nexa:ro" \
+            "${{ matrix.image }}" \
+            sh -c 'nexa platform --json; nexa backend list --json' > "reports/${{ matrix.distro }}.txt" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: platform-report-${{ matrix.distro }}
-          path: /tmp/*.json
-          if-no-files-found: ignore
+          path: reports/
+          if-no-files-found: warn
 
-  # The one job that would install something, kept in plan mode. `apt-get --simulate` needs no root
-  # and changes nothing, so this validates argument construction and parsing without a system
-  # change. It is deliberately limited to apt.
-  apt-plan:
-    name: apt plan (no changes)
+  # The job that would run a package manager, kept in plan mode: `apt-get --simulate` needs no root
+  # and changes nothing. It drives the adapter through the fake-manager tests, which assert the
+  # exact argv and the exact exit-code handling, and then asks the real apt for its metadata to
+  # confirm the parser reads what this distribution actually prints.
+  apt:
+    name: apt (plan only, no changes)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: plan against the real apt
-        run: |
-          set -euo pipefail
-          cargo test --locked -p nexa-backend-native --test fake_manager
-      - name: probe real apt metadata
+      - name: fake-manager tests
+        run: cargo test --locked -p nexa-backend-native
+      - name: read the real apt
         run: |
           set -euo pipefail
           apt-cache show bash > /tmp/bash.deb822
-          cargo run --locked -p nexa-cli -- backend info apt --json > /tmp/apt.json
           test -s /tmp/bash.deb822
-          test -s /tmp/apt.json
+          grep -q '^Package: bash$' /tmp/bash.deb822
+          dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' > /tmp/dpkg.txt
+          test -s /tmp/dpkg.txt
+          cargo run --locked -p nexa-cli -- backend info apt --json > /tmp/apt.json
+          python3 .github/scripts/apt-assert.py

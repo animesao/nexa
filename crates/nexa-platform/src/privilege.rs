@@ -66,7 +66,7 @@ fn is_writable(path: &std::path::Path) -> bool {
         .is_ok()
 }
 
-/// Assemble [`Privilege`].
+/// Assemble [`Privilege`] from the three probes.
 #[must_use]
 pub fn detect() -> Privilege {
     let is_root = is_root();

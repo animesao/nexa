@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::diagnostic::{Diagnostic, DiagnosticCode, Severity};
+use crate::diagnostic::{Diagnostic, DiagnosticCode};
 use crate::manifest::{Manifest, ManifestV2, SourceKindV2, Variant};
 
 /// Backends a `native` variant may name. Unknown names are rejected rather than ignored: a typo
@@ -429,6 +429,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
+    use crate::diagnostic::Severity;
 
     /// Whether any diagnostic is an error. A test-only helper: production code inspects the
     /// diagnostics `validate` returns rather than asking this question again.

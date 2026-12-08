@@ -273,6 +273,25 @@ impl Detector {
         Self::new(Box::new(LiveSys))
     }
 
+    /// The privilege picture, from the injected `Sys` rather than from this process.
+    ///
+    /// Kept separate from [`Detector::detect`] so the test surface can say "this machine is
+    /// unprivileged with no elevator" without being root.
+    #[must_use]
+    pub fn privilege(&self) -> Privilege {
+        let is_root = self.sys.is_root();
+        let elevator = self.sys.elevator();
+        Privilege {
+            is_root,
+            elevator: if is_root { None } else { elevator },
+            unprivileged_package_management: if is_root {
+                false
+            } else {
+                privilege::detect().unprivileged_package_management
+            },
+        }
+    }
+
     /// Detect.
     #[must_use]
     pub fn detect(&self) -> PlatformReport {
@@ -285,11 +304,7 @@ impl Detector {
         let architecture = Architecture::new(&self.sys.machine(), libc.userland());
         let init = InitSystem::from_pid1(&self.sys.pid1());
         let systemd = InitSystem::detect_systemd(init);
-        let privilege = Privilege {
-            is_root: self.sys.is_root(),
-            elevator: self.sys.elevator(),
-            unprivileged_package_management: privilege::unprivileged_package_management(),
-        };
+        let privilege = self.privilege();
         let managers = discover::discover(&self.sys.root());
         let platform = Platform {
             distribution,

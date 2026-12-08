@@ -84,12 +84,6 @@ pub struct PlatformReport {
     pub notices: Vec<String>,
 }
 
-/// Convenience: does this platform look like NixOS?
-#[must_use]
-pub fn is_nixos(distribution: &Distribution) -> bool {
-    distribution.declares("nixos")
-}
-
 /// Convenience: a one-line description like `Debian GNU/Linux 12 (bookworm) · x86_64 · glibc · systemd`.
 #[must_use]
 pub fn describe(

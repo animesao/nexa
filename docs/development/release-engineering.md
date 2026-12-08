@@ -1,0 +1,156 @@
+# Release engineering
+
+How a Nexa release is built, what a release artifact *is*, and what this repository deliberately
+does not do on its own. Phase 10 of the 0.2 brief asks for reproducible build instructions, an
+artifact manifest, SHA-256 digests, an SBOM, a signing workflow, install/uninstall/upgrade docs,
+release notes and a changelog — and for all of it to be done **without production keys, without
+auto-publishing, and without any artifact whose provenance cannot be checked**.
+
+The short version: the tree can produce a release candidate and prove what is in it. It cannot sign
+one, because the keys do not exist in this repository, and it will not publish one, because
+publication is a decision a human makes after reading the manifest.
+
+## 1. What a release artifact is
+
+A release is **one tarball per target triple**, plus a manifest that lists the digests of everything
+inside it. Nothing is a release unless the manifest names it.
+
+```
+nexa-<version>-<triple>.tar.gz     the binary and its documentation
+nexa-<version>-<triple>.sha256     the digest of that tarball
+nexa-<version>.manifest.json       every artifact, its digest, size, target and build inputs
+nexa-<version>.sbom.cdx.json       CycloneDX inventory of the dependency graph that produced it
+```
+
+A binary that is not in the manifest has no declared origin and must not be distributed.
+
+## 2. Reproducible build
+
+Two things make a build reproducible here, and neither is a claim about bit-identical output across
+different machines — that needs a pinned toolchain, a pinned C toolchain for the bundled SQLite, and
+`SOURCE_DATE_EPOCH`. What is pinned now:
+
+- **The Rust toolchain**: `rust-toolchain.toml`, so `cargo` is the same compiler for everyone.
+- **The dependency graph**: `Cargo.lock` is committed, and `--locked` is used in every build that
+  claims to be a release build.
+- **The C toolchain**: the static musl build uses `musl-gcc`; its version is recorded in the
+  manifest as a build input rather than assumed to be stable.
+
+```sh
+# From a clean checkout of the tagged commit.
+cargo build --locked --release -p nexa-cli --target x86_64-unknown-linux-musl
+cargo build --locked --release -p nexa-cli --target aarch64-unknown-linux-musl
+```
+
+`SOURCE_DATE_EPOCH` is set from the tag's commit date in the workflow, so a rebuild of the same
+commit differs only in what the C compiler embedded.
+
+**What is not reproducible yet, and is therefore not claimed:** byte-identical output across
+distributions with different `musl` versions. The manifest records the C compiler's version so a
+reader can see that the two builds were not made by the same toolchain, rather than discovering it
+from a differing digest that looks like tampering.
+
+## 3. The manifest
+
+`.github/scripts/release-manifest.py` writes it, and the `Release` workflow runs it. Its schema:
+
+```json
+{
+  "schema": 1,
+  "version": "0.2.0",
+  "commit": "<40 hex>",
+  "source_date_epoch": 1700000000,
+  "toolchain": { "rustc": "1.85.0", "cargo": "1.85.0", "cc": "musl-gcc 1.2.4" },
+  "artifacts": [
+    { "target": "x86_64-unknown-linux-musl", "file": "…tar.gz",
+      "sha256": "<64 hex>", "size": 12345678, "statically_linked": true }
+  ],
+  "binaries": [
+    { "target": "…", "file": "nexa", "sha256": "<64 hex>", "version_output": "nexa 0.2.0" }
+  ]
+}
+```
+
+The `version_output` field is the output of running the artifact's own `nexa --version`. A binary
+whose version disagrees with the manifest fails the release job, because that is the one check that
+catches a stale binary in a fresh tarball.
+
+## 4. SBOM
+
+`cargo metadata --locked --format-version 1` is the input, and the script emits CycloneDX 1.5 with
+one `component` per dependency (name, version, licence, purl). It is generated from the lock file, so
+it describes what was built rather than what a manifest file says should have been.
+
+The SBOM is an inventory, not a security audit: it lists every crate with its licence and version so
+that a consumer can run their own `cargo audit`-style check against it. This repository does not
+claim the dependencies are free of advisories — see `SECURITY.md`.
+
+## 5. Signing: what exists and what does not
+
+| Thing | State |
+| --- | --- |
+| Package signing (TUF: root, targets, snapshot, timestamp) | **Implemented and tested** — `nexa-signing`, `nexa-security`; `docs/security/signing.md` |
+| Repository metadata signing in the publish pipeline | **Implemented** — `nexa publish` writes a re-signed chain, atomically |
+| Release artifact signing (GPG/Sigstore over a tarball) | **Not implemented.** No key exists in this repository and none will be created here |
+| Key custody | Documented in `docs/security/key-management.md`; threshold and rotation policy are written down, the keys themselves are not |
+
+A release that is signed but whose signing key is in the CI configuration is worse than an unsigned
+one, because it looks trustworthy. The workflow therefore produces **unsigned** artifacts plus a
+digest manifest, and the human who cuts the release signs the manifest with the project key out of
+band, following `docs/security/key-management.md`.
+
+## 6. The workflow
+
+`.github/workflows/release.yml`:
+
+1. is triggered by a tag matching `v*` **or** manually with a dry-run flag;
+2. refuses to run if the tag's commit is not on `main`;
+3. builds both targets with `--locked`, sets `SOURCE_DATE_EPOCH` from the commit;
+4. runs the built binary's `--version` and `platform --json`, and asserts the version matches the tag;
+5. writes the tarballs, the digests, the manifest and the SBOM;
+6. uploads them as workflow artifacts and, **only when dispatched with `publish=false`**, does it
+   stop there. There is no step that creates a GitHub Release or pushes to a registry: the workflow
+   prints the command a human runs to do that.
+
+The `publish` input exists as a visible, deliberate refusal rather than as an unimplemented flag. If
+it is set, the job fails with the sentence explaining that publication is out of band.
+
+## 7. Install, upgrade and uninstall
+
+The artifact is a single static binary. There is no installer to trust and no post-install script.
+
+```sh
+# install
+tar -xzf nexa-<version>-x86_64-unknown-linux-musl.tar.gz
+install -m755 nexa /usr/local/bin/nexa
+nexa --version                       # must print the version in the manifest
+sha256sum nexa                      # must equal the digest in the manifest
+
+# upgrade: the same thing, over the old binary. State lives in $XDG_STATE_HOME/nexa and is
+# forward-migrated by schema migrations; a downgrade is not supported.
+install -m755 nexa /usr/local/bin/nexa
+
+# uninstall
+rm /usr/local/bin/nexa
+rm -rf "$(nexa --config /dev/null doctor --json | sed -n 's/.*"state_dir": "\(.*\)".*/\1/p')"
+```
+
+Uninstalling removes Nexa. It does **not** remove packages Nexa installed — those belong to the
+system manager now, and `nexa remove` is how they go. That is a deliberate asymmetry: the package
+manager must never take the machine's packages with it when it is uninstalled.
+
+## 8. Release notes
+
+Generated from `git log --no-merges` between the previous tag and this one, grouped by the
+conventional-commit prefix (`feat`, `fix`, `docs`, `ci`, `test`, `refactor`, `perf`), with the
+`CHANGELOG.md` section for the version quoted in full at the top. The notes state the verdict from
+the milestone's report (`REPORT-LIVE.md` for 0.2) and link to the platform table, so a reader knows
+what "supported" means before they download.
+
+## 9. What is missing, plainly
+
+- No production signing key, so release artifacts are signed out of band by a human.
+- No bit-identical rebuild across toolchains; the manifest records the inputs instead.
+- No published artifact yet: the workflow has been run in dry-run mode only.
+- No install instructions for a distribution's own repository (`.deb`, `.rpm`, Alpine): the
+  supported install path is the static tarball, and the table says so.

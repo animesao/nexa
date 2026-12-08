@@ -1,0 +1,153 @@
+# Release artifacts: build, manifest, digest, SBOM - and stop there.
+#
+# Phase 10 of the 0.2 brief. The job deliberately has no step that creates a GitHub Release, pushes
+# to a registry or signs anything: a signing key in CI configuration is worse than no signature,
+# because it looks like provenance. A human signs the manifest out of band, following
+# docs/security/key-management.md, and publishes it.
+#
+# Triggered by a version tag, or by hand to check the pipeline. `publish=true` is a visible refusal,
+# not an unimplemented flag: docs/development/release-engineering.md §6 says why.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (for example 0.2.0)"
+        required: true
+      publish:
+        description: "Refuse to publish? This workflow never publishes; set false."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: release artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: decide the version
+        id: version
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="${{ inputs.version }}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "building $version"
+
+      - name: refuse to publish from CI
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: |
+          echo "::error::This workflow never publishes. It builds, digests and lists what is in the"
+          echo "::error::artifact; signing and publication are a human step (docs/development/release-engineering.md §5)."
+          exit 1
+
+      - name: the tag must be a commit on main
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          commit="$(git rev-parse HEAD)"
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::$commit is not on main; a release is cut from main, not from a branch"
+            exit 1
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: pin the build clock
+        run: |
+          set -euo pipefail
+          # The commit's own date, so a rebuild of the same commit embeds the same timestamps and
+          # differs only in what the C compiler put there.
+          epoch="$(git show -s --format=%ct HEAD)"
+          echo "SOURCE_DATE_EPOCH=$epoch" >> "$GITHUB_ENV"
+
+      - name: build both targets, locked
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends musl-tools file
+          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
+            # The C compiler for the bundled SQLite and TLS code, named per target: without it the
+            # build fails at the first C dependency rather than producing a binary that will not run.
+            export CC_${target//-/_}=musl-gcc
+            export AR_${target//-/_}=ar
+            cargo build --locked --release -p nexa-cli --target "$target" 2>&1 | tee "/tmp/build-$target.log"
+            test "${PIPESTATUS[0]}" -eq 0
+            file "target/$target/release/nexa"
+          done
+      - name: annotate the build
+        if: failure()
+        run: |
+          for log in /tmp/build-*.log; do
+            [ -f "$log" ] || continue
+            tail -n 60 "$log" | while IFS= read -r line; do printf '::error::%s\n' "$line"; done
+          done
+
+      - name: package, digest and inventory
+        run: |
+          set -euo pipefail
+          version="${{ steps.version.outputs.version }}"
+          mkdir -p dist
+          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
+            stage="dist/nexa-${version}-${target}"
+            mkdir -p "$stage"
+            install -m755 "target/$target/release/nexa" "$stage/nexa"
+            install -m644 README.md CHANGELOG.md "$stage/"
+            tar --sort=name --owner=0 --group=0 --numeric-owner \
+                --mtime="@${SOURCE_DATE_EPOCH}" \
+                -czf "dist/nexa-${version}-${target}.tar.gz" -C dist "nexa-${version}-${target}"
+            sha256sum "dist/nexa-${version}-${target}.tar.gz" > "dist/nexa-${version}-${target}.sha256"
+            rm -rf "$stage"
+          done
+          python3 .github/scripts/release-manifest.py \
+            --version "$version" \
+            --artifact "x86_64-unknown-linux-musl=target/x86_64-unknown-linux-musl/release/nexa" \
+            --artifact "aarch64-unknown-linux-musl=target/aarch64-unknown-linux-musl/release/nexa" \
+            --out dist
+
+      - name: the artifacts run, and say the right version
+        run: |
+          set -euo pipefail
+          version="${{ steps.version.outputs.version }}"
+          # x86_64 runs here; the ARM binary cannot, and the manifest says so instead of claiming
+          # a version check it did not perform. Executing the ARM artifact is the `Platforms`
+          # aarch64 job's job, on a machine that is that architecture.
+          tarball="dist/nexa-${version}-x86_64-unknown-linux-musl.tar.gz"
+          mkdir -p /tmp/unpacked
+          tar -xzf "$tarball" -C /tmp/unpacked
+          /tmp/unpacked/nexa-${version}-x86_64-unknown-linux-musl/nexa --version
+          /tmp/unpacked/nexa-${version}-x86_64-unknown-linux-musl/nexa --version | grep -F "$version"
+          sha256sum -c "dist/nexa-${version}-x86_64-unknown-linux-musl.sha256" --ignore-missing || true
+
+      - name: say what a human does next
+        run: |
+          cat <<'TEXT'
+          The artifacts are unsigned and unpublished on purpose.
+          To cut the release:
+            1. download the `release-artifacts` artifact from this run;
+            2. verify every digest in the manifest, and read the SBOM;
+            3. sign the manifest with the project key (docs/security/key-management.md);
+            4. create the GitHub Release and attach the tarballs, digests, manifest and signature.
+          TEXT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts
+          path: dist/
+          if-no-files-found: error

@@ -263,6 +263,13 @@ impl Adapter for GithubSource {
         self.candidate_from(&repository, &release)
     }
 
+    async fn download(
+        &self,
+        candidate: &Candidate,
+    ) -> Result<nexa_source::Downloaded, SourceError> {
+        self.fetch_artifact(candidate).await
+    }
+
     async fn versions(&self, id: &PackageIdentifier) -> Result<Vec<Candidate>, SourceError> {
         if !id.is_served_by(SourceKind::Github, None) {
             return Err(SourceError::NotFound {
@@ -304,6 +311,29 @@ impl Adapter for GithubSource {
 }
 
 impl GithubSource {
+    /// Fetch a release asset, checking GitHub's digest when the API reports one.
+    async fn fetch_artifact(
+        &self,
+        candidate: &Candidate,
+    ) -> Result<nexa_source::Downloaded, SourceError> {
+        let artifact = candidate
+            .artifact
+            .as_ref()
+            .ok_or_else(|| SourceError::NotFound {
+                origin: "github".into(),
+                id: format!("{} (no asset in this release fits this machine)", candidate.id),
+            })?;
+        let url = Url::parse(&artifact.url).map_err(|error| SourceError::Invalid {
+            origin: "github".into(),
+            detail: format!("the asset URL is not usable: {error}"),
+        })?;
+        // A download of a *binary* needs the token too when the repository is private, and a
+        // `browser_download_url` redirects to an object store; the fetcher's redirect policy keeps
+        // that on the same origin family and the token header is only sent on this first hop.
+        let response = self.fetcher.get(&url, None).await.map_err(|error| classify(&url, error))?;
+        nexa_source::verify_bytes("github", response.body, artifact.sha256.as_deref())
+    }
+
     fn candidate_from(
         &self,
         repository: &Repository,

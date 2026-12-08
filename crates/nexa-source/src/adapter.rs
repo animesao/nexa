@@ -169,6 +169,24 @@ pub trait Adapter: Send + Sync + std::fmt::Debug {
         Err(unsupported(self.descriptor(), SourceCapability::Info))
     }
 
+    /// Fetch a candidate's artifact and check it against the published digest.
+    ///
+    /// A source that claims [`SourceCapability::Download`] implements this; one that does not gets
+    /// the refusal. Returning [`crate::download::Downloaded`] rather than raw bytes is deliberate:
+    /// the type carries what was proven about them, so a caller cannot install while forgetting to
+    /// ask whether the digest matched.
+    ///
+    /// # Errors
+    /// [`SourceError::Unsupported`] without [`SourceCapability::Download`]; [`SourceError::NotFound`]
+    /// when the candidate has no artifact; [`SourceError::Invalid`] when the bytes do not match.
+    async fn download(
+        &self,
+        candidate: &Candidate,
+    ) -> Result<crate::download::Downloaded, SourceError> {
+        let _ = candidate;
+        Err(unsupported(self.descriptor(), SourceCapability::Download))
+    }
+
     /// Every version the source knows of, newest first.
     ///
     /// # Errors

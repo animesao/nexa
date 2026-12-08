@@ -272,6 +272,44 @@ impl Adapter for CatalogueSource {
         self.candidate(best)
     }
 
+    async fn download(
+        &self,
+        candidate: &Candidate,
+    ) -> Result<nexa_source::Downloaded, SourceError> {
+        let artifact = candidate
+            .artifact
+            .as_ref()
+            .ok_or_else(|| SourceError::NotFound {
+                origin: self.descriptor.id.clone(),
+                id: format!("{} (no artifact is published for it)", candidate.id),
+            })?;
+        let url = Url::parse(&artifact.url).map_err(|error| SourceError::Invalid {
+            origin: self.descriptor.id.clone(),
+            detail: format!("the artifact URL is not usable: {error}"),
+        })?;
+        let response = self
+            .fetcher
+            .get(&url, None)
+            .await
+            .map_err(|error| match error {
+                NetworkError::Status { status: 429, .. } => SourceError::RateLimited {
+                    origin: self.descriptor.id.clone(),
+                    detail: "the catalogue asked for slower requests".into(),
+                },
+                other => SourceError::Transport {
+                    origin: self.descriptor.id.clone(),
+                    detail: other.to_string(),
+                },
+            })?;
+        // The digest is checked here, not by the caller: a download that is not verified is not a
+        // download Nexa will install from.
+        nexa_source::verify_bytes(
+            &self.descriptor.id,
+            response.body,
+            artifact.sha256.as_deref(),
+        )
+    }
+
     async fn versions(&self, id: &PackageIdentifier) -> Result<Vec<Candidate>, SourceError> {
         if !id.is_served_by(SourceKind::Nexa, None) {
             return Err(SourceError::NotFound {

@@ -43,12 +43,12 @@ the design rather than a description of the result.
 
 | Workflow | Run | Result |
 | --- | --- | --- |
-| `CI` — fmt, check, test, clippy `-D warnings` | `48015699582` | **success** |
-| `Platforms` — 8 distributions + apt job | `48015699576` | **success** |
+| `CI` — fmt, check, test, clippy `-D warnings` | `48017257123` | **success** |
+| `Platforms` — 8 distributions + apt job | `48017257277` | **success** |
 | `Nix` — syntax, module evaluation (24 cases), VM test | `47988682493` | **success** |
 
-`Platforms` is the new workflow, and it went green for the first time at `ecc1048`; the run above is
-the latest. `Nix` is path-filtered to `nix/**`, and nothing in this stretch touched that directory,
+`Platforms` is the new workflow, and it went green for the first time at `ecc1048`; the runs above are
+the latest, at HEAD `531018a`. `Nix` is path-filtered to `nix/**`, and nothing in this stretch touched that directory,
 so its last run stands.
 
 Every job in `Platforms` passed individually: Debian 12, Ubuntu 24.04, Fedora 40, Arch,

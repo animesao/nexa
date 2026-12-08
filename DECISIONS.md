@@ -359,3 +359,79 @@ cache and a stale copy. Reporting stays available because knowing what *was* ins
 security decision.
 **Consequences.** A long-offline machine must sync (or be told about `--allow-expired`) before it can
 install anything new.
+
+## D-027 - A publication is bound to a build record, not to whatever is on disk
+
+**Decision.** `nexa publish package` refuses to publish unless it can name the build record the
+output came from. The record's digest is written into `publication.json`, and the signature covers
+the record, not just the manifest.
+**Problem.** A manifest and an artifact that are each correct can still describe different builds.
+**Options.** (a) Trust the working directory; (b) hash whatever `nix-build` last produced;
+(c) require a build record and bind the publication to it.
+**Chosen.** (c).
+**Rationale.** Rebuilding the same inputs twice on two machines is the only way a repository can
+claim reproducibility; without a recorded build, a publish step can only claim "this worked here".
+**Consequences.** Publishing from a tree with no recorded build fails with a message naming the
+missing record. A rebuild produces a new record and therefore a new publication.
+
+## D-028 - One output per package, and it must be inside the package root
+
+**Decision.** A package declares exactly one output path, and `require_inside()` refuses any output
+that is not a descendant of the package's build root.
+**Problem.** `nix-build` can produce several outputs, and a manifest that points outside its own
+build root can ship arbitrary store paths.
+**Options.** (a) Support multiple outputs; (b) one output, path-checked; (c) no check, trust the
+publisher.
+**Chosen.** (b).
+**Rationale.** A repository that can serve any store path is a store path server with extra steps.
+The check is cheap and the restriction is one attribute in the descriptor.
+**Consequences.** Packages that genuinely need split outputs are not supported yet; this is a
+stated limit, not a silent truncation.
+
+## D-029 - `packages/<id>/nexa-package.nix` is a signed TUF target
+
+**Decision.** The per-package descriptor is itself a signed target (`custom.kind =
+"nix-descriptor"`), regenerated from the highest published version across all channels whenever a
+publication happens.
+**Problem.** The NixOS module must resolve a package id to a derivation, and a descriptor fetched
+outside the signed metadata could name any derivation.
+**Options.** (a) Generate descriptors at sync time on the client; (b) keep them out of the
+repository and hand-maintain them; (c) sign them like any other target.
+**Chosen.** (c).
+**Rationale.** The descriptor is exactly as security-sensitive as the artifact it points at, so it
+gets the same treatment: one signature format, one expiry, one rollback rule.
+**Consequences.** A descriptor is a single current file per package id, not a history. Old
+versions stay reachable through their manifests; the descriptor always names the newest across
+channels.
+
+## D-030 - `services.nexa.package` has no default, and `diagnostics` without it throws
+
+**Decision.** The module's `package` option defaults to `null`. Setting `diagnostics = true` while
+it is `null` raises a `throw` that says what to set.
+**Problem.** This tree builds no `pkgs.nexa`, and a module that installed *something* under the
+name `nexa` would be worse than one that asks.
+**Options.** (a) Default to a nixpkgs attribute that may not exist; (b) silently skip the install;
+(c) throw, with a message that names the fix.
+**Chosen.** (c).
+**Rationale.** A silently missing CLI turns "diagnostics is on" into a claim that is not true. The
+throw only fires when the option is actually used, so a declaration-only machine is unaffected.
+**Consequences.** The VM test asserts the CLI is absent, which is the honest state of this tree;
+the assertion is also the tripwire for the day a `pkgs.nexa` exists.
+
+## D-031 - Rollback targets a named generation through `nix-env --set`
+
+**Decision.** `nexa system rollback --generation N --apply` points
+`/nix/var/nix/profiles/system` at `system-N-link` with `nix-env --profile … --set`, then runs
+`nixos-rebuild switch`.
+**Problem.** `nixos-rebuild --rollback` only ever steps back one generation, so it cannot honour a
+named target, and a rollback that silently goes to the wrong generation is a data-loss class bug.
+**Options.** (a) `nixos-rebuild --rollback` and refuse anything but the previous generation;
+(b) rewrite the profile symlink directly; (c) `nix-env --set` then `nixos-rebuild switch`.
+**Chosen.** (c).
+**Rationale.** `nix-env --set` is the supported way to make a profile point at an existing
+generation, and letting `nixos-rebuild switch` perform the activation keeps NixOS the only thing
+that switches a system. Writing the symlink by hand would be (b): private knowledge of the
+profile layout, in a second place.
+**Consequences.** Rollback needs both binaries and refuses, naming the missing one, if either is
+absent. `allowRebuild = true` gates it exactly like `rebuild`, because switching to an old
+generation changes the running system just as much.

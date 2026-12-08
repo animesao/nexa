@@ -38,7 +38,7 @@ Nexa is pre-1.0 and incomplete. This table is the honest state of the tree, not 
 | `nexa-cli` - the `nexa` command | implemented, tested end to end through the real binary |
 | `nexa sync`, `nexa repo add` - remote repositories with pinned roots | implemented, tested end to end over `file://` |
 | `nexa system status/plan/generations/rebuild/rollback` | implemented, tested against a fake NixOS profile layout |
-| NixOS module (`nix/modules/nexa.nix`) | implemented; **not evaluated in CI** (no NixOS evaluation in the gate) |
+| NixOS module (`nix/modules/nexa.nix`) | implemented; 24 evaluation cases and a booted VM test, green in CI |
 | `nexa-build`, builder tooling (`init`/`test`/`inspect`) | **not implemented yet** |
 | Release packaging, `pkgs.nexa` derivation | **not implemented yet** |
 | Nexa Center (Qt/QML GUI) | **not started**, by design (needs a stable API first) |

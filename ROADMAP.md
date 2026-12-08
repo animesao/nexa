@@ -59,12 +59,17 @@ TUF verification, `nexa-signing` (keys, chain assembly, rotation plans, atomic m
 fingerprints, and the archive and policy checks. Remaining: a key rotation *ceremony* runbook for
 operators, and delegated targets.
 
-## Phase 8 - NixOS integration · in progress
+## Phase 8 - NixOS integration · done
 `nix/modules/nexa.nix` with `services.nexa`, `nexa system status|plan|generations|rebuild|rollback`
-reading real NixOS generations. The module writes one declaration file and never edits
+reading real NixOS generations. The module writes one declaration file, never edits
 `configuration.nix`, never touches the bootloader, and requires `allowRebuild` plus `--apply` for a
-reconfiguration. Remaining: a NixOS VM test (`tests/nixos-vm`), and wiring `systemPackages` into
-`environment.systemPackages` — which D-025 currently refuses to do.
+reconfiguration.
+
+`systemPackages` reach `environment.systemPackages` through descriptors the publisher writes
+(`packages/<id>/nexa-package.nix`, D-029), which is resolution at evaluation time, not configuration
+generation — D-025 still holds. Checked in CI by 24 module-evaluation cases against nixpkgs 24.11
+(three of them through a full `nixosSystem`) and by a VM test that boots a machine and inspects the
+profile, the declaration file and the service list.
 
 ## Phase 9 - Public ecosystem · planned
 `nexa-build` / `nexa-publish`, the official repository and channel contents, the community
@@ -77,11 +82,13 @@ Qt/QML GUI on top of the stable library API: browse, install, generations, docto
 ## Known gaps that block a 0.1 release
 
 1. Release packaging: nothing is versioned or published yet, and there is no Nix derivation that
-   builds the workspace (`pkgs.nexa` is referenced by the module but does not exist in this tree).
+   builds the workspace. `services.nexa.package` therefore has no default and `diagnostics = true`
+   without it is a `throw` (D-030).
 2. Resolving across several repositories at once. `search`/`info`/`install` read one source and say
    so when more than one verified copy exists; there is no merge policy yet.
-3. `nexa system rebuild --apply` depends on `nixos-rebuild` and is not exercised in CI: no NixOS
-   evaluation runs in the gate, so the module is reviewed rather than tested.
-4. `systemPackages` are planned and validated but not wired into `environment.systemPackages`, which
-   would require generating configuration (D-025).
+3. `nexa system rebuild --apply` and `rollback --apply` still need a real `nixos-rebuild` run: the
+   VM test boots a machine and checks the declaration and profile, but does not perform a switch
+   from inside the guest.
+4. `nexa system rebuild` remains an operation against the user's own `configuration.nix`; what the
+   module adds to `environment.systemPackages` is only what `configuration.nix` asks for.
 5. Delegated targets (per-maintainer signing) are absent: one targets key signs every package.

@@ -61,6 +61,15 @@ list things that are implemented.
   `nexa system status|plan|generations|rebuild|rollback` reading real NixOS generations. A rebuild
   requires `services.nexa.allowRebuild = true` plus `--apply`/`--switch`; nothing edits
   `configuration.nix` or the bootloader.
+- `services.nexa.systemPackages` resolve to derivations through a per-package descriptor,
+  `packages/<id>/nexa-package.nix` (D-029), and are added with `lib.mkAfter` so adding Nexa never
+  removes a user package. A missing or invalid descriptor is a `throw` naming the package.
+- `nexa publish package` writes the descriptor and binds the publication to a build record (D-027);
+  one output per package, path-checked (D-028). `nexa system rollback --generation N --apply`
+  targets a named generation through `nix-env --set` plus `nixos-rebuild switch` (D-031).
+- Nix CI (`.github/workflows/nix.yml`): every Nix file is parsed, 24 module-evaluation cases run
+  against nixpkgs 24.11 (three of them through a full `nixosSystem`), and a VM test boots a machine
+  and checks the profile, the declaration file and the absence of a Nexa service.
 - Tests: 16 signing-chain, 13 publication-lifecycle (10 end-to-end + 3 unit), 16 synchronisation
   (13 unit + 3 end-to-end), 22 system unit tests, 11 CLI `system` and 5 CLI `sync` end-to-end
   tests, alongside the existing 20 CLI end-to-end tests.
@@ -73,8 +82,10 @@ list things that are implemented.
 
 ### Not yet implemented
 
-- `nexa sync` (remote repository fetching from inside the CLI), `nexa system` (system-scope
-  generations and rollback), `nexa-build` and `nexa-publish`.
-- The NixOS module in `nix/modules` and the VM tests.
+- `nexa-build`, and the builder tooling around it (`init`/`test`/`inspect`).
+- A `pkgs.nexa` derivation: `services.nexa.package` has no default and `diagnostics = true`
+  without it is a `throw` (D-030).
+- Delegated TUF targets, an HTTPS publish transport, and a merge policy across several
+  repositories.
 - Repository signing and publishing tooling in `infrastructure/`.
 - Nexa Center (Qt/QML).

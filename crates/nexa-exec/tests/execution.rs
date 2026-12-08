@@ -158,9 +158,12 @@ impl SystemBackend for FakeBackend {
 
 impl std::fmt::Debug for FakeBackend {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // `calls` is the observable the tests assert on and printing it is the useful part;
+        // `outcome` is not `Debug`-able in a readable way and would drown the line.
         f.debug_struct("FakeBackend")
             .field("name", &self.name)
-            .finish()
+            .field("calls", &self.calls)
+            .finish_non_exhaustive()
     }
 }
 

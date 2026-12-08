@@ -105,7 +105,13 @@ def sbom(metadata: dict, root_name: str) -> dict:
             "name": name,
             "version": version,
             "purl": purl,
-            "licenses": [{"license": {"name": licence}} for licence in package.get("license") or []],
+            # `license` is a single SPDX expression string ("MIT OR Apache-2.0"), not a list.
+            # Iterating it produced one component licence per character, which an SBOM reader
+            # would have taken literally.
+            "licenses": [
+                {"license": {"name": licence}}
+                for licence in ([package["license"]] if package.get("license") else [])
+            ],
         }
         components.append(component)
     components.sort(key=lambda item: (item["name"], item["version"]))
@@ -185,6 +191,16 @@ def main() -> int:
         "artifacts": artifacts,
     }
 
+    # The static check goes last but before anything is written: a manifest that names a
+    # dynamically linked binary is a manifest somebody could publish by mistake, and a partial
+    # digest file is worse than none.
+    for artifact in artifacts:
+        if not artifact["statically_linked"]:
+            fail(
+                f"{artifact['file']} is dynamically linked; a release artifact must run on a "
+                "distribution older than the machine that built it"
+            )
+
     os.makedirs(args.out, exist_ok=True)
     manifest_path = os.path.join(args.out, f"nexa-{args.version}.manifest.json")
     with open(manifest_path, "w", encoding="utf-8") as handle:
@@ -200,10 +216,6 @@ def main() -> int:
     print(json.dumps(manifest, indent=2, sort_keys=True))
     print(f"wrote {manifest_path}")
     print(f"wrote {sbom_path} with {len(inventory['components'])} components")
-    # A release artifact that is not static would not run on the distributions this project claims.
-    for artifact in artifacts:
-        if not artifact["statically_linked"]:
-            fail(f"{artifact['file']} is dynamically linked; a release binary must not be")
     return 0
 
 

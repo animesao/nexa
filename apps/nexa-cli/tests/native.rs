@@ -229,7 +229,7 @@ fn list_shows_a_native_install_and_stops_showing_it_after_removal() {
     listed.ok();
     let rows: serde_json::Value = serde_json::from_str(&listed.stdout).expect("JSON");
     let rows = rows.as_array().expect("array");
-    assert_eq!(rows.len(), 1, "{listed:?}");
+    assert_eq!(rows.len(), 1, "stdout:\n{}", listed.stdout);
     assert_eq!(rows[0]["name"], "calculator");
     assert_eq!(rows[0]["backend"], "flatpak");
 
@@ -239,7 +239,8 @@ fn list_shows_a_native_install_and_stops_showing_it_after_removal() {
     let rows: serde_json::Value = serde_json::from_str(&after.stdout).expect("JSON");
     assert!(
         rows.as_array().is_some_and(Vec::is_empty),
-        "a removed package is still listed: {after:?}"
+        "a removed package is still listed:\n{}",
+        after.stdout
     );
 
     // The blank list says why it is blank rather than printing nothing at all.

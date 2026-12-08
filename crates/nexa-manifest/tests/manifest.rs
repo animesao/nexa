@@ -57,10 +57,11 @@ fn rejects_unpinned_flake_reference() {
 
 #[test]
 fn rejects_newer_schema() {
-    let text = "schema = 2\n";
+    // Schema 2 is the current version and is read by every command; schema 3 does not exist yet, so
+    // a manifest claiming it is refused rather than silently read as if it were schema 2.
     assert!(matches!(
-        Manifest::from_toml_str(text),
-        Err(ManifestError::Schema { found: 2, .. })
+        Manifest::from_toml_str("schema = 3\n"),
+        Err(ManifestError::Schema { found: 3, .. })
     ));
 }
 

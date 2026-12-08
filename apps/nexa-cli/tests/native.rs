@@ -292,6 +292,26 @@ fn an_interrupted_native_install_is_settled_by_asking_the_backend() {
 }
 
 #[test]
+fn json_install_is_one_document_not_two() {
+    // A plan followed by an outcome, each pretty-printed, is two objects on one stream: valid for
+    // a human reading top to bottom and unparseable for anything else. The live-apt test found
+    // this by failing to parse `install --json`, which is exactly what a consumer would do.
+    let fixture = fixture();
+    let output = fixture.run(&["--json", "install", "calculator", "--dry-run"]);
+    output.ok();
+    let document: serde_json::Value =
+        serde_json::from_str(&output.stdout).expect("one JSON document");
+    assert_eq!(document["status"], "planned");
+    assert_eq!(document["plan"]["backends"][0], "flatpak");
+    assert!(
+        document["outcome"].is_object(),
+        "the outcome is not part of the document: {document}"
+    );
+    // And exactly once: `from_str` would have accepted a prefix, so count the opening brace.
+    assert_eq!(output.stdout.trim().matches('\n{').count(), 0, "{}", output.stdout);
+}
+
+#[test]
 fn list_shows_a_native_install_and_stops_showing_it_after_removal() {
     let fixture = fixture();
     fixture.run(&["install", "calculator"]).ok();

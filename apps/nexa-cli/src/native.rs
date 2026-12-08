@@ -476,16 +476,19 @@ async fn apply(
     format: Format,
 ) -> Result<()> {
     let intent = prepare(ctx, report, id, operation, choice, dry_run)?;
-    print_plan(&intent.plan, format)?;
     if let Err(error) = check_privilege(&intent.plan, report) {
-        // The plan exists and is recorded as refused: a user who reads `nexa history` afterwards
-        // must see the attempt and the reason, not a gap.
+        // The plan is printed first in every format, so a refusal is never a bare error with no
+        // plan behind it; it is then recorded as refused, because a user who reads `nexa history`
+        // afterwards must see the attempt and the reason rather than a gap.
+        print_plan(&intent.plan, format)?;
         record_refusal(ctx, &intent.plan, &format!("{error:#}"))?;
         return Err(error);
     }
     let adapter = backend_for_plan(&intent.plan, report, Some(&journal_dir(ctx)))?;
     let outcome = execute_and_record(ctx, &intent.plan, adapter.as_ref()).await?;
-    print_outcome(&outcome, format)?;
+    // One document in JSON: the plan, then the outcome beside it. Two pretty-printed objects on
+    // one stream parse as nothing.
+    print_plan_and_outcome(&intent.plan, &outcome, format)?;
     // A dry run stops where it says it does: `Planned` is what it reports, and it is not a failure
     // to have planned instead of done.
     if outcome.status().is_success() || intent.plan.dry_run {
@@ -551,7 +554,7 @@ pub async fn remove(
         return Err(error);
     }
     let outcome = execute_and_record(ctx, &intent.plan, adapter.as_ref()).await?;
-    print_outcome(&outcome, format)?;
+    print_plan_and_outcome(&intent.plan, &outcome, format)?;
     if outcome.status().is_success() || intent.plan.dry_run {
         Ok(())
     } else {
@@ -611,10 +614,37 @@ impl ProgressSink for Progress {
 /// Serialisation failures.
 pub fn print_plan(plan: &Plan, format: Format) -> Result<()> {
     if format.is_json() {
-        return output::json(plan);
+        // `--json` is one document per command, not one per stage. An install used to print a plan
+        // *and* an outcome as two pretty-printed objects on one stream: readable top to bottom,
+        // unparseable for everything else. A refused plan still has to be complete, so this path
+        // is kept for callers that have no outcome to add.
+        return output::json(&serde_json::json!({ "plan": plan }));
     }
     output::line(plan.explain().trim_end());
     Ok(())
+}
+
+/// Print a plan and the outcome it led to.
+///
+/// In JSON this is a single object with a `plan` key and an `outcome` key; in text it is the plan
+/// followed by the step table, which is what a human wants. The document carries
+/// `status` at the top level so a script does not have to read the outcome's own fields to know
+/// whether the command succeeded.
+///
+/// # Errors
+/// Serialisation failures.
+pub fn print_plan_and_outcome(plan: &Plan, outcome: &Outcome, format: Format) -> Result<()> {
+    if format.is_json() {
+        return output::json(&serde_json::json!({
+            // The same word `label` prints and the ledger records, so a script and a human read
+            // the same vocabulary.
+            "status": label(outcome.status()),
+            "plan": plan,
+            "outcome": outcome,
+        }));
+    }
+    output::line(plan.explain().trim_end());
+    print_outcome(outcome, format)
 }
 
 /// One phrase for a step's conclusion.

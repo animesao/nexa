@@ -106,7 +106,10 @@ def main(argv: list[str]) -> int:
     elif step == "install":
         # The plan is a real object: it names the manager and the manager's own package name, and
         # nothing is installed by asking for it.
-        plan = nexa("install", package_id, "--dry-run")
+        document = nexa("install", package_id, "--dry-run")
+        if document.get("status") != "planned":
+            fail(f"a dry run reported status {document.get('status')!r}, expected 'planned'")
+        plan = document.get("plan") or {}
         if plan.get("backends") != [backend]:
             fail(f"the plan names backends {plan.get('backends')!r}, expected [{backend!r}]")
         if package not in json.dumps(plan):
@@ -116,7 +119,9 @@ def main(argv: list[str]) -> int:
 
         # argv, not shell: the plan's source is the manager's own command, and the package list
         # must arrive as separate elements of the argv it will run.
-        nexa("install", package_id)
+        done = nexa("install", package_id)
+        if done.get("status") != "confirmed":
+            fail(f"install reported {done.get('status')!r}:\n{json.dumps(done, indent=2)[:2000]}")
 
         # The manager's own answer is the only one that counts.
         if not manager_has(backend, package):
@@ -131,7 +136,9 @@ def main(argv: list[str]) -> int:
         print(f"ok: installed, listed and verified {package} through {backend}")
 
     elif step == "remove":
-        nexa("remove", package_id)
+        removed = nexa("remove", package_id)
+        if removed.get("status") != "confirmed":
+            fail(f"remove reported {removed.get('status')!r}:\n{json.dumps(removed, indent=2)[:2000]}")
         if manager_has(backend, package):
             fail(f"nexa reported removal but {backend} still has {package}")
         if ledger_has(package_id):

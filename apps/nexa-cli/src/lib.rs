@@ -1,0 +1,244 @@
+//! The `nexa` command.
+//!
+//! The CLI is deliberately thin: it parses arguments, builds a [`context::Context`], calls one
+//! library entry point, and formats the result. Anything a command needs to *decide* lives in
+//! a crate, so the same logic can be reused by the future GUI and by tests.
+
+#![deny(missing_docs)]
+#![forbid(unsafe_code)]
+
+pub mod cli;
+pub mod commands;
+pub mod config;
+pub mod context;
+pub mod output;
+
+use anyhow::{Context as _, Result};
+
+use crate::cli::{Cli, Command, ProfileCommand, RepoCommand, SystemCommand};
+use crate::config::{Config, PathsConfig};
+use crate::context::Context;
+use crate::output::Format;
+
+/// Exit code for user errors.
+///
+/// This is also the default for any error raised after argument parsing: a missing package, a
+/// refused build, an unreachable backend and a failed health check are all things the user can
+/// act on. [`EXIT_INTERNAL`] is reserved for the error kinds that are Nexa's own fault.
+pub const EXIT_USER: u8 = 1;
+/// Exit code for usage errors (produced by clap).
+pub const EXIT_USAGE: u8 = 2;
+/// Exit code for internal errors.
+pub const EXIT_INTERNAL: u8 = 3;
+
+/// Run an already-parsed command line. Used by tests.
+///
+/// # Errors
+/// Whatever the selected command failed with.
+pub async fn dispatch(cli: Cli) -> Result<()> {
+    init_logging(cli.global.verbose);
+    let format = Format::from_flag(cli.global.json);
+
+    // Resolve the path once: `--config` must be honoured by every message that names a file.
+    let config_path = cli
+        .global
+        .config
+        .clone()
+        .map_or_else(PathsConfig::default_config_file, Ok)?;
+    let config = Config::discover(Some(&config_path))?;
+    let profile = cli
+        .global
+        .profile
+        .clone()
+        .unwrap_or_else(|| config.profile.clone());
+    context::validate_profile_name(&profile)?;
+    let ctx = Context::new(config, &config_path).context("cannot initialise")?;
+
+    // Every command starts from a consistent view of history: an operation a killed process
+    // left open is closed with an explanation before anything new is recorded.
+    let recovered = ctx
+        .recover_interrupted()
+        .context("cannot recover history")?;
+    for id in recovered {
+        output::warn(format!(
+            "operation {id} was interrupted; marked as recovered - run `nexa verify` if it was \
+             an install or a removal"
+        ));
+    }
+
+    match cli.command {
+        Command::Search { query, channel } => {
+            commands::search::run(&ctx, &query, channel.as_deref(), format)
+        }
+        Command::Info {
+            package,
+            version,
+            channel,
+        } => commands::info::run(
+            &ctx,
+            &package,
+            version.as_deref(),
+            channel.as_deref(),
+            format,
+        ),
+        Command::Install { package, dry_run } => {
+            commands::install::run(
+                &ctx,
+                Some(&package),
+                &profile,
+                commands::install::Mode::Install,
+                dry_run,
+                format,
+            )
+            .await
+        }
+        Command::Upgrade { package, dry_run } => {
+            commands::install::run(
+                &ctx,
+                package.as_deref(),
+                &profile,
+                commands::install::Mode::Upgrade,
+                dry_run,
+                format,
+            )
+            .await
+        }
+        Command::Remove { packages, dry_run } => {
+            commands::remove::run(&ctx, &packages, &profile, dry_run, format).await
+        }
+        Command::List => commands::list::run(&ctx, &profile, format).await,
+        Command::History { limit, show } => commands::history::run(&ctx, limit, show, format),
+        Command::Rollback { generation } => {
+            commands::rollback::run(&ctx, &profile, generation, format).await
+        }
+        Command::Verify => commands::verify::run(&ctx, &profile, format)
+            .await
+            .map(|_report| ()),
+        Command::Clean { dry_run } => commands::clean::run(&ctx, &profile, dry_run, format).await,
+        Command::Doctor => {
+            // The report is the output; a failing check is signalled through the exit code, so
+            // `nexa doctor` can gate a script without parsing its text.
+            let report = commands::doctor::run(&ctx, &profile, format).await?;
+            // `ensure!` from `anyhow` returns through `?`; the message is what the user reads.
+            anyhow::ensure!(!report.has_errors(), "doctor found problems");
+            Ok(())
+        }
+        Command::Repo { action } => match action {
+            RepoCommand::List => commands::repo::list(&ctx, format),
+            RepoCommand::Add {
+                id,
+                url,
+                kind,
+                channels,
+                keyids,
+                root_fingerprints,
+                trust_on_first_use,
+            } => commands::repo::add(
+                &ctx,
+                &commands::repo::Registration {
+                    id: &id,
+                    url: &url,
+                    kind: &kind,
+                    channels: &channels,
+                    keyids: &keyids,
+                    root_fingerprints: &root_fingerprints,
+                    trust_on_first_use,
+                },
+                format,
+            ),
+            RepoCommand::Remove { id } => commands::repo::remove(&ctx, &id, format),
+        },
+        Command::Sync {
+            repositories,
+            all,
+            refresh,
+            offline,
+            allow_expired,
+        } => {
+            commands::sync::run(
+                &ctx,
+                &commands::sync::Selection {
+                    only: &repositories,
+                    all,
+                    refresh,
+                    offline,
+                    allow_expired,
+                },
+                format,
+            )
+            .await
+        }
+        Command::System { action } => match action {
+            SystemCommand::Status => commands::system::status(&ctx, format),
+            SystemCommand::Plan => commands::system::plan_cmd(&ctx, format),
+            SystemCommand::Generations => commands::system::generations(&ctx, format),
+            SystemCommand::Rebuild { apply, switch } => commands::system::rebuild(
+                &ctx,
+                if switch {
+                    commands::system::Apply::Switch
+                } else if apply {
+                    commands::system::Apply::Activate
+                } else {
+                    commands::system::Apply::PlanOnly
+                },
+                format,
+            ),
+            SystemCommand::Rollback { generation, apply } => {
+                commands::system::rollback(&ctx, generation, apply, format)
+            }
+        },
+        Command::Deps { package } => commands::deps::run(&ctx, &package, format),
+        Command::Profile { action } => match action {
+            ProfileCommand::List => commands::profile::list(&ctx, format).await,
+            ProfileCommand::Show { name } => {
+                context::validate_profile_name(&name)
+                    .with_context(|| "`profile show` needs a valid profile name")?;
+                commands::profile::show(&ctx, &name, format).await
+            }
+        },
+    }
+}
+
+fn init_logging(verbosity: u8) {
+    let level = match verbosity {
+        0 => "warn",
+        1 => "info",
+        2 => "debug",
+        _ => "trace",
+    };
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(format!("nexa={level}")));
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .try_init();
+}
+
+/// Map an error to the process exit code.
+#[must_use]
+pub fn exit_code(error: &anyhow::Error) -> u8 {
+    for cause in error.chain() {
+        if let Some(transaction) = cause.downcast_ref::<nexa_transaction::TransactionError>()
+            && transaction.is_user_error()
+        {
+            return EXIT_USER;
+        }
+        if let Some(resolver) = cause.downcast_ref::<nexa_resolver::ResolverError>()
+            && resolver.is_user_error()
+        {
+            return EXIT_USER;
+        }
+        if cause.downcast_ref::<nexa_backend::BackendError>().is_some() {
+            return EXIT_USER;
+        }
+        if cause
+            .downcast_ref::<nexa_manifest::ManifestError>()
+            .is_some()
+        {
+            return EXIT_USER;
+        }
+    }
+    // Everything else is raised by command code and describes a situation the user can change
+    // (bad configuration, missing source, failed health check), so it is a user error.
+    EXIT_USER
+}

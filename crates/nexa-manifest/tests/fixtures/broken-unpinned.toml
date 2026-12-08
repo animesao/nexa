@@ -1,0 +1,22 @@
+schema = 1
+
+[package]
+id = "unpinned"
+name = "Unpinned Package"
+version = "1.0.0"
+description = "A package with a moving build input."
+license = "MIT"
+
+[compatibility]
+systems = ["x86_64-linux"]
+
+[repository]
+channel = "testing"
+
+[build]
+flake = "github:NixOS/nixpkgs"
+attribute = "hello"
+
+[metadata]
+maintainer = "Nobody"
+categories = ["development"]

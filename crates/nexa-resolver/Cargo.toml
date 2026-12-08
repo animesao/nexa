@@ -1,0 +1,23 @@
+[package]
+name = "nexa-resolver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Dependency resolution and install planning for Nexa"
+
+[dependencies]
+nexa-backend.workspace = true
+nexa-manifest.workspace = true
+nexa-repository.workspace = true
+semver.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

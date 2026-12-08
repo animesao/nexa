@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "nexa-official",
+  "name": "Nexa Official",
+  "kind": "official",
+  "base_url": "https://packages.nexa.example/",
+  "channels": ["stable"],
+  "trusted_keyids": [],
+  "generated_at": "2026-12-01T00:00:00Z"
+}

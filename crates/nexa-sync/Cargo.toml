@@ -1,0 +1,33 @@
+[package]
+name = "nexa-sync"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Verified repository synchronisation: TUF update order, atomic cache switch, offline state"
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+futures.workspace = true
+nexa-manifest.workspace = true
+nexa-network.workspace = true
+nexa-repository.workspace = true
+nexa-security.workspace = true
+nexa-state.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+nexa-publish-core.workspace = true
+nexa-signing.workspace = true
+tempfile.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

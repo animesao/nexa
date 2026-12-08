@@ -1,0 +1,122 @@
+[workspace]
+resolver = "3"
+members = ["crates/nexa-signing", "crates/nexa-publish-core", "crates/nexa-sync", "crates/nexa-system", "crates/nexa-backend", "crates/nexa-manifest", "crates/nexa-security", "crates/nexa-network", "crates/nexa-repository", "crates/nexa-state", "crates/nexa-backend-nix", "crates/nexa-profiles", "crates/nexa-resolver", "crates/nexa-transaction", "apps/nexa-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/animesao/nexa"
+authors = ["The Nexa Authors"]
+description = "Nexa Package System — an independent package manager for Linux, powered by Nix"
+
+[workspace.dependencies]
+# Internal crates
+nexa-core = { path = "crates/nexa-core" }
+nexa-manifest = { path = "crates/nexa-manifest" }
+nexa-repository = { path = "crates/nexa-repository" }
+nexa-security = { path = "crates/nexa-security" }
+nexa-resolver = { path = "crates/nexa-resolver" }
+nexa-transaction = { path = "crates/nexa-transaction" }
+nexa-backend = { path = "crates/nexa-backend" }
+nexa-backend-nix = { path = "crates/nexa-backend-nix" }
+nexa-profiles = { path = "crates/nexa-profiles" }
+nexa-state = { path = "crates/nexa-state" }
+nexa-network = { path = "crates/nexa-network" }
+nexa-signing = { path = "crates/nexa-signing" }
+nexa-publish-core = { path = "crates/nexa-publish-core" }
+nexa-sync = { path = "crates/nexa-sync" }
+nexa-system = { path = "crates/nexa-system" }
+nexa-testkit = { path = "crates/nexa-testkit" }
+
+# Third-party (pinned; update deliberately, see DECISIONS.md D-002)
+anyhow = "1.0.100"
+async-trait = "0.1.89"
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "std", "serde"] }
+clap = { version = "4.6.10", features = ["derive", "env", "wrap_help"] }
+curve25519-dalek = { version = "4.1.3", features = ["digest"] }
+directories = "6.0.0"
+ed25519-dalek = { version = "2.2.0", features = ["rand_core", "pkcs8"] }
+futures = "0.3.31"
+getrandom = "0.3.4"
+hex = "0.4.3"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "gzip", "http2", "stream"] }
+rusqlite = { version = "0.43.0", features = ["bundled", "chrono", "serde_json"] }
+rustls-pki-types = "1.13.0"
+secrecy = "0.10.3"
+semver = { version = "1.0.27", features = ["serde"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.146"
+sha2 = "0.10.9"
+sqlite3 = "0.1.0"
+tar = "0.4.44"
+tempfile = "3.24.0"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "process", "fs", "io-util", "time", "signal", "sync"] }
+tokio-util = { version = "0.7.17", features = ["io"] }
+toml = "0.9.9"
+toml_edit = "0.23.10"
+tracing = "0.1.43"
+tracing-subscriber = { version = "0.3.20", features = ["env-filter", "json"] }
+url = { version = "2.5.7", features = ["serde"] }
+walkdir = "2.5.0"
+zeroize = "1.8.2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+# Lints deliberately relaxed: they fire mostly on intentional, local style choices.
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+cast_possible_wrap = "allow"
+cast_lossless = "allow"
+too_many_lines = "allow"
+similar_names = "allow"
+option_if_let_else = "allow"
+needless_pass_by_value = "allow"
+struct_excessive_bools = "allow"
+wildcard_imports = "allow"
+items_after_statements = "allow"
+match_same_arms = "allow"
+redundant_else = "allow"
+single_match_else = "allow"
+manual_let_else = "allow"
+uninlined_format_args = "allow"
+absolute_paths = "allow"
+missing_const_for_fn = "allow"
+return_self_not_must_use = "allow"
+significant_drop_tightening = "allow"
+suboptimal_flops = "allow"
+float_arithmetic = "allow"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+doc_markdown = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[profile.dev]
+debug = "line-tables-only"

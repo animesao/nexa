@@ -1,0 +1,50 @@
+[package]
+name = "nexa-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The `nexa` command-line interface"
+default-run = "nexa"
+
+[[bin]]
+name = "nexa"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+clap.workspace = true
+directories.workspace = true
+nexa-backend.workspace = true
+nexa-backend-nix.workspace = true
+nexa-manifest.workspace = true
+nexa-profiles.workspace = true
+nexa-repository.workspace = true
+nexa-resolver.workspace = true
+nexa-security.workspace = true
+nexa-state.workspace = true
+nexa-sync.workspace = true
+nexa-system.workspace = true
+nexa-transaction.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+toml.workspace = true
+url.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+nexa-manifest.workspace = true
+nexa-publish-core.workspace = true
+nexa-repository.workspace = true
+nexa-security.workspace = true
+nexa-signing.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

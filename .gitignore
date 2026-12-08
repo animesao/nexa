@@ -1,0 +1,14 @@
+/target
+**/*.rs.bk
+*.profraw
+.result
+nix/result
+result
+.gcroots/
+.nexa-local/
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# Test key material, if anyone ever points a key set here.
+target/test-keys/

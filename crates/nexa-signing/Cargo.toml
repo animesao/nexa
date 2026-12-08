@@ -1,0 +1,28 @@
+[package]
+name = "nexa-signing"
+description = "Key management, metadata assembly and signing for Nexa repositories"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+nexa-manifest.workspace = true
+nexa-repository.workspace = true
+nexa-security.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tracing.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

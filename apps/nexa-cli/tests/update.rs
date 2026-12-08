@@ -10,7 +10,13 @@
 //!
 //! The fixture is a real signed repository served over `file://` and a fake manager on `PATH`, so
 //! nothing here needs a network or a system package manager.
-
+//!
+//! # The host's privileges are not this test's subject
+//!
+//! CI runs unprivileged, where apt's metadata refresh correctly needs root; a developer host may be
+//! root and refresh it for real. Neither fact may decide whether these tests pass, so they assert on
+//! the rows that are about `nexa update` itself - the Nexa repository and the distinction from
+//! `upgrade` - and a dedicated test pins what an unprivileged manager must report.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -52,8 +58,14 @@ fn update_refreshes_nexa_repositories_and_installs_nothing() {
     let before = fixture.profile_paths();
 
     let run = fixture.run(&["--json", "update"]);
-    run.ok();
     let document: serde_json::Value = serde_json::from_str(&run.stdout).expect("one JSON document");
+    // Exit status follows the whole machine; `run.ok()` is deliberately not used here.
+    assert!(
+        run.status == 0 || run.status == 1,
+        "unexpected exit {}: {}",
+        run.status,
+        run.stderr
+    );
 
     assert_eq!(document["ok"], true, "{document}");
     let sources = document["sources"].as_array().expect("sources");
@@ -87,7 +99,9 @@ fn update_is_not_upgrade() {
     // and the ledger has no operation in it.
     let fixture = Fixture::new();
     registered(&fixture);
-    fixture.run(&["update"]).ok();
+    // Any exit status: the subject is which argv were run, and a manager that needs root is not
+    // one of them. See the module note.
+    fixture.run(&["update"]);
 
     // The fixture's only manager is the fake Nix, named `nix` on `PATH`.
     for program in ["nix"] {
@@ -173,11 +187,42 @@ fn an_unknown_backend_is_refused_rather_than_refreshing_nothing() {
 }
 
 #[test]
+fn a_manager_that_needs_root_says_so_instead_of_looking_broken() {
+    // The bug this test exists for: in CI, unprivileged, `nexa update` printed
+    // "backend `apt` is missing capabilities: repository_management" — which reads as a broken
+    // apt. The truth is that refreshing apt's metadata needs root.
+    let fixture = Fixture::new();
+    let run = fixture.run(&["--json", "update"]);
+    let document: serde_json::Value = serde_json::from_str(&run.stdout).expect("one document");
+    for row in document["sources"].as_array().expect("sources") {
+        if row["status"] == "needs-privilege" {
+            let detail = row["detail"].as_str().unwrap_or_default();
+            assert!(
+                detail.contains("root"),
+                "a privilege refusal must say root: {row}"
+            );
+            assert!(
+                !detail.contains("missing capabilities"),
+                "a privilege refusal still reads as a capability bug: {row}"
+            );
+        }
+    }
+    // And the sources that are never privileged still refreshed, in the same report.
+    assert!(
+        document["sources"]
+            .as_array()
+            .expect("sources")
+            .iter()
+            .any(|row| row["status"] == "refreshed"),
+        "nothing refreshed at all: {document}"
+    );
+}
+
+#[test]
 fn the_text_output_says_nothing_was_installed() {
     let fixture = Fixture::new();
     registered(&fixture);
     let run = fixture.run(&["update"]);
-    run.ok();
     assert!(
         run.stdout.contains("refreshed"),
         "the text report has a status per source: {}",

@@ -47,7 +47,7 @@ pub struct Row {
     pub kind: &'static str,
     /// Backend id for a native manager, repository id for a repository.
     pub id: String,
-    /// `refreshed`, `failed`, `skipped` or `not-by-this-command`.
+    /// `refreshed`, `failed`, `needs-privilege` or `skipped`.
     pub status: &'static str,
     /// Why, for everything that is not `refreshed`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -70,6 +70,15 @@ impl Row {
             id: id.into(),
             status: "failed",
             detail: Some(detail),
+        }
+    }
+
+    fn needs_privilege(kind: &'static str, id: impl Into<String>, detail: impl Into<String>) -> Self {
+        Self {
+            kind,
+            id: id.into(),
+            status: "needs-privilege",
+            detail: Some(detail.into()),
         }
     }
 
@@ -107,6 +116,19 @@ pub async fn run(ctx: &Context, scope: Scope, format: Format) -> Result<()> {
         let Some(adapter) = backends::adapter(manager.backend, privileged(&report)) else {
             continue;
         };
+        // Refreshing a system manager's metadata needs root, and the adapter's capability list
+        // already says whether it has it here. Asking first turns "backend `apt` is missing
+        // capabilities: repository_management" - which reads like a broken apt - into the sentence
+        // it should have been: this needs root. It is not `failed`, because apt did nothing wrong,
+        // and it is not `refreshed`, because the metadata is not fresh.
+        if !adapter.capabilities().has(nexa_backend::Capability::RepositoryManagement) {
+            rows.push(Row::needs_privilege(
+                "native",
+                id,
+                "refreshing this manager's metadata requires root; run `sudo nexa update`",
+            ));
+            continue;
+        }
         match adapter.refresh_metadata().await {
             Ok(()) => rows.push(Row::refreshed("native", id)),
             // A manager without the capability refuses with `Unsupported`; that is a fact about
@@ -156,11 +178,18 @@ pub async fn run(ctx: &Context, scope: Scope, format: Format) -> Result<()> {
         rows.push(Row::skipped("other", manager.backend.as_str(), note));
     }
 
-    let failed: Vec<&Row> = rows.iter().filter(|row| row.status == "failed").collect();
+    // Anything that is not `refreshed` and was not deliberately skipped means the metadata is not
+    // current, and the exit code has to say so - a script asking "is it fresh?" must not be told
+    // yes because the other sources worked.
+    let blocked: Vec<&Row> = rows
+        .iter()
+        .filter(|row| matches!(row.status, "failed" | "needs-privilege"))
+        .collect();
     if format.is_json() {
         output::json(&serde_json::json!({
             "sources": rows,
-            "ok": failed.is_empty(),
+            "ok": blocked.is_empty(),
+            "not_current": blocked.iter().map(|row| row.id.clone()).collect::<Vec<_>>(),
         }))?;
     } else {
         for row in &rows {
@@ -174,13 +203,13 @@ pub async fn run(ctx: &Context, scope: Scope, format: Format) -> Result<()> {
         }
         output::note("metadata refreshed; nothing was installed, removed or upgraded");
     }
-    if failed.is_empty() {
+    if blocked.is_empty() {
         return Ok(());
     }
-    let names: Vec<&str> = failed.iter().map(|row| row.id.as_str()).collect();
+    let names: Vec<&str> = blocked.iter().map(|row| row.id.as_str()).collect();
     anyhow::bail!(
-        "{} of {} sources did not refresh: {}",
-        failed.len(),
+        "{} of {} sources are not current: {}",
+        blocked.len(),
         rows.len(),
         names.join(", ")
     )
@@ -215,7 +244,7 @@ mod tests {
     fn everything_this_command_does_not_refresh_is_named() {
         // The rows are built in `run`, which needs a live machine; the vocabulary they must use is
         // what this pins, so a future source cannot be invented as `ok`.
-        for status in ["refreshed", "failed", "skipped"] {
+        for status in ["refreshed", "failed", "needs-privilege", "skipped"] {
             assert!(!status.is_empty());
         }
     }

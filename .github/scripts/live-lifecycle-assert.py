@@ -24,8 +24,13 @@ readable.
 """
 
 import json
+import os
 import subprocess
 import sys
+
+# Every `nexa` invocation names the config explicitly. Without it the CLI reads the default
+# location and finds no repository, and the test would fail for a reason of its own making.
+CONFIG = os.environ.get("NEXA_LIVE_CONFIG", "/tmp/nexa-config.toml")
 
 
 def fail(message: str) -> "NoReturn":  # noqa: F821 - py3.8 has no NoReturn import here
@@ -37,9 +42,13 @@ def run(*argv: str, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(argv, capture_output=True, text=True, check=check)
 
 
+def nexa_cmd(*args: str) -> list[str]:
+    return ["nexa", "--config", CONFIG, *args]
+
+
 def nexa(*args: str) -> dict:
     """Run nexa with --json and parse it, failing loudly when it does not answer."""
-    result = run("nexa", "--json", *args, check=False)
+    result = run(*nexa_cmd("--json", *args), check=False)
     if result.returncode != 0:
         fail(f"`nexa {' '.join(args)}` exited {result.returncode}:\n{result.stderr}")
     try:
@@ -140,7 +149,7 @@ def main(argv: list[str]) -> int:
         # container ships a package that is safe to remove and reinstall.
         if not manager_has(backend, package):
             fail(f"{package} is not installed, so there is nothing foreign to test")
-        refused = run("nexa", "remove", package, check=False)
+        refused = run(*nexa_cmd("remove", package), check=False)
         if refused.returncode == 0:
             fail(f"`nexa remove {package}` removed a package Nexa never installed")
         if not manager_has(backend, package):

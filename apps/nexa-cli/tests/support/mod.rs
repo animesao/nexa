@@ -390,8 +390,6 @@ command_timeout_secs = 60
                 manifest_text: SIGNED_MANIFEST,
                 channel: nexa_manifest::Channel::Stable,
                 published_by: "test".into(),
-                outputs: record.outputs(),
-                derivation: record.derivation.clone(),
                 build: &record,
             },
             &nexa_signing::ExpiryPolicy::default(),

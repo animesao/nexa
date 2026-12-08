@@ -240,10 +240,12 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                         record: record.as_deref(),
                     },
                     &repository,
-                    channel,
-                    &keys,
-                    dry_run,
-                    &published_by,
+                    &commands::publish::PublishOptions {
+                        channel,
+                        key_dir: &keys,
+                        dry_run,
+                        published_by: &published_by,
+                    },
                     format,
                 )
             }

@@ -13,7 +13,7 @@ use nexa_signing::keys::KeySet;
 use nexa_signing::repo::write_chain;
 
 use crate::error::PublishError;
-use crate::record::{Publication, PublishedOutput};
+use crate::record::Publication;
 use crate::repo::Repository;
 use crate::validate::{Validated, validate};
 
@@ -47,11 +47,11 @@ pub struct PublishRequest<'a> {
     pub channel: Channel,
     /// Who is publishing (for the record).
     pub published_by: String,
-    /// Build outputs, when a build ran in this invocation.
-    pub outputs: Vec<PublishedOutput>,
-    /// Derivation identity, when known.
-    pub derivation: Option<String>,
     /// The build this manifest was published from.
+    ///
+    /// The outputs and derivation that end up in `publication.json` are read from here, not
+    /// passed separately: a publication describes one build, and two sources for the same facts
+    /// could disagree.
     ///
     /// Publication is the step that turns content into a promise, so it refuses to promise
     /// anything that was not built: the record must exist, name this package, and have been
@@ -142,7 +142,7 @@ pub fn publish(
         channel: request.channel,
         systems: validated.systems.clone(),
         manifest_sha256: entry.manifest_sha256.clone(),
-        derivation: request.derivation.clone(),
+        derivation: build.derivation.clone(),
         outputs: build.outputs(),
         locked_inputs: manifest.build.locked_inputs.clone(),
         license: manifest.package.license.to_string(),

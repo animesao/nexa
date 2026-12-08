@@ -441,7 +441,7 @@ pub async fn build(
 
     let mut record = BuildRecord::for_manifest(&manifest, &text);
     record.outputs = outputs;
-    record.derivation = built.derivation.clone();
+    record.derivation.clone_from(&built.derivation);
     record.substituted = built.substituted;
     record.locked_inputs = locked_inputs;
     let path = source.record_path();
@@ -500,15 +500,16 @@ pub fn package(source: &ManifestSource<'_>, output_dir: &Path, format: Format) -
     let manifest_path = destination.join("package.toml");
     std::fs::write(&manifest_path, &text)
         .with_context(|| format!("cannot write {}", manifest_path.display()))?;
+    let outputs = record.outputs();
     let publication = nexa_publish_core::record::Publication {
         id: validated.id.clone(),
         version: validated.version.clone(),
         channel: validated.channel,
         systems: validated.systems.clone(),
         manifest_sha256: Digest::sha256(text.as_bytes()).to_string(),
-        derivation: record.derivation.clone(),
-        outputs: record.outputs(),
-        locked_inputs: record.locked_inputs.clone(),
+        derivation: record.derivation,
+        outputs,
+        locked_inputs: record.locked_inputs,
         license: manifest.package.license.to_string(),
         maintainer: manifest.metadata.maintainer.clone(),
         published_by: "nexa publish package".to_string(),
@@ -541,10 +542,10 @@ pub fn package(source: &ManifestSource<'_>, output_dir: &Path, format: Format) -
     output::line(manifest_path.display());
     output::line(record_path.display());
     output::line(descriptor_path.display());
-    output::note(format!(
+    output::note(
         "this is the exact content `nexa publish publish` writes; it is not an archive, because a \
-         Nexa package is its manifest plus its publication record"
-    ));
+Nexa package is its manifest plus its publication record",
+    );
     Ok(())
 }
 
@@ -580,6 +581,19 @@ pub fn sign(repository: &Path, key_dir: &Path, format: Format) -> Result<()> {
     Ok(())
 }
 
+/// The flags `nexa publish publish` accepts, grouped so the command keeps a readable signature.
+#[derive(Debug, Clone, Copy)]
+pub struct PublishOptions<'a> {
+    /// Target channel; `None` means the channel the manifest declares.
+    pub channel: Option<Channel>,
+    /// Directory holding the signing keys.
+    pub key_dir: &'a Path,
+    /// Compute the plan and stop, without touching the repository.
+    pub dry_run: bool,
+    /// Name recorded in the publication.
+    pub published_by: &'a str,
+}
+
 /// `nexa publish publish`.
 ///
 /// # Errors
@@ -589,15 +603,12 @@ pub fn publish(
     ctx: &Context,
     source: &ManifestSource<'_>,
     repository: &Path,
-    channel: Option<Channel>,
-    key_dir: &Path,
-    dry_run: bool,
-    published_by: &str,
+    options: &PublishOptions<'_>,
     format: Format,
 ) -> Result<()> {
     let (text, manifest) = source.read()?;
     let validated = validate(&manifest).map_err(|error| anyhow::anyhow!("{error}"))?;
-    let channel = channel.unwrap_or(validated.channel);
+    let channel = options.channel.unwrap_or(validated.channel);
     if channel != manifest.repository.channel {
         bail!(
             "the manifest declares channel `{}` but `--channel {}` was requested; edit the \
@@ -609,7 +620,7 @@ pub fn publish(
     let record = load_current_build(source, &text, &validated.id)?;
 
     let repo =
-        if dry_run {
+        if options.dry_run {
             // A dry run does not need a repository to exist, but it does need to say what it would
             // target, and a conflict check needs a real index to compare against.
             Repository::open(repository).ok()
@@ -632,7 +643,7 @@ pub fn publish(
         .is_some_and(|entry| entry.manifest_sha256 != Digest::sha256(text.as_bytes()).to_string());
     let current_targets = read_metadata_version(repository);
 
-    if dry_run {
+    if options.dry_run {
         let plan = serde_json::json!({
             "dry_run": true,
             "repository": repository,
@@ -687,7 +698,7 @@ pub fn publish(
             repository.display()
         );
     };
-    let keys = load_keys(key_dir)?;
+    let keys = load_keys(options.key_dir)?;
     let plan_json = serde_json::to_string(&serde_json::json!({
         "package": validated.id,
         "version": validated.version,
@@ -709,9 +720,7 @@ pub fn publish(
             repository: &repo,
             manifest_text: &text,
             channel,
-            published_by: published_by.to_string(),
-            outputs: record.outputs(),
-            derivation: record.derivation.clone(),
+            published_by: options.published_by.to_string(),
             build: &record,
         },
         &nexa_signing::ExpiryPolicy::default(),

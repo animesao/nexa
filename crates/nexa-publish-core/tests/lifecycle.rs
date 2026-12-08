@@ -95,8 +95,6 @@ fn publish_to(
             manifest_text: text,
             channel,
             published_by: "test".into(),
-            outputs: record.outputs(),
-            derivation: record.derivation.clone(),
             build: &record,
         },
         &ExpiryPolicy::default(),

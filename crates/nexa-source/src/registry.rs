@@ -6,7 +6,7 @@ use crate::identity::{PackageIdentifier, SourceKind};
 use crate::model::TrustLevel;
 
 /// A configured source and its position in the priority order.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Entry {
     /// The adapter.
     pub adapter: Box<dyn Adapter>,
@@ -196,7 +196,7 @@ mod tests {
                 Ok(())
             } else {
                 Err(SourceError::Unavailable {
-                    source: self.descriptor.id.clone(),
+                    origin: self.descriptor.id.clone(),
                     detail: "the tool is not installed".into(),
                 })
             }

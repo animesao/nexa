@@ -16,50 +16,56 @@ use crate::model::{Candidate, SourceDescriptor, TrustLevel};
 #[serde(tag = "error", rename_all = "snake_case")]
 pub enum SourceError {
     /// The source does not do this. Always the answer when the capability is absent.
-    #[error("`{source}` does not support {operation}")]
+    #[error("`{origin}` does not support {operation}")]
     Unsupported {
         /// Source id.
-        source: String,
+        #[serde(rename = "source")]
+        origin: String,
         /// The operation.
         operation: String,
     },
     /// The source exists in configuration but not on this machine.
-    #[error("`{source}` is not available on this machine: {detail}")]
+    #[error("`{origin}` is not available on this machine: {detail}")]
     Unavailable {
         /// Source id.
-        source: String,
+        #[serde(rename = "source")]
+        origin: String,
         /// Why.
         detail: String,
     },
     /// The package does not exist there.
-    #[error("`{id}` is not in `{source}`")]
+    #[error("`{id}` is not in `{origin}`")]
     NotFound {
         /// Source id.
-        source: String,
+        #[serde(rename = "source")]
+        origin: String,
         /// What was asked for.
         id: String,
     },
     /// The network failed, or the remote answered with something unusable.
-    #[error("`{source}` could not be reached: {detail}")]
+    #[error("`{origin}` could not be reached: {detail}")]
     Transport {
         /// Source id.
-        source: String,
+        #[serde(rename = "source")]
+        origin: String,
         /// What happened.
         detail: String,
     },
     /// The remote said "slow down".
-    #[error("`{source}` rate-limited this request: {detail}")]
+    #[error("`{origin}` rate-limited this request: {detail}")]
     RateLimited {
         /// Source id.
-        source: String,
+        #[serde(rename = "source")]
+        origin: String,
         /// What it said, including when to retry if it said so.
         detail: String,
     },
     /// The answer arrived but could not be trusted or parsed.
-    #[error("`{source}` returned data Nexa will not use: {detail}")]
+    #[error("`{origin}` returned data Nexa will not use: {detail}")]
     Invalid {
         /// Source id.
-        source: String,
+        #[serde(rename = "source")]
+        origin: String,
         /// What was wrong.
         detail: String,
     },
@@ -76,12 +82,12 @@ impl SourceError {
     #[must_use]
     pub fn source(&self) -> Option<&str> {
         match self {
-            Self::Unsupported { source, .. }
-            | Self::Unavailable { source, .. }
-            | Self::NotFound { source, .. }
-            | Self::Transport { source, .. }
-            | Self::RateLimited { source, .. }
-            | Self::Invalid { source, .. } => Some(source),
+            Self::Unsupported { origin, .. }
+            | Self::Unavailable { origin, .. }
+            | Self::NotFound { origin, .. }
+            | Self::Transport { origin, .. }
+            | Self::RateLimited { origin, .. }
+            | Self::Invalid { origin, .. } => Some(origin),
             Self::Refused { .. } => None,
         }
     }
@@ -177,7 +183,7 @@ pub trait Adapter: Send + Sync + std::fmt::Debug {
 #[must_use]
 pub fn unsupported(descriptor: &SourceDescriptor, capability: SourceCapability) -> SourceError {
     SourceError::Unsupported {
-        source: descriptor.id.clone(),
+        origin: descriptor.id.clone(),
         operation: capability.as_str().to_string(),
     }
 }
@@ -197,8 +203,8 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use crate::identity::SourceKind;
     use crate::model::Transport;
+    use crate::identity::SourceKind;
 
     #[derive(Debug)]
     struct OnlySearch {
@@ -242,7 +248,7 @@ mod tests {
         assert_eq!(
             error,
             SourceError::Unsupported {
-                source: "catalogue".into(),
+                origin: "catalogue".into(),
                 operation: "info".into()
             }
         );
@@ -269,33 +275,27 @@ mod tests {
 
     #[test]
     fn a_transport_failure_is_transient_and_a_refusal_is_not() {
-        assert!(
-            SourceError::Transport {
-                source: "github".into(),
-                detail: "timeout".into()
-            }
-            .is_transient()
-        );
-        assert!(
-            SourceError::RateLimited {
-                source: "github".into(),
-                detail: "retry after 60".into()
-            }
-            .is_transient()
-        );
-        assert!(
-            !SourceError::Refused {
-                detail: "no".into()
-            }
-            .is_transient()
-        );
+        assert!(SourceError::Transport {
+            origin: "github".into(),
+            detail: "timeout".into()
+        }
+        .is_transient());
+        assert!(SourceError::RateLimited {
+            origin: "github".into(),
+            detail: "retry after 60".into()
+        }
+        .is_transient());
+        assert!(!SourceError::Refused {
+            detail: "no".into()
+        }
+        .is_transient());
     }
 
     #[test]
     fn an_error_names_the_source_it_is_about() {
         assert_eq!(
             SourceError::NotFound {
-                source: "aur".into(),
+                origin: "aur".into(),
                 id: "nope".into()
             }
             .source(),

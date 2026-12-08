@@ -198,8 +198,7 @@ pub fn generations(_ctx: &Context, format: Format) -> Result<()> {
             generation.release.as_deref().unwrap_or("-"),
             generation
                 .created_at
-                .map(|time| time.to_rfc3339())
-                .unwrap_or_else(|| "-".to_string())
+                .map_or_else(|| "-".to_string(), |time| time.to_rfc3339())
         ));
     }
     if let Some(current) = state.current {
@@ -381,7 +380,7 @@ pub fn rebuild(ctx: &Context, apply: Apply, format: Format) -> Result<()> {
             "plan": plan,
         }));
     }
-    output::line(format!("{note}"));
+    output::line(note);
     output::note("`nexa system generations` shows the result; nothing under /etc/nixos was edited");
     Ok(())
 }

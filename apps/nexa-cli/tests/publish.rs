@@ -34,7 +34,37 @@ attribute = "hello"
 maintainer = "Test Maintainer"
 "#;
 
-/// The same manifest with an unpinned flake reference.
+/// The same package with a *short* revision.
+///
+/// It parses: `from_toml_str` accepts abbreviations, because a manifest is readable input. It
+/// cannot be published: the publication rules require a full 40-character revision, since an
+/// abbreviation can become ambiguous as a repository grows. This is the difference between
+/// "parses" and "publishable", and it is what the two checks below pin down.
+const UNPUBLISHABLE: &str = r#"schema = 1
+
+[package]
+id = "hello"
+name = "Hello"
+version = "1.0.0"
+description = "Prints a greeting."
+license = "MIT"
+
+[compatibility]
+systems = ["x86_64-linux"]
+
+[repository]
+channel = "stable"
+
+[build]
+flake = "github:NixOS/nixpkgs/0f5c8f8e4d04"
+attribute = "hello"
+
+[metadata]
+maintainer = "Test Maintainer"
+"#;
+
+/// A manifest that does not parse at all: the flake is a moving branch, which the format
+/// validator refuses before any publication rule runs.
 const UNPINNED: &str = r#"schema = 1
 
 [package]
@@ -109,12 +139,22 @@ fn validate_separates_a_parsable_manifest_from_a_publishable_one() {
     assert!(output.stdout.contains("hello 1.0.0"), "{}", output.stdout);
     assert!(output.stdout.contains("all passed"), "{}", output.stdout);
 
-    // A manifest that parses but cannot be published: the flake is a branch.
+    // A manifest that parses but cannot be published: the revision is abbreviated.
+    let unpublishable = write_manifest(&fixture, UNPUBLISHABLE);
+    let output = fixture.run(&["publish", "validate", unpublishable.to_str().unwrap()]);
+    output.failed();
+    assert!(
+        output.stderr.contains("full 40-character revision"),
+        "the reason must be named: {}",
+        output.stderr
+    );
+
+    // A manifest that does not parse at all: the flake is a moving branch.
     let unpinned = write_manifest(&fixture, UNPINNED);
     let output = fixture.run(&["publish", "validate", unpinned.to_str().unwrap()]);
     output.failed();
     assert!(
-        output.stderr.contains("does not pin"),
+        output.stderr.contains("is not pinned"),
         "the reason must be named: {}",
         output.stderr
     );
@@ -131,8 +171,13 @@ fn validate_json_reports_a_machine_readable_verdict() {
     assert_eq!(value["id"], "hello");
     assert_eq!(value["channel"], "stable");
 
-    let unpinned = write_manifest(&fixture, UNPINNED);
-    let output = fixture.run(&["--json", "publish", "validate", unpinned.to_str().unwrap()]);
+    let unpublishable = write_manifest(&fixture, UNPUBLISHABLE);
+    let output = fixture.run(&[
+        "--json",
+        "publish",
+        "validate",
+        unpublishable.to_str().unwrap(),
+    ]);
     output.failed();
     let value: serde_json::Value = serde_json::from_str(&output.stdout).unwrap();
     assert_eq!(value["valid"], false);

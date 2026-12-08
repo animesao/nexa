@@ -197,7 +197,13 @@ pub fn validate_cmd(source: &ManifestSource<'_>, format: Format) -> Result<()> {
         manifest.build.flake.raw, manifest.build.attribute
     ));
     output::line(format!("  licence   {}", manifest.package.license));
-    if report.diagnostics.is_empty() {
+    // Diagnostics include warnings (a missing category, say), and a manifest with warnings is
+    // still publishable; "all passed" means no error-severity diagnostic was reported.
+    let failed = report
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity == "error");
+    if !failed {
         output::line("  checks    all passed");
     }
     for diagnostic in &report.diagnostics {

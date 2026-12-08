@@ -237,7 +237,9 @@ impl PackageIdentifier {
     /// The prefix part: `apt` for `apt:firefox`, `nixpkgs` for `nixpkgs:firefox`.
     #[must_use]
     pub fn prefix(&self) -> &str {
-        self.manager.as_deref().unwrap_or_else(|| self.kind.as_str())
+        self.manager
+            .as_deref()
+            .unwrap_or_else(|| self.kind.as_str())
     }
 
     /// Whether this identifier is addressed to a given source.
@@ -306,9 +308,7 @@ impl FromStr for PackageIdentifier {
 }
 
 /// The managers a native identifier may name.
-const DOWNSTREAM_MANAGERS: &[&str] = &[
-    "apt", "dnf", "pacman", "zypper", "apk", "xbps", "portage",
-];
+const DOWNSTREAM_MANAGERS: &[&str] = &["apt", "dnf", "pacman", "zypper", "apk", "xbps", "portage"];
 
 impl TryFrom<String> for PackageIdentifier {
     type Error = IdentifierError;

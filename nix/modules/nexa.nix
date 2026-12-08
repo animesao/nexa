@@ -65,7 +65,31 @@ let
     }
     // lib.optionalAttrs (cfg.cache != null) { cache = cfg.cache; };
 
-  toToml = lib.generators.toTOML { };
+  # A small TOML writer, because `lib.generators` has no TOML renderer in nixpkgs 24.11 and the
+  # declaration is a fixed set of scalar fields: one table of flat keys, no nested tables, no
+  # arrays of tables. Writing those by hand is twenty lines and testable; adding a dependency or
+  # emitting JSON under a `.toml` name would not be.
+  tomlString = value: "\"${builtins.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] value}\"";
+  tomlValue =
+    value:
+    if builtins.isBool value then
+      (if value then "true" else "false")
+    else if builtins.isInt value then
+      toString value
+    else if builtins.isList value then
+      "[ " + lib.concatMapStringsSep ", " tomlString value + " ]"
+    else if builtins.isAttrs value then
+      "{ "
+      + lib.concatStringsSep ", " (
+        lib.mapAttrsToList (name: item: "${tomlString name} = ${tomlString item}") value
+      )
+      + " }"
+    else
+      tomlString value;
+
+  renderDeclaration = value: lib.concatStringsSep "\n" (
+    lib.mapAttrsToList (name: item: "${name} = ${tomlValue item}") value
+  ) + "\n";
 
   # `systemPackages` are resolved from descriptors that ship beside each package manifest. The
   # format is deliberately Nix, not a new DSL: `nexa publish` writes it from the manifest's pinned
@@ -92,7 +116,7 @@ let
     else
       descriptor.package;
 
-  declarationFile = pkgs.writeText "nexa-system.toml" (toToml { } declaration);
+  declarationFile = pkgs.writeText "nexa-system.toml" (renderDeclaration declaration);
 
 in
 {

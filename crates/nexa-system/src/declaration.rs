@@ -70,11 +70,10 @@ impl Declaration {
     /// # Errors
     /// [`SystemError::Declaration`] for syntax errors, unknown keys and newer formats.
     pub fn parse(text: &str, path: &Path) -> Result<Self, SystemError> {
-        let declaration: Self =
-            toml::from_str(text).map_err(|e| SystemError::Declaration {
-                path: path.to_path_buf(),
-                detail: e.to_string(),
-            })?;
+        let declaration: Self = toml::from_str(text).map_err(|e| SystemError::Declaration {
+            path: path.to_path_buf(),
+            detail: e.to_string(),
+        })?;
         if declaration.format > DECLARATION_FORMAT {
             return Err(SystemError::Declaration {
                 path: path.to_path_buf(),
@@ -189,10 +188,14 @@ mod tests {
 
     #[test]
     fn a_minimal_declaration_is_valid() {
-        let declaration = parse("enable = true\nsystem_packages = [\"hello\", \"firefox\"]").unwrap();
+        let declaration =
+            parse("enable = true\nsystem_packages = [\"hello\", \"firefox\"]").unwrap();
         assert!(declaration.enable);
         assert_eq!(declaration.channel, Channel::Stable);
-        assert!(declaration.use_cache, "substitution is on unless turned off");
+        assert!(
+            declaration.use_cache,
+            "substitution is on unless turned off"
+        );
         assert!(!declaration.allow_rebuild, "rebuild needs explicit consent");
         assert_eq!(declaration.format, DECLARATION_FORMAT);
     }
@@ -201,7 +204,10 @@ mod tests {
     fn unknown_keys_and_newer_formats_are_refused() {
         assert!(parse("enable = true\ncolour = \"blue\"").is_err());
         let error = parse("format = 9").unwrap_err();
-        assert!(error.to_string().contains("newer than this Nexa"), "{error}");
+        assert!(
+            error.to_string().contains("newer than this Nexa"),
+            "{error}"
+        );
     }
 
     #[test]

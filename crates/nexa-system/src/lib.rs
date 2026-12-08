@@ -25,7 +25,7 @@ pub mod error;
 pub mod generations;
 pub mod plan;
 
-pub use declaration::{Declaration, DECLARATION_FORMAT, default_path};
+pub use declaration::{DECLARATION_FORMAT, Declaration, default_path};
 pub use error::SystemError;
 pub use generations::{SYSTEM_PROFILE_DIR, SystemGeneration, SystemState};
 pub use plan::{Plan, Step};

@@ -175,11 +175,8 @@ mod tests {
     fn reads_generations_newest_first() {
         let dir = tempfile::tempdir().unwrap();
         layout(dir.path(), &[1, 2, 3]);
-        std::os::unix::fs::symlink(
-            dir.path().join("system-2-link"),
-            dir.path().join("system"),
-        )
-        .unwrap();
+        std::os::unix::fs::symlink(dir.path().join("system-2-link"), dir.path().join("system"))
+            .unwrap();
         let state = SystemState::read(dir.path()).unwrap();
         let numbers: Vec<u64> = state
             .generations
@@ -219,7 +216,10 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("system-not-a-number-link")).unwrap();
         let state = SystemState::read(dir.path()).unwrap();
         assert_eq!(state.generations.len(), 1);
-        assert_eq!(state.current, None, "no `system` link means nothing is active");
+        assert_eq!(
+            state.current, None,
+            "no `system` link means nothing is active"
+        );
     }
 
     #[test]
@@ -228,7 +228,10 @@ mod tests {
         layout(dir.path(), &[4, 11]);
         let state = SystemState::read(dir.path()).unwrap();
         assert_eq!(state.newest().map(|g| g.number), Some(11));
-        assert_eq!(state.get(4).map(|g| g.release.clone()), Some(Some("24.11.4".into())));
+        assert_eq!(
+            state.get(4).map(|g| g.release.clone()),
+            Some(Some("24.11.4".into()))
+        );
         assert!(state.get(99).is_none());
     }
 }

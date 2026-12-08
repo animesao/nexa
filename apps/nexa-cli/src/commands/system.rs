@@ -57,8 +57,8 @@ fn load_declaration(ctx: &Context) -> Result<Option<Declaration>> {
     if !path.exists() {
         return Ok(None);
     }
-    let declaration = Declaration::load(&path)
-        .with_context(|| format!("cannot read {}", path.display()))?;
+    let declaration =
+        Declaration::load(&path).with_context(|| format!("cannot read {}", path.display()))?;
     Ok(Some(declaration))
 }
 
@@ -113,7 +113,12 @@ pub fn status(ctx: &Context, format: Format) -> Result<()> {
         rebuild_allowed: declaration.as_ref().is_some_and(|d| d.allow_rebuild),
         repositories: declaration
             .as_ref()
-            .map(|d| d.repositories_to_sync().into_iter().map(|(id, _)| id).collect())
+            .map(|d| {
+                d.repositories_to_sync()
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .collect()
+            })
             .unwrap_or_default(),
         packages: declaration
             .as_ref()
@@ -160,10 +165,7 @@ pub fn status(ctx: &Context, format: Format) -> Result<()> {
         }
     ));
     if !status.repositories.is_empty() {
-        output::line(format!(
-            "repositories  {}",
-            status.repositories.join(", ")
-        ));
+        output::line(format!("repositories  {}", status.repositories.join(", ")));
     }
     if !status.packages.is_empty() {
         output::line(format!("packages      {}", status.packages.join(", ")));
@@ -355,8 +357,11 @@ pub fn rebuild(ctx: &Context, apply: Apply, format: Format) -> Result<()> {
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     if !output.status.success() {
         let detail: String = stderr.lines().rev().take(12).collect::<Vec<_>>().join("\n");
-        ctx.state()
-            .finish_operation(operation, nexa_state::OperationStatus::Failed, Some(&detail))?;
+        ctx.state().finish_operation(
+            operation,
+            nexa_state::OperationStatus::Failed,
+            Some(&detail),
+        )?;
         bail!("nixos-rebuild failed:\n{detail}");
     }
     let note = if apply == Apply::Switch {
@@ -434,13 +439,14 @@ pub fn rollback(ctx: &Context, generation: Option<u64>, apply: bool, format: For
                 .as_deref()
                 .unwrap_or("release unknown")
         ));
-        output::note(
-            "Nexa does not change the running system or the boot default without --apply",
-        );
+        output::note("Nexa does not change the running system or the boot default without --apply");
         return Ok(());
     }
     let declaration = load_declaration(ctx)?;
-    if declaration.as_ref().is_some_and(|declaration| !declaration.allow_rebuild) {
+    if declaration
+        .as_ref()
+        .is_some_and(|declaration| !declaration.allow_rebuild)
+    {
         bail!(
             "`services.nexa.allowRebuild` is false in {}; a rollback changes the running system \
              exactly like a rebuild does",
@@ -467,8 +473,11 @@ pub fn rollback(ctx: &Context, generation: Option<u64>, apply: bool, format: For
     if !switch.status.success() {
         let stderr = String::from_utf8_lossy(&switch.stderr).into_owned();
         let detail: String = stderr.lines().rev().take(12).collect::<Vec<_>>().join("\n");
-        ctx.state()
-            .finish_operation(operation, nexa_state::OperationStatus::Failed, Some(&detail))?;
+        ctx.state().finish_operation(
+            operation,
+            nexa_state::OperationStatus::Failed,
+            Some(&detail),
+        )?;
         bail!("nixos-rebuild --rollback switch failed:\n{detail}");
     }
     ctx.state().finish_operation(
@@ -497,8 +506,8 @@ pub fn rollback(ctx: &Context, generation: Option<u64>, apply: bool, format: For
 /// # Errors
 /// A missing or malformed declaration.
 pub fn plan_value(ctx: &Context) -> Result<Plan> {
-    let declaration = load_declaration(ctx)?
-        .ok_or_else(|| anyhow::anyhow!("no declaration configured"))?;
+    let declaration =
+        load_declaration(ctx)?.ok_or_else(|| anyhow::anyhow!("no declaration configured"))?;
     let state = read_state();
     let installed = installed_system_packages(ctx);
     let registry = ctx.registry_opt();

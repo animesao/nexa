@@ -203,9 +203,12 @@ mod tests {
             .arg("--syncdeps")
             .arg("pkg; rm -rf /");
         assert_eq!(invocation.args.len(), 2);
+        // One element, metacharacters intact. A space inside an argument is ordinary
+        // (`--override-input` values have them); what must never happen is the vector being
+        // joined into a string and re-split, which would turn this into three arguments.
         assert_eq!(invocation.args[1], "pkg; rm -rf /");
-        // Nothing concatenates them, so nothing can split them.
-        assert!(!invocation.args.iter().any(|arg| arg.contains(" ")));
+        assert!(!invocation.args.iter().any(|arg| arg == "rm"));
+        assert!(!invocation.args.iter().any(|arg| arg == "/"));
     }
 
     #[test]

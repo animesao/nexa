@@ -22,6 +22,7 @@ members = [
     "crates/nexa-source-nix",
     "crates/nexa-source-aur",
     "crates/nexa-source-github",
+    "crates/nexa-source-catalogue",
     "crates/nexa-exec",
     "crates/nexa-transaction",
     "apps/nexa-cli",
@@ -48,6 +49,7 @@ nexa-source = { path = "crates/nexa-source" }
 nexa-source-nix = { path = "crates/nexa-source-nix" }
 nexa-source-aur = { path = "crates/nexa-source-aur" }
 nexa-source-github = { path = "crates/nexa-source-github" }
+nexa-source-catalogue = { path = "crates/nexa-source-catalogue" }
 nexa-exec = { path = "crates/nexa-exec" }
 nexa-transaction = { path = "crates/nexa-transaction" }
 nexa-backend = { path = "crates/nexa-backend" }

@@ -267,22 +267,19 @@ fn recoverable_identifiers(plan_json: &str) -> Vec<(String, String, String)> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(plan_json) else {
         return Vec::new();
     };
-    value
-        .get("changes")
-        .and_then(|changes| changes.as_array())
-        .map(|changes| {
-            changes
-                .iter()
-                .filter_map(|change| {
-                    Some((
-                        change.get("package")?.as_str()?.to_string(),
-                        change.get("backend")?.as_str()?.to_string(),
-                        change.get("identifier")?.as_str()?.to_string(),
-                    ))
-                })
-                .collect()
+    let Some(changes) = value.get("changes").and_then(|c| c.as_array()) else {
+        return Vec::new();
+    };
+    changes
+        .iter()
+        .filter_map(|change| {
+            Some((
+                change.get("package")?.as_str()?.to_string(),
+                change.get("backend")?.as_str()?.to_string(),
+                change.get("identifier")?.as_str()?.to_string(),
+            ))
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 /// What an interrupted native operation actually did, asked of the backend.

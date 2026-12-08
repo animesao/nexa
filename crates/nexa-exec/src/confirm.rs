@@ -308,7 +308,9 @@ pub fn concluded(confirm: &Confirm, presence: &PackagePresence) -> Option<bool> 
     }
 }
 
-/// A lister that is a closure, for tests that change their answer between two calls.
+/// A lister that answers with a different listing on each call, for tests that need to see the
+/// machine before and after a change.
+#[derive(Debug)]
 pub struct Sequence {
     answers: std::sync::Mutex<std::collections::VecDeque<Vec<String>>>,
     last: std::sync::Mutex<Vec<String>>,

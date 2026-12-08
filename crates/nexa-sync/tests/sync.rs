@@ -12,6 +12,8 @@
     clippy::indexing_slicing
 )]
 
+use std::collections::BTreeMap;
+
 use chrono::Utc;
 use nexa_manifest::Channel;
 use nexa_publish_core::Publication;
@@ -112,8 +114,8 @@ fn build_record(text: &str, channel: Channel) -> nexa_publish_core::BuildRecord 
         }],
         None,
         false,
-        std::collections::BTreeMap::new(),
-        chrono::Utc::now(),
+        BTreeMap::new(),
+        Utc::now(),
     )
 }
 

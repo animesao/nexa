@@ -82,7 +82,7 @@ impl OutcomeStatus {
             (Self::Planned, _) => "planned",
             (Self::Failed, _) => "failed",
             // `ambiguous` exists as its own value: see migration 0006.
-            (Self::Ambiguous, _) | (Self::NotConfirmed, _) => "ambiguous",
+            (Self::Ambiguous | Self::NotConfirmed, _) => "ambiguous",
         }
     }
 

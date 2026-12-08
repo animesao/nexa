@@ -140,7 +140,7 @@ impl Plan {
         let mut out = String::new();
         if self.changes.is_empty() {
             out.push_str("nothing to do\n");
-            return out.to_string();
+            return out;
         }
         let _ = writeln!(
             out,

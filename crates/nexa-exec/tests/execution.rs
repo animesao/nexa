@@ -205,7 +205,8 @@ fn store() -> (tempfile::TempDir, StateStore) {
 
 #[tokio::test]
 async fn an_install_the_backend_confirms_is_installed() {
-    // The listing changes between the two questions: absent before, present after.
+    // Asked twice: absent before the change, present after. Presence alone would not prove
+    // anything — the transition is the evidence.
     let lister = Sequence::new(&[&[], &["hello"]]);
     let backend = FakeBackend::applying("apt");
     let outcome = execute(&plan(PlanAction::Install, "apt"), &backend, &lister, &())
@@ -284,6 +285,7 @@ async fn a_manager_that_failed_but_did_the_work_is_ambiguous_not_success() {
 
 #[tokio::test]
 async fn a_removal_the_backend_confirms_is_removed() {
+    // Present before, gone after.
     let lister = Sequence::new(&[&["hello"], &[]]);
     let backend = FakeBackend::applying("apt");
     let outcome = execute(&plan(PlanAction::Remove, "apt"), &backend, &lister, &())
@@ -324,6 +326,20 @@ async fn a_dry_run_never_asks_the_backend_to_change_anything() {
     );
     assert_eq!(outcome.steps[0].status, OutcomeStatus::Planned);
     assert!(matches!(outcome.steps[0].reported, Reported::NotRun));
+}
+
+#[tokio::test]
+async fn an_install_of_something_already_present_is_not_reported_as_a_new_install() {
+    // apt says "already the newest version" and exits zero. The package was there before and is
+    // there after: nothing this run did was confirmed, and calling it installed would invent an
+    // event.
+    let lister = Sequence::new(&[&["hello"], &["hello"]]);
+    let backend = FakeBackend::reporting_no_change("apt");
+    let outcome = execute(&plan(PlanAction::Install, "apt"), &backend, &lister, &())
+        .await
+        .expect("executes");
+    assert_eq!(outcome.steps[0].status, OutcomeStatus::NotConfirmed);
+    assert_eq!(outcome.steps[0].observed.as_str(), "present");
 }
 
 #[tokio::test]

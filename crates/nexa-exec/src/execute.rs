@@ -231,6 +231,12 @@ pub async fn execute(
     let mut steps = Vec::new();
     for change in &plan.changes {
         let confirm = confirm_for(change);
+        // Ask before as well as after. "It is there now" and "it appeared" are different facts,
+        // and only the second one is evidence that this run changed anything: a package that was
+        // already installed and whose manager did nothing must not be reported as freshly
+        // installed, and one that was there and is now gone did not fail to install — something
+        // removed it underneath us.
+        let before = check(lister, &confirm).await;
         if plan.dry_run {
             steps.push(StepResult {
                 package: change.package.clone(),
@@ -238,7 +244,7 @@ pub async fn execute(
                 backend: change.backend.clone(),
                 action: change.action,
                 reported: Reported::NotRun,
-                observed: check(lister, &confirm).await,
+                observed: before,
                 status: OutcomeStatus::Planned,
                 messages: Vec::new(),
             });
@@ -281,19 +287,7 @@ pub async fn execute(
         // The confirmation is a fresh question to the backend, asked after the change. It is
         // asked even when the backend failed, because a manager can fail *after* doing the work.
         let observed = check(lister, &confirm).await;
-        let status = match (failure.is_some(), concluded(&confirm, &observed)) {
-            // No confirmation was possible: the answer is not "failed", it is "unknown".
-            (_, None) => OutcomeStatus::Ambiguous,
-            (true, Some(true)) => {
-                // The manager reported a failure but the machine shows the change. That is not a
-                // success — Nexa's job is not to overrule the manager — but it is not a plain
-                // failure either, so it stays ambiguous and the detail carries the error.
-                OutcomeStatus::Ambiguous
-            }
-            (true, Some(false)) => OutcomeStatus::Failed,
-            (false, Some(true)) => OutcomeStatus::Confirmed,
-            (false, Some(false)) => OutcomeStatus::NotConfirmed,
-        };
+        let status = conclude(change.action, &before, &observed, failure.as_ref());
 
         steps.push(StepResult {
             package: change.package.clone(),
@@ -322,6 +316,49 @@ pub async fn execute(
         all_confirmed,
         any_ambiguous,
     })
+}
+
+/// Turn the three facts — what was there before, what the manager said, what is there now — into
+/// one conclusion.
+///
+/// The matrix is small and every cell is deliberate:
+///
+/// | Before | Manager | After | Conclusion |
+/// | --- | --- | --- | --- |
+/// | anything | failed | change visible | `Ambiguous` — it worked despite the manager's verdict |
+/// | anything | failed | no change visible | `Failed` |
+/// | anything | ok | change visible | `Confirmed` |
+/// | anything | ok | no change visible | `NotConfirmed` |
+/// | anything | ok | unanswerable | `Ambiguous` |
+///
+/// "Change visible" means the *transition* the operation asked for: nothing → present for an
+/// install, present → nothing for a removal. An install that finds the package already present
+/// and leaves it present is not a confirmation of anything this run did, and it is not a failure
+/// either; it is `NotConfirmed`, with the previous presence recorded next to it so a reader can
+/// see why.
+fn conclude(
+    action: PlanAction,
+    before: &PackagePresence,
+    after: &PackagePresence,
+    failure: Option<&nexa_backend::BackendError>,
+) -> OutcomeStatus {
+    let transition = match (action, before, after) {
+        // An upgrade whose result is present counts, whether or not it was present before: the
+        // manager was asked to replace it, and only the manager knows whether it did.
+        (PlanAction::Upgrade, _, PackagePresence::Present) => Some(true),
+        (_, PackagePresence::Present, PackagePresence::Present) => Some(false),
+        (_, PackagePresence::Present, PackagePresence::Absent) => Some(true),
+        (_, PackagePresence::Absent, PackagePresence::Present) => Some(true),
+        (_, PackagePresence::Absent, PackagePresence::Absent) => Some(false),
+        (_, _, PackagePresence::Unknown { .. }) | (_, PackagePresence::Unknown { .. }, _) => None,
+    };
+    match (failure, transition) {
+        (_, None) => OutcomeStatus::Ambiguous,
+        (Some(_), Some(true)) => OutcomeStatus::Ambiguous,
+        (Some(_), Some(false)) => OutcomeStatus::Failed,
+        (None, Some(true)) => OutcomeStatus::Confirmed,
+        (None, Some(false)) => OutcomeStatus::NotConfirmed,
+    }
 }
 
 fn confirm_for(change: &crate::plan::PlannedChange) -> Confirm {

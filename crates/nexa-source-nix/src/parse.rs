@@ -52,7 +52,7 @@ pub fn parse_search_json(text: &str) -> Result<Vec<NixSearchEntry>, String> {
     if let Some(object) = value.as_object() {
         return Ok(object
             .iter()
-            .filter_map(|(key, meta)| from_map_entry(key, meta))
+            .map(|(key, meta)| from_map_entry(key, meta))
             .collect());
     }
     Err(format!(
@@ -85,8 +85,7 @@ pub fn split_attribute(attr_path: &str) -> Result<&str, String> {
             "`{path}` names `{system}` where a system (such as `x86_64-linux`) was expected"
         ));
     }
-    let rest: Vec<&str> = parts.collect();
-    if rest.is_empty() {
+    if parts.next().is_none() {
         return Err(format!("`{path}` names no package"));
     }
     // The remainder is the attribute, which may itself be a path
@@ -131,14 +130,14 @@ fn from_result(entry: &Value) -> Option<NixSearchEntry> {
     })
 }
 
-fn from_map_entry(key: &str, meta: &Value) -> Option<NixSearchEntry> {
+fn from_map_entry(key: &str, meta: &Value) -> NixSearchEntry {
     // A key without a system may be a bare attribute on newer Nix; keep it rather than drop a real
-    // result, and let `split_attribute` decide at the point where the attribute is needed.
-    Some(NixSearchEntry {
+    // result, because `attribute_of` accepts both forms.
+    NixSearchEntry {
         attr_path: key.to_string(),
         version: string_or_default(meta.get("version")),
         description: string_or_default(meta.get("description")),
-    })
+    }
 }
 
 fn string_or_default(value: Option<&Value>) -> String {

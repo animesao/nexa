@@ -97,7 +97,7 @@ impl NixpkgsSource {
         &self.config.flake
     }
 
-    fn invocation(&self, args: impl IntoIterator<Item = String>) -> Invocation {
+    fn invocation(args: impl IntoIterator<Item = String>) -> Invocation {
         Invocation::new("nix")
             .args(args)
             // Ask for JSON and nothing else: no pager, no colour, no progress on stderr that a
@@ -110,7 +110,7 @@ impl NixpkgsSource {
             .timeout(self.config.search_timeout)
     }
 
-    fn translate(&self, error: RunnerError) -> SourceError {
+    fn translate(error: RunnerError) -> SourceError {
         match error {
             RunnerError::NotInstalled { .. } => SourceError::Unavailable {
                 origin: "nixpkgs".into(),
@@ -165,7 +165,7 @@ impl Adapter for NixpkgsSource {
             });
         }
         let limit = query.limit.max(1);
-        let invocation = self.invocation(vec![
+        let invocation = Self::invocation(vec![
             "search".to_string(),
             self.config.flake.clone(),
             format!("^{text}"),
@@ -175,7 +175,7 @@ impl Adapter for NixpkgsSource {
             .runner
             .run(&invocation)
             .await
-            .map_err(|e| self.translate(e))?;
+            .map_err(Self::translate)?;
         if outcome.status != 0 {
             // `nix search` exits non-zero for "no matches" on some versions and for a real problem on
             // others. An empty stdout with a message is the difference, and only one is an error.
@@ -229,7 +229,7 @@ impl Adapter for NixpkgsSource {
             .runner
             .run(&invocation)
             .await
-            .map_err(|e| self.translate(e))?;
+            .map_err(Self::translate)?;
         if outcome.status != 0 {
             return Err(SourceError::NotFound {
                 origin: "nixpkgs".into(),

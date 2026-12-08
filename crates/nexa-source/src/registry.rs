@@ -44,13 +44,11 @@ impl Registry {
         } else {
             self.entries.push(Entry { adapter, priority });
         }
-        self.entries
-            .sort_by(|a, b| a.priority.cmp(&b.priority).then_with(|| {
-                a.adapter
-                    .descriptor()
-                    .id
-                    .cmp(&b.adapter.descriptor().id)
-            }));
+        self.entries.sort_by(|a, b| {
+            a.priority
+                .cmp(&b.priority)
+                .then_with(|| a.adapter.descriptor().id.cmp(&b.adapter.descriptor().id))
+        });
     }
 
     /// Every source, in priority order.

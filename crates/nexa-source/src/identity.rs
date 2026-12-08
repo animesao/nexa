@@ -113,7 +113,9 @@ impl FromStr for SourceKind {
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum IdentifierError {
     /// The text has no `<source>:` prefix.
-    #[error("`{0}` does not name a source; write `<source>:<name>` (for example `nixpkgs:firefox`)")]
+    #[error(
+        "`{0}` does not name a source; write `<source>:<name>` (for example `nixpkgs:firefox`)"
+    )]
     NoPrefix(String),
     /// The prefix is not a source Nexa knows.
     #[error("`{0}` is not a source Nexa knows")]
@@ -223,7 +225,9 @@ impl PackageIdentifier {
     /// The prefix part: `apt` for `apt:firefox`, `nixpkgs` for `nixpkgs:firefox`.
     #[must_use]
     pub fn prefix(&self) -> &str {
-        self.provider.as_deref().unwrap_or_else(|| self.kind.as_str())
+        self.provider
+            .as_deref()
+            .unwrap_or_else(|| self.kind.as_str())
     }
 
     /// Whether this identifier is addressed to a given source.
@@ -319,7 +323,12 @@ mod tests {
     fn every_source_spells_itself_canonically() {
         let cases = [
             ("apt:firefox", SourceKind::Native, Some("apt"), "firefox"),
-            ("pacman:firefox", SourceKind::Native, Some("pacman"), "firefox"),
+            (
+                "pacman:firefox",
+                SourceKind::Native,
+                Some("pacman"),
+                "firefox",
+            ),
             ("nixpkgs:firefox", SourceKind::Nixpkgs, None, "firefox"),
             ("aur:yay", SourceKind::Aur, None, "yay"),
             (
@@ -366,10 +375,15 @@ mod tests {
     fn a_native_name_without_its_manager_is_refused() {
         // The mistake the ledger made once: `hello` is apt's `hello`, and nothing else.
         let error = "native:hello".parse::<PackageIdentifier>().unwrap_err();
-        assert!(matches!(error, IdentifierError::UnknownSource(_)), "{error}");
-        assert!(IdentifierError::NativeWithoutBackend("hello".into())
-            .to_string()
-            .contains("apt:firefox"));
+        assert!(
+            matches!(error, IdentifierError::UnknownSource(_)),
+            "{error}"
+        );
+        assert!(
+            IdentifierError::NativeWithoutBackend("hello".into())
+                .to_string()
+                .contains("apt:firefox")
+        );
     }
 
     #[test]

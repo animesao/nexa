@@ -41,12 +41,8 @@ pub mod identity;
 pub mod model;
 pub mod registry;
 
-pub use adapter::{
-    Adapter, SearchPage, SearchQuery, SourceError, effective_trust, unsupported,
-};
-pub use capability::{SourceCapability, SourceCapabilities};
+pub use adapter::{Adapter, SearchPage, SearchQuery, SourceError, effective_trust, unsupported};
+pub use capability::{SourceCapabilities, SourceCapability};
 pub use identity::{IdentifierError, PackageIdentifier, SourceKind};
-pub use model::{
-    Artifact, ArtifactFormat, Candidate, SourceDescriptor, Transport, TrustLevel,
-};
+pub use model::{Artifact, ArtifactFormat, Candidate, SourceDescriptor, Transport, TrustLevel};
 pub use registry::{Entry, Registry, installs_artifacts};

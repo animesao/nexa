@@ -197,8 +197,8 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use crate::model::Transport;
     use crate::identity::SourceKind;
+    use crate::model::Transport;
 
     #[derive(Debug)]
     struct OnlySearch {
@@ -269,20 +269,26 @@ mod tests {
 
     #[test]
     fn a_transport_failure_is_transient_and_a_refusal_is_not() {
-        assert!(SourceError::Transport {
-            source: "github".into(),
-            detail: "timeout".into()
-        }
-        .is_transient());
-        assert!(SourceError::RateLimited {
-            source: "github".into(),
-            detail: "retry after 60".into()
-        }
-        .is_transient());
-        assert!(!SourceError::Refused {
-            detail: "no".into()
-        }
-        .is_transient());
+        assert!(
+            SourceError::Transport {
+                source: "github".into(),
+                detail: "timeout".into()
+            }
+            .is_transient()
+        );
+        assert!(
+            SourceError::RateLimited {
+                source: "github".into(),
+                detail: "retry after 60".into()
+            }
+            .is_transient()
+        );
+        assert!(
+            !SourceError::Refused {
+                detail: "no".into()
+            }
+            .is_transient()
+        );
     }
 
     #[test]

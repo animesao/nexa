@@ -185,8 +185,8 @@ impl StateStore {
             tx.execute(
                 "INSERT INTO operation_items
                    (operation_id, position, package_id, version, store_path, action, status,
-                    detail, backend, source)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    detail, backend, source, identifier)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     operation,
                     position as i64,
@@ -197,7 +197,8 @@ impl StateStore {
                     item.status,
                     item.detail,
                     item.backend,
-                    item.source
+                    item.source,
+                    item.identifier
                 ],
             )
             .map_err(|e| StateError::db(&self.path, e))?;
@@ -332,7 +333,8 @@ impl StateStore {
 
         let mut item_stmt = conn
             .prepare(
-                "SELECT package_id, version, store_path, action, status, detail, backend, source
+                "SELECT package_id, version, store_path, action, status, detail, backend, source,
+                        identifier
                    FROM operation_items WHERE operation_id = ?1 ORDER BY position",
             )
             .map_err(|e| StateError::db(&self.path, e))?;
@@ -347,6 +349,7 @@ impl StateStore {
                     detail: row.get(5)?,
                     backend: row.get(6)?,
                     source: row.get(7)?,
+                    identifier: row.get(8)?,
                 })
             })
             .map_err(|e| StateError::db(&self.path, e))?
@@ -399,7 +402,8 @@ impl StateStore {
         let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
-                "SELECT i.backend, i.package_id, o.id, o.finished_at
+                "SELECT i.backend, i.package_id, o.id, o.finished_at,
+                        COALESCE(i.identifier, i.package_id)
                    FROM operation_items i
                    JOIN operations o ON o.id = i.operation_id
                   WHERE o.kind = 'install'
@@ -415,7 +419,10 @@ impl StateStore {
             .query_map([], |row| {
                 Ok(InstallRecord {
                     backend: row.get(0)?,
-                    package: row.get(1)?,
+                    // The identifier, not the package id: this is what a manager's listing can be
+                    // compared against, and it is what `remove` asks the backend for. The package
+                    // id the user typed is not needed to answer "is it still there".
+                    package: row.get(4)?,
                     operation: row.get(2)?,
                     finished_at: row.get(3)?,
                 })
@@ -428,7 +435,7 @@ impl StateStore {
         Ok(out)
     }
 
-    /// Successful removals: `(backend, package_id, operation)` for every item a *succeeded*,
+    /// Successful removals: `(backend, identifier, operation)` for every item a *succeeded*,
     /// non-dry-run `remove` operation took away.
     ///
     /// The complement of [`Self::install_records`], and needed for the same reason: a list built
@@ -441,7 +448,7 @@ impl StateStore {
         let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
-                "SELECT i.backend, i.package_id, o.id
+                "SELECT i.backend, COALESCE(i.identifier, i.package_id), o.id
                    FROM operation_items i
                    JOIN operations o ON o.id = i.operation_id
                   WHERE o.kind = 'remove'
@@ -469,19 +476,21 @@ impl StateStore {
         Ok(out)
     }
 
-    /// The install records for one backend and one identifier.
+    /// The install records for one backend and one identifier in that backend's vocabulary.
     ///
     /// # Errors
     /// Propagates SQL failures.
     pub fn install_records_for(
         &self,
         backend: &str,
-        package: &str,
+        identifier: &str,
     ) -> Result<Vec<InstallRecord>, StateError> {
+        // Matched on the identifier, which is what a listing and a `remove` both speak. The
+        // caller passes the plan's identifier for exactly that reason.
         Ok(self
             .install_records()?
             .into_iter()
-            .filter(|record| record.backend == backend && record.package == package)
+            .filter(|record| record.backend == backend && record.package == identifier)
             .collect())
     }
 
@@ -1012,6 +1021,76 @@ mod tests {
             vec![("flatpak".to_string(), "calculator".to_string(), remove)]
         );
         assert_eq!(store.install_records().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_ledger_remembers_the_name_the_manager_uses() {
+        // The live apt job found this: `nexa install nexa-live-test` recorded the item under the
+        // id the user typed, apt calls the package `hello`, and every later comparison against
+        // apt's listing therefore saw a successfully installed package as missing.
+        let store = store();
+        let id = store
+            .begin_operation(OperationKind::Install, Scope::User, "{}", false)
+            .unwrap();
+        store
+            .record_items(
+                id,
+                &[OperationItem {
+                    package_id: "nexa-live-test".into(),
+                    version: None,
+                    store_path: None,
+                    action: "install".into(),
+                    status: "installed".into(),
+                    detail: None,
+                    backend: Some("apt".into()),
+                    source: Some("native".into()),
+                    identifier: Some("hello".into()),
+                }],
+            )
+            .unwrap();
+        store
+            .finish_operation(id, OperationStatus::Succeeded, None)
+            .unwrap();
+
+        // The record answers "is it still there" in the manager's vocabulary...
+        let records = store.install_records().unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].package, "hello");
+        assert!(store.install_records_for("apt", "hello").unwrap().len() == 1);
+        assert!(store.install_records_for("apt", "nexa-live-test").unwrap().is_empty());
+        // ...and keeps the id the user typed with the item, so history still reads as they
+        // typed it.
+        assert_eq!(store.operation(id).unwrap().items[0].package_id, "nexa-live-test");
+    }
+
+    #[test]
+    fn an_item_with_no_identifier_falls_back_to_its_package_id() {
+        // Every row written before migration 7 has no identifier, and for every backend that uses
+        // one name for both the fallback is the right answer.
+        let store = store();
+        let id = store
+            .begin_operation(OperationKind::Install, Scope::User, "{}", false)
+            .unwrap();
+        store
+            .record_items(
+                id,
+                &[OperationItem {
+                    package_id: "firefox".into(),
+                    version: None,
+                    store_path: None,
+                    action: "install".into(),
+                    status: "installed".into(),
+                    detail: None,
+                    backend: Some("nix".into()),
+                    source: Some("nexa".into()),
+                    identifier: None,
+                }],
+            )
+            .unwrap();
+        store
+            .finish_operation(id, OperationStatus::Succeeded, None)
+            .unwrap();
+        assert_eq!(store.install_records().unwrap()[0].package, "firefox");
     }
 
     #[test]

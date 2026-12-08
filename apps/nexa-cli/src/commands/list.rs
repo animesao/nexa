@@ -157,6 +157,8 @@ fn native_rows(ctx: &Context) -> Result<Vec<Row>> {
             continue;
         }
         rows.push(Row {
+            // The manager's own name. It is the only spelling a listing can be checked against,
+            // and it is what `nexa remove` sends back to the manager.
             name: package.clone(),
             store_path: None,
             id: Some(package),

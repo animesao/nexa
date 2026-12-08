@@ -35,6 +35,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "0006_ambiguous_outcome",
         include_str!("../migrations/0006_ambiguous_outcome.sql"),
     ),
+    (
+        "0007_item_identifier",
+        include_str!("../migrations/0007_item_identifier.sql"),
+    ),
 ];
 
 /// Highest schema version this build understands.

@@ -190,7 +190,7 @@ pub fn classify_one(
 pub struct InstallRecord {
     /// Backend that performed the operation.
     pub backend: String,
-    /// Identifier in that backend's vocabulary.
+    /// The package id the user asked for.
     pub package: String,
     /// Operation id.
     pub operation: i64,
@@ -284,14 +284,14 @@ mod tests {
     }
 
     #[test]
-    fn a_record_under_nexas_id_still_owns_the_backends_identifier() {
-        // The ledger says "calculator", the listing says "org.gnome.Calculator". They are the same
-        // package, and the verdict must be about the package, not about the spelling.
-        // The helper builds an `apt` record; this is the Flatpak one, which is the case that
-        // matters: the ledger holds `calculator`, flatpak answers `org.gnome.Calculator`.
+    fn a_record_owns_the_identifier_the_backend_uses() {
+        // The ledger records the manager's own name (`org.gnome.Calculator`), not the Nexa id the
+        // user typed. Ownership is decided against the listing, which speaks that same name —
+        // migration 7 made the ledger able to state it, after the live apt job showed the two
+        // spellings being compared against each other.
         let records = vec![InstallRecord {
             backend: "flatpak".into(),
-            package: "calculator".into(),
+            package: "org.gnome.Calculator".into(),
             operation: 7,
             finished_at: None,
         }];
@@ -302,6 +302,9 @@ mod tests {
             verdict,
             Ownership::InstalledByNexa { operation: 7, .. }
         ));
+        // A record under a *different* identifier is somebody else's package.
+        let other = classify_one("flatpak", "org.gnome.Maps", true, &records);
+        assert!(!other.may_remove_without_asking());
     }
 
     #[test]

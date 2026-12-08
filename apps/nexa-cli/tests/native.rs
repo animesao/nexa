@@ -264,6 +264,8 @@ fn abandon_an_install(fixture: &Fixture, backend: &str, package: &str) -> i64 {
                 detail: None,
                 backend: Some(backend.to_string()),
                 source: Some("flatpak".to_string()),
+                // The ledger holds the manager's name, so recovery compares like with like.
+                identifier: Some(package.to_string()),
             }],
         )
         .expect("items");
@@ -326,7 +328,8 @@ fn list_shows_a_native_install_and_stops_showing_it_after_removal() {
     let rows: serde_json::Value = serde_json::from_str(&listed.stdout).expect("JSON");
     let rows = rows.as_array().expect("array");
     assert_eq!(rows.len(), 1, "stdout:\n{}", listed.stdout);
-    assert_eq!(rows[0]["name"], "calculator");
+    // The manager's own name, which is what a listing answers: the row is keyed by it.
+    assert_eq!(rows[0]["name"], CALCULATOR);
     assert_eq!(rows[0]["backend"], "flatpak");
 
     fixture.run(&["remove", "calculator"]).ok();

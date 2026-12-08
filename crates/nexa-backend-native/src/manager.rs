@@ -63,6 +63,11 @@ pub struct ManagerSpec {
     /// Refresh metadata.
     pub refresh: Command,
     /// Flags that turn a change into a plan, or `None` when the manager cannot plan.
+    ///
+    /// Each of the six here is a genuine simulation, checked once so the capability is not a guess:
+    /// `apt-get -s`, `dnf --downloadonly`, `pacman --print` (for `-S`/`-R` it prints the targets and
+    /// exits), `zypper --dry-run`, `apk --simulate`, `emerge --pretend`. xbps has none that Nexa
+    /// trusts, and xbps does not claim `dry_run` (D-046).
     pub dry_run: Option<&'static [&'static str]>,
     /// Lock files that mean "another operation is running". Read, never touched.
     pub locks: &'static [&'static str],
@@ -78,13 +83,26 @@ impl ManagerSpec {
     /// install it cannot perform.
     #[must_use]
     pub fn capabilities_for(&self, privileged: bool) -> Capabilities {
-        let mut caps = Capabilities::from_iter_caps([
-            Capability::PackageSearch,
-            Capability::PackageInfo,
-            Capability::PackageVerification,
-            Capability::TransactionHistory,
-            Capability::OfflineOperations,
-        ]);
+        // Everything here is backed by a method that runs a spec command: `search`, `info`,
+        // `verify`, and `run(refresh)` — reachable from the CLI through `nexa update`.
+        //
+        // Two capabilities were listed here without a caller and are gone:
+        //
+        // * `transaction_history` — no `SystemBackend` method reads a manager's history, so nothing
+        //   could reach it (the same reasoning that removed `rollback`, D-043).
+        // * `offline_operations` — every command in this crate either needs the network or needs
+        //   nothing, and none of them is offline-specific. A package that is already downloaded is
+        //   installed by `install` with the same argv as any other, so "offline operations" was a
+        //   property of the manager's cache, not of anything Nexa does differently.
+        // * `package_verification` — `verify` treated any exit status a manager was willing to
+        //   give as "verified": dpkg treats an unreadable file as a warning, rpm and pacman treat
+        //   their own complaint as a non-zero exit. Nexa reported "verified" from that, which is
+        //   the one answer a verification must never invent. It returns with a parser that
+        //   understands each manager's report (D-046).
+        //
+        // Both return when a method exists to reach them. See D-046.
+        let mut caps =
+            Capabilities::from_iter_caps([Capability::PackageSearch, Capability::PackageInfo]);
         if self.dry_run.is_some() {
             caps = caps.with(Capability::DryRun);
         }
@@ -424,6 +442,41 @@ mod tests {
         assert_eq!(APK.listing, Listing::SpaceSeparated);
         assert_eq!(XBPS.listing, Listing::SpaceSeparated);
         assert_eq!(PORTAGE.listing, Listing::SpaceSeparated);
+    }
+
+    #[test]
+    fn every_claimed_capability_is_reachable_from_a_system_backend_method() {
+        // This is D-046 as a test: whatever a manager claims must be something `SystemBackend`
+        // can actually ask it for. `Capability::method` is the table; this asserts the claim sets
+        // never step outside it.
+        for spec in ALL {
+            for capability in spec.capabilities_for(true).iter() {
+                assert!(
+                    capability.method().is_some(),
+                    "{} claims {}, which no SystemBackend method performs",
+                    spec.id.as_str(),
+                    capability.as_str()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_native_manager_claims_verification_it_cannot_report() {
+        // `verify` asked the manager and called any zero exit "verified", including dpkg's warning
+        // about a file it could not read. Withholding the capability is the honest state until a
+        // parser understands the report (D-046).
+        for spec in ALL {
+            assert!(
+                !spec.capabilities_for(true)
+                    .has(Capability::PackageVerification),
+                "{} still claims package_verification",
+                spec.id.as_str()
+            );
+        }
+        // The command itself stays in the spec: it is the argv a future parser will run, and
+        // removing it would delete working code.
+        assert_eq!(APT.verify.program, "dpkg");
     }
 
     #[test]

@@ -242,4 +242,44 @@ mod tests {
         assert!(!package.installed);
         assert_eq!(package.name, "firefox-esr");
     }
+
+    #[test]
+    fn every_capability_says_what_reaches_it() {
+        // Half the rule from D-043: the table is complete and self-consistent, so "which method
+        // backs this?" always has an answer — a name, or an explicit `None`.
+        for capability in Capability::all() {
+            let method = capability.method();
+            if let Some(name) = method {
+                assert!(
+                    !name.is_empty(),
+                    "{} names an empty method",
+                    capability.as_str()
+                );
+            }
+            // A limitation only makes sense where there is something to reach.
+            if capability.limitation().is_some() {
+                assert!(
+                    method.is_some(),
+                    "{} documents a limit of a method it does not name",
+                    capability.as_str()
+                );
+            }
+        }
+        // The three that no `SystemBackend` method reaches, named so a future addition is a
+        // deliberate choice rather than an oversight.
+        let unreachable: Vec<&str> = Capability::all()
+            .iter()
+            .filter(|capability| capability.method().is_none())
+            .map(|capability| capability.as_str())
+            .collect();
+        assert_eq!(
+            unreachable,
+            vec![
+                "transaction_history",
+                "rollback",
+                "offline_operations",
+                "system_generation_management"
+            ]
+        );
+    }
 }

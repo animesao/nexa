@@ -81,6 +81,53 @@ impl Capability {
         }
     }
 
+    /// The `SystemBackend` method that performs this capability, or `None` when nothing does.
+    ///
+    /// This is the rule from D-043 and D-046 made mechanical: a capability that no method reaches
+    /// is a promise the backend cannot keep, and `nexa backend info --json` would print it. The
+    /// names are the trait method names in [`crate::system::SystemBackend`], because that is what a
+    /// reader of the JSON would have to call to get the behaviour.
+    ///
+    /// `None` is not a defect in the enum — `rollback` is meaningful for the Nix backend, which
+    /// implements the *artefact* contract instead — it means "not reachable through
+    /// `SystemBackend`", and a backend claiming such a capability is refused by the test that
+    /// uses this table (see `capabilities_are_backed_by_a_method`).
+    #[must_use]
+    pub fn method(self) -> Option<&'static str> {
+        match self {
+            Self::PackageSearch => Some("search"),
+            Self::PackageInfo => Some("info"),
+            Self::PackageInstall => Some("install"),
+            Self::PackageRemove => Some("remove"),
+            Self::PackageUpgrade => Some("upgrade"),
+            Self::PackageVerification => Some("verify"),
+            Self::TransactionHistory => None,
+            Self::Rollback => None,
+            Self::RepositoryManagement => Some("refresh_metadata"),
+            Self::OfflineOperations => None,
+            Self::SystemGenerationManagement => None,
+            Self::DryRun => Some("install with Confirmation::PlanOnly"),
+        }
+    }
+
+    /// What the capability does *not* promise, where that is narrower than the name suggests.
+    ///
+    /// Printed by `nexa backend info`, because a capability whose limit is undocumented is read as
+    /// a wider promise than it is. `None` means "the name is the whole story".
+    #[must_use]
+    pub fn limitation(self) -> Option<&'static str> {
+        match self {
+            Self::RepositoryManagement => Some(
+                "refreshes the configured metadata; it never adds, removes or edits a repository",
+            ),
+            Self::DryRun => Some(
+                "uses the manager's own simulation flag; a manager without one is refused rather \
+                 than guessed at",
+            ),
+            _ => None,
+        }
+    }
+
     /// Every capability, in the order the docs and JSON list them.
     #[must_use]
     pub fn all() -> &'static [Self] {

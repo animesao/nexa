@@ -369,13 +369,14 @@ fn an_explicit_variant_that_the_manifest_lacks_is_refused_by_name() {
     let error = router(debian_facts())
         .route(&request)
         .expect_err("there is no fedora variant");
+    let message = error.to_string();
     match error {
         RouteError::UnknownVariant {
             wanted, available, ..
         } => {
             assert_eq!(wanted, "fedora");
             assert_eq!(available, vec!["debian", "fedora", "flatpak", "nix"]);
-            assert!(error.to_string().contains("has no variant `fedora`"));
+            assert!(message.contains("has no variant `fedora`"), "{message}");
         }
         other => panic!("expected UnknownVariant, got {other:?}"),
     }

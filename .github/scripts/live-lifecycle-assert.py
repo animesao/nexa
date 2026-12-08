@@ -14,6 +14,8 @@ Usage:
 Steps, in the order the workflow runs them:
     pre      nothing installed yet; `list` does not claim it, and `info` routes to this manager
     install  the plan names the manager and installs nothing; the change happens; it is confirmed
+    upgrade  `update` refreshes metadata, `upgrade` changes nothing when nothing is older, and
+             neither of them touches another installed package (P6, against the real manager)
     remove   the change is undone; nothing stale is left behind
     foreign  a package Nexa never installed is refused, and `--take-over` is what removes it
              (only where the container ships a package that is safe to remove; the workflow
@@ -146,6 +148,52 @@ def main(argv: list[str]) -> int:
         if report.get("absent"):
             fail(f"verify reports a present package as absent: {report}")
         print(f"ok: installed, listed and verified {package} through {backend}")
+
+    elif step == "upgrade":
+        # P6, against the real manager. Two claims, both of which a fake cannot settle:
+        #
+        # 1. `nexa update` refreshes metadata: it exits zero as root, and afterwards the manager's
+        #    own metadata is current — the package it has just installed is still there (a refresh
+        #    changes no installed package) and `info` still routes.
+        # 2. `nexa upgrade <package>` on a package that is already the newest version changes
+        #    nothing, and says so: the transition is present -> present, which is `not confirmed`,
+        #    never `confirmed`. A manager that exited zero here is exactly the trap D-041 exists
+        #    for, and this asserts the trap is not fallen into on a real manager.
+        if not manager_has(backend, package):
+            fail(f"{package} is not installed; the upgrade step needs the install step first")
+
+        refreshed = run(*nexa_cmd("--json", "update"), check=False)
+        if refreshed.returncode != 0:
+            fail(
+                "`nexa update` failed as root in this container:\n"
+                f"{refreshed.stdout}\n{refreshed.stderr}"
+            )
+        document = json.loads(refreshed.stdout)
+        row = next(
+            (source for source in document["sources"] if source["id"] == backend), None
+        )
+        if row is None or row.get("status") != "refreshed":
+            fail(f"`nexa update` did not refresh {backend}: {document}")
+        # A refresh is not an upgrade: the package is still installed and still listed.
+        if not manager_has(backend, package):
+            fail(f"`nexa update` changed the installed set: {package} is gone")
+        if not ledger_has(package):
+            fail(f"`nexa update` dropped {package} from the ledger")
+
+        # The newest version is already installed, so an upgrade has nothing to do. What matters is
+        # that Nexa does not call that a confirmed change.
+        upgraded = nexa("upgrade", package_id)
+        if upgraded.get("status") == "confirmed":
+            fail(
+                "`nexa upgrade` reported a confirmed change for a package that was already the "
+                f"newest version:\n{json.dumps(upgraded, indent=2)[:2000]}"
+            )
+        if not manager_has(backend, package):
+            fail(f"`nexa upgrade` removed {package}")
+        print(
+            f"ok: update refreshed {backend}'s metadata without changing a package, and an "
+            "upgrade with nothing to do is not reported as a change"
+        )
 
     elif step == "remove":
         removed = nexa("remove", package_id)

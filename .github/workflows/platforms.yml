@@ -383,6 +383,9 @@ jobs:
                     command -v python3 >/dev/null || { echo "python3 is not installed in this image"; exit 1; }
                     python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} pre
                     python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} install
+                    # P6 against the real manager: a refresh that changes no installed package, and
+                    # an upgrade with nothing to do that is not reported as a change.
+                    python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} upgrade
                     python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} remove
                     python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.foreign }} foreign' \
             2>&1 | tee /tmp/live.log

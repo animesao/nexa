@@ -288,7 +288,9 @@ async fn apply(
     let adapter = backend_for_plan(&intent.plan, report, Some(&journal_dir(ctx)))?;
     let outcome = execute_and_record(ctx, &intent.plan, adapter.as_ref()).await?;
     print_outcome(&outcome, format)?;
-    if outcome.status().is_success() {
+    // A dry run stops where it says it does: `Planned` is what it reports, and it is not a failure
+    // to have planned instead of done.
+    if outcome.status().is_success() || intent.plan.dry_run {
         return Ok(());
     }
     // The exit code has to say what the ledger says. A package the manager claims it installed
@@ -333,7 +335,7 @@ pub async fn remove(
         .changes
         .first()
         .map_or_else(|| id.to_string(), |change| change.identifier.clone());
-    let verdict = ownership(ctx, &backend_name, &identifier, &listed)?;
+    let verdict = ownership(ctx, &backend_name, id, &identifier, &listed)?;
     if !verdict.may_remove_without_asking() && !take_over {
         let why = verdict.refusal().unwrap_or_else(|| {
             format!(
@@ -352,7 +354,7 @@ pub async fn remove(
     }
     let outcome = execute_and_record(ctx, &intent.plan, adapter.as_ref()).await?;
     print_outcome(&outcome, format)?;
-    if outcome.status().is_success() {
+    if outcome.status().is_success() || intent.plan.dry_run {
         Ok(())
     } else {
         bail!(
@@ -466,15 +468,17 @@ pub fn ownership(
     ctx: &Context,
     backend: &str,
     package: &str,
+    identifier: &str,
     listing: &[String],
 ) -> Result<Ownership> {
+    // The ledger is keyed by the package id the user typed; the listing by the identifier the
+    // manager uses. `classify_one` takes the listing's answer as a boolean for that reason — a
+    // comparison between the two vocabularies would be a comparison of spellings.
     let records = ctx.state().install_records_for(backend, package)?;
-    Ok(nexa_state::classify(backend, listing, &records)
-        .into_iter()
-        .find(|verdict| verdict.package() == package)
-        .unwrap_or_else(|| Ownership::Unknown {
-            backend: backend.to_string(),
-            package: package.to_string(),
-            why: "the backend does not list it and Nexa has no record of installing it".to_string(),
-        }))
+    let listed = listing.iter().any(|entry| {
+        nexa_exec::matches_identifier(&nexa_backend::SystemPackage::named(entry.clone()), identifier)
+    });
+    Ok(nexa_state::classify_one(
+        backend, identifier, listed, &records,
+    ))
 }

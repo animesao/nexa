@@ -140,6 +140,51 @@ impl Ownership {
     }
 }
 
+/// One package's ownership, when the ledger is keyed by Nexa's id and the listing by the
+/// backend's identifier.
+///
+/// The two vocabularies differ on purpose: the user types `calculator`, `flatpak` knows it as
+/// `org.gnome.Calculator`, and the ledger records the former. [`classify`] compares a record's
+/// package to a listing entry and therefore cannot answer here; this function takes the listing's
+/// answer as a boolean and asks the ledger only "did Nexa install this package through this
+/// backend".
+///
+/// `records` may hold several successes (install, remove with `--take-over`, install again); the
+/// newest operation wins, because that is the one `history` should point at.
+#[must_use]
+pub fn classify_one(
+    backend: &str,
+    identifier: &str,
+    listed: bool,
+    records: &[InstallRecord],
+) -> Ownership {
+    let latest = records
+        .iter()
+        .filter(|record| record.backend == backend)
+        .max_by_key(|record| record.operation);
+    match (listed, latest) {
+        (true, Some(record)) => Ownership::InstalledByNexa {
+            operation: record.operation,
+            backend: backend.to_string(),
+            package: identifier.to_string(),
+        },
+        (true, None) => Ownership::External {
+            backend: backend.to_string(),
+            package: identifier.to_string(),
+        },
+        (false, Some(record)) => Ownership::PreviouslyInstalledNowAbsent {
+            operation: record.operation,
+            backend: backend.to_string(),
+            package: identifier.to_string(),
+        },
+        (false, None) => Ownership::Unknown {
+            backend: backend.to_string(),
+            package: identifier.to_string(),
+            why: "the backend does not list it and Nexa has no record of installing it".to_string(),
+        },
+    }
+}
+
 /// A fact from the ledger: this operation installed this identifier through this backend.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallRecord {
@@ -236,6 +281,60 @@ mod tests {
         assert_eq!(ownership[0].as_str(), "installed-by-nexa");
         assert!(ownership[0].may_remove_without_asking());
         assert!(ownership[0].refusal().is_none());
+    }
+
+    #[test]
+    fn a_record_under_nexas_id_still_owns_the_backends_identifier() {
+        // The ledger says "calculator", the listing says "org.gnome.Calculator". They are the same
+        // package, and the verdict must be about the package, not about the spelling.
+        let records = vec![record("calculator", 7)];
+        let verdict = classify_one("flatpak", "org.gnome.Calculator", true, &records);
+        assert!(verdict.may_remove_without_asking());
+        assert_eq!(verdict.package(), "org.gnome.Calculator");
+        assert!(matches!(
+            verdict,
+            Ownership::InstalledByNexa { operation: 7, .. }
+        ));
+    }
+
+    #[test]
+    fn a_listed_package_with_no_record_for_this_backend_is_external() {
+        let records = vec![InstallRecord {
+            backend: "apt".into(),
+            package: "calculator".into(),
+            operation: 3,
+            finished_at: None,
+        }];
+        let verdict = classify_one("flatpak", "org.gnome.Calculator", true, &records);
+        assert_eq!(
+            verdict,
+            Ownership::External {
+                backend: "flatpak".into(),
+                package: "org.gnome.Calculator".into(),
+            }
+        );
+        assert!(!verdict.may_remove_without_asking());
+    }
+
+    #[test]
+    fn a_record_without_the_package_in_the_listing_is_nothing_to_remove() {
+        let records = vec![record("calculator", 4)];
+        let verdict = classify_one("apt", "calculator", false, &records);
+        assert!(matches!(
+            verdict,
+            Ownership::PreviouslyInstalledNowAbsent { operation: 4, .. }
+        ));
+        assert!(!verdict.may_remove_without_asking());
+    }
+
+    #[test]
+    fn the_newest_install_is_the_one_history_points_at() {
+        let records = vec![record("calculator", 2), record("calculator", 9)];
+        let verdict = classify_one("apt", "calculator", true, &records);
+        assert!(matches!(
+            verdict,
+            Ownership::InstalledByNexa { operation: 9, .. }
+        ));
     }
 
     #[test]

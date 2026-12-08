@@ -4,6 +4,16 @@
 //! (which command, how the JSON is read, what it refuses) rather than Nix itself. The parts that
 //! need a real Nix - the exact output of a version - are named in the report as not proven.
 
+// The workspace forbids these in library code because a panic in a library is a caught exception in
+// a user's install. In a test the panic *is* the failure report, and the repository's other
+// integration tests are allowed for the same reason.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;

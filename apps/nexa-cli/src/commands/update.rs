@@ -125,15 +125,25 @@ pub async fn run(ctx: &Context, scope: Scope, format: Format) -> Result<()> {
         // capabilities: repository_management" - which reads like a broken apt - into the sentence
         // it should have been: this needs root. It is not `failed`, because apt did nothing wrong,
         // and it is not `refreshed`, because the metadata is not fresh.
+        //
+        // The distinction has to be made against the *privileged* capability list, not by the
+        // absence alone: snap has no metadata refresh at all, and calling that "needs root" would
+        // send a user to `sudo` for a feature that does not exist.
         if !adapter
             .capabilities()
             .has(nexa_backend::Capability::RepositoryManagement)
         {
-            rows.push(Row::needs_privilege(
-                "native",
-                id,
-                "refreshing this manager's metadata requires root; run `sudo nexa update`",
-            ));
+            let would_have_it = backends::capabilities_for(manager.backend)
+                .contains(&nexa_backend::Capability::RepositoryManagement);
+            rows.push(if would_have_it {
+                Row::needs_privilege(
+                    "native",
+                    id,
+                    "refreshing this manager's metadata requires root; run `sudo nexa update`",
+                )
+            } else {
+                Row::skipped("native", id, "this manager has no metadata refresh")
+            });
             continue;
         }
         match adapter.refresh_metadata().await {

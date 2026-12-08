@@ -90,16 +90,7 @@ impl Tool {
             .stderr(Stdio::piped())
             .env("LC_ALL", "C")
             .env("LANG", "C");
-        let child = command.spawn().map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                BackendError::NotInstalled {
-                    binary: self.program.clone(),
-                    hint: "install it to use this backend".to_string(),
-                }
-            } else {
-                BackendError::io(PathBuf::from(&self.program), error)
-            }
-        })?;
+        let child = retry_busy(command, &self.program).await?;
         let output = tokio::time::timeout(self.timeout, child.wait_with_output())
             .await
             .map_err(|_| BackendError::Timeout {
@@ -127,6 +118,43 @@ impl Tool {
     pub async fn args(&self, args: &[&str]) -> Result<String, BackendError> {
         let owned: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
         self.run(&owned).await
+    }
+}
+
+/// Spawn, retrying the one error that means "the file is being written right now".
+///
+/// Linux returns `ETXTBSY` when a process holds a write handle on the executable at the moment it
+/// is executed. That is a transient state, not a broken installation: it happens while a manager is
+/// being upgraded, and it happens in a test process whose other threads are writing the next fake
+/// while this one forks. Treating it as a backend failure would report a working tool as missing.
+///
+/// # Errors
+/// [`BackendError::NotInstalled`] when the program does not exist, and the I/O error otherwise,
+/// after a bounded number of attempts.
+async fn retry_busy(
+    mut command: tokio::process::Command,
+    program: &str,
+) -> Result<tokio::process::Child, BackendError> {
+    // Linux's `ETXTBSY`, as `raw_os_error` reports it.
+    const ETXTBSY: i32 = 26;
+    const ATTEMPTS: u32 = 5;
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        match command.spawn() {
+            Ok(child) => return Ok(child),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(BackendError::NotInstalled {
+                    binary: program.to_string(),
+                    hint: "install it to use this backend".to_string(),
+                });
+            }
+            Err(error) if error.raw_os_error() == Some(ETXTBSY) && attempt < ATTEMPTS => {
+                tracing::debug!(program, attempt, "executable is still being written");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            Err(error) => return Err(BackendError::io(PathBuf::from(program), error)),
+        }
     }
 }
 

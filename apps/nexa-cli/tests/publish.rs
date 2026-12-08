@@ -216,7 +216,7 @@ fn inspect_shows_the_package_without_leaking_anything_secret() {
     // The key material must never appear in a report, not even a path that names a key.
     let key_files = std::fs::read_dir(&keys)
         .unwrap()
-        .filter_map(std::result::Result::ok)
+        .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect::<Vec<_>>();
     assert!(

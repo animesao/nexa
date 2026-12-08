@@ -688,3 +688,62 @@ fake-manager test (`apts_permanent_lock_files_do_not_stop_a_real_install`) write
 files and requires the install to proceed. When the
 MSRV rises to 1.89, the `flock` probe can be added *in addition* to the stderr check — it is strictly
 better evidence — and this decision's rationale for (c) disappears while the rule does not.
+
+## D-047 - A source is a third contract, not a thirteenth capability
+
+**Decision.** Sources get their own trait (`nexa_source::Adapter`) and their own capability enum
+(`SourceCapability`), in a new crate. The existing `Capability` enum keeps its twelve values, and no
+new source is added to it.
+**Problem.** The brief asks for eleven new capabilities (detect/search/info/resolve/list_installed/
+install/remove/upgrade/refresh/download/verify). `Capability` already exists and answers a different
+question — what a distribution manager can do to this machine. Widening it would either give `apt`
+capabilities it cannot honour or make every source look like a package manager.
+**Options.** (a) widen `Capability`; (b) one enum for both with a marker; (c) a second enum and a
+second trait, joined at the resolver.
+**Chosen.** (c).
+**Rationale.** (a) breaks every `match` on `Capability` — `nexa-backend-native`, `nexa-router`, the
+CLI support table and its `status_tests` — for a gain that is cosmetic. (b) makes "does this manager
+support `resolve`" a question with no true answer. (c) keeps the honest question in each vocabulary:
+`nexa backend list` still says what a manager does, `nexa source list` says what a source offers, and
+the resolver is where they meet.
+**Consequences.** A source that only searches cannot claim `install`, and the trait's default
+implementations return `Unsupported` rather than doing nothing, so "not claimed" and "tried and
+failed" stay distinguishable. The cost is one extra crate to learn; the audit (§4) records the ones
+that were considered and rejected.
+
+## D-048 - AUR candidates are untrusted by construction, and the build cannot run as root
+
+**Decision.** Every `aur:` candidate carries `TrustLevel::Untrusted`; no configuration raises it.
+`BuildPlan::for_user` returns an error when the user is root, before and regardless of consent.
+`makepkg` is invoked as an argument vector with a non-root `user` recorded in the plan.
+**Problem.** The AUR is not a binary repository: it is a set of PKGBUILDs that execute on the user's
+machine. There is no signature to check, and `makepkg` runs whatever `build()` says.
+**Options.** (a) trust the AUR implicitly because "everyone uses it"; (b) treat it as `Community`
+because it has maintainers and votes; (c) `Untrusted`, with consent and a review.
+**Chosen.** (c).
+**Rationale.** (a) and (b) both make Nexa vouch for code nobody verified. Votes measure popularity,
+not safety, and a compromised maintainer account keeps its votes.
+**Consequences.** `nexa install aur:yay` needs `--allow-untrusted` after a review that names the
+fetched sources, the lines that expect root, and any missing or `SKIP`ed checksum. A root build is
+refused even *with* consent: consent is about trusting a recipe, and no recipe should run as root.
+The build itself is not implemented yet; `docs/sources/status.md` records it as PARTIAL and names
+what is missing (clean chroot, the actual `makepkg` run, handing the result to pacman).
+
+## D-049 - A catalogue's trust is derived from evidence, never from its self-description
+
+**Decision.** `trust_of(repository.json)` returns `Unsigned` whenever `trusted_keyids` is empty, even
+if `kind = "official"`. Only a non-empty key list promotes a repository to `Official` or
+`Community`.
+**Problem.** `kind` is a field the repository's author writes. If it alone decided trust, a community
+catalogue could become official by editing one string, and the trust prompt would become a formality.
+**Options.** (a) trust `kind`; (b) require the user to pin every repository's trust by hand; (c)
+derive it from `kind` *and* the presence of a key, which is the thing that makes the claim checkable.
+**Chosen.** (c).
+**Rationale.** (a) is unsafe. (b) is friction with no security gain: the user cannot verify a
+fingerprint any better than Nexa can read a key list, and making them declare trust for the official
+catalogue teaches them to answer "yes" without reading.
+**Consequences.** `nexa repo add` can show the level before the user accepts, which is informed
+consent rather than a warning after the fact. A repository that lists keys but whose index fails
+verification is still refused by the existing TUF path; this decision only decides the *level*, not
+whether the bytes are authentic. The TUF verification is not yet consulted by the catalogue adapter —
+recorded as PARTIAL in the status document.

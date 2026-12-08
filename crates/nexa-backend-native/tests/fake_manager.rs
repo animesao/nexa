@@ -39,10 +39,17 @@ impl FakeBin {
     }
 
     /// The recorded argv of the most recent invocation of `program`.
+    ///
+    /// Arguments are recorded NUL-separated: package managers take format strings that contain
+    /// literal newlines and tabs (`dpkg-query -f`), so a line-oriented log would split one argument
+    /// into several and the assertion would fail for the wrong reason.
     fn argv_of(&self, program: &str) -> Vec<String> {
         let log = self.dir.path().join(format!("{program}.argv"));
         let text = std::fs::read_to_string(log).expect("argv log");
-        text.lines().map(str::to_string).collect()
+        text.split('\0')
+            .filter(|arg| !arg.is_empty())
+            .map(str::to_string)
+            .collect()
     }
 
     /// An engine configuration that resolves programs from this directory.
@@ -96,12 +103,12 @@ fn dpkg_listing(fake: &FakeBin) -> PathBuf {
     path
 }
 
-/// Shell that writes the program's argv, one argument per line, to `<program>.argv`.
+/// Shell that records the program's argv, NUL-separated, in `<program>.argv`.
 fn record_argv(program: &str) -> String {
-    format!("printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/{program}.argv\"\n")
+    format!("printf '%s\\0' \"$@\" > \"$(dirname \"$0\")/{program}.argv\"\n")
 }
 
-/// A script body that logs its argv one-per-line and prints `message`.
+/// A script body that records its argv and prints `message`.
 fn log_and_echo(program: &str, message: &str) -> String {
     format!("{}echo '{message}'\n", record_argv(program))
 }

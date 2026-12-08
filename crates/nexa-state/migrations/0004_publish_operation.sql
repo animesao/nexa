@@ -5,13 +5,11 @@
 -- profile vocabulary; SQLite cannot widen a CHECK constraint in place, so the table is rebuilt
 -- with `publish` added and every existing row preserved.
 --
--- Foreign keys are disabled for the rebuild: `operation_items` and `generations` reference
--- `operations(id)`, and dropping the table while enforcement is on would cascade-delete the rows
--- the rebuild is trying to keep. The ids are copied verbatim, so no reference dangles.
-
-PRAGMA foreign_keys = OFF;
-
-BEGIN;
+-- The rebuild runs inside the transaction `apply_migrations` opens around every migration, so
+-- this file must not open its own. Foreign keys are disabled before that transaction starts (see
+-- `apply_migrations`): `operation_items` and `generations` reference `operations(id)`, and
+-- dropping the table while enforcement is on would cascade-delete the rows being kept. The ids
+-- are copied verbatim, so no reference dangles.
 
 CREATE TABLE operations_v2 (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,7 +43,3 @@ ALTER TABLE operations_v2 RENAME TO operations;
 CREATE INDEX operations_started ON operations (started_at DESC);
 CREATE INDEX operations_status ON operations (status);
 CREATE INDEX operations_kind ON operations (kind);
-
-COMMIT;
-
-PRAGMA foreign_keys = ON;

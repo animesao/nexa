@@ -282,6 +282,47 @@ impl Engine {
         Ok(argv)
     }
 
+    /// Spawn, retrying briefly when the kernel says the executable is still being written.
+    ///
+    /// `ETXTBSY` (`Text file busy`, errno 26) means some process holds the file open for writing.
+    /// For a package manager that is a real condition — a manager upgrades its own helper
+    /// programs — and for a program that was installed a moment ago it is a transient state that
+    /// clears by itself. It is never worth retrying more than a few tens of milliseconds: past
+    /// that, the file is being written by something the caller needs to know about, and the error
+    /// is the honest answer.
+    async fn spawn_retrying(
+        &self,
+        mut command: tokio::process::Command,
+        program: &str,
+        executable: &str,
+    ) -> Result<tokio::process::Child, BackendError> {
+        // Linux's `ETXTBSY`.
+        const ETXTBSY: i32 = 26;
+        const ATTEMPTS: u32 = 5;
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            match command.spawn() {
+                Ok(child) => return Ok(child),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(BackendError::NotInstalled {
+                        binary: program.to_string(),
+                        hint: format!("install `{program}` or select another backend"),
+                    });
+                }
+                Err(error)
+                    if error.raw_os_error() == Some(ETXTBSY) && attempt < ATTEMPTS =>
+                {
+                    tracing::debug!(program, attempt, "executable is still being written");
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+                Err(error) => {
+                    return Err(BackendError::io(PathBuf::from(executable), error));
+                }
+            }
+        }
+    }
+
     async fn spawn(&self, argv: &[String]) -> Result<String, BackendError> {
         let Some((program, args)) = argv.split_first() else {
             return Err(BackendError::Inconsistent(
@@ -301,16 +342,7 @@ impl Engine {
             // a prompt from waiting on a terminal that is not there.
             command.env("DEBIAN_FRONTEND", "noninteractive");
         }
-        let child = command.spawn().map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                BackendError::NotInstalled {
-                    binary: program.clone(),
-                    hint: format!("install `{program}` or select another backend"),
-                }
-            } else {
-                BackendError::io(PathBuf::from(&executable), error)
-            }
-        })?;
+        let child = self.spawn_retrying(command, program, &executable).await?;
         let output = tokio::time::timeout(self.config.timeout, child.wait_with_output())
             .await
             .map_err(|_| BackendError::Timeout {

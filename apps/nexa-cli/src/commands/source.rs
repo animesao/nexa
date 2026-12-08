@@ -147,7 +147,12 @@ pub fn info(config: &Config, id: &str, format: Format) -> Result<()> {
     );
     let _ = writeln!(text, "capabilities:");
     for capability in descriptor.capabilities.iter() {
-        let _ = writeln!(text, "  {:<24} {}", capability.as_str(), capability.description());
+        let _ = writeln!(
+            text,
+            "  {:<24} {}",
+            capability.as_str(),
+            capability.description()
+        );
     }
     // Stating the absences is the honest half: a capability the source does not claim returns
     // `unsupported`, and a user reading this should know before they try.

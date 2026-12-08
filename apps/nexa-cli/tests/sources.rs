@@ -36,13 +36,13 @@ fn source_list_reports_every_source_with_its_trust_and_capabilities() {
     let rows = rows.as_array().expect("an array of sources");
     assert!(!rows.is_empty(), "the build knows at least one source");
 
-    let ids: Vec<&str> = rows
-        .iter()
-        .filter_map(|row| row["id"].as_str())
-        .collect();
+    let ids: Vec<&str> = rows.iter().filter_map(|row| row["id"].as_str()).collect();
     // The three adapters this build ships are all listed, whether or not they are usable here.
     for expected in ["nixpkgs", "aur", "github"] {
-        assert!(ids.contains(&expected), "{expected} is missing from {ids:?}");
+        assert!(
+            ids.contains(&expected),
+            "{expected} is missing from {ids:?}"
+        );
     }
 }
 

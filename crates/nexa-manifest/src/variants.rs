@@ -466,7 +466,7 @@ maintainer = "Test Maintainer"
     fn codes(manifest: &ManifestV2) -> Vec<DiagnosticCode> {
         validate_variants(manifest)
             .iter()
-            .map(|diagnostic| diagnostic.code())
+            .map(Diagnostic::code)
             .collect()
     }
 
@@ -600,9 +600,10 @@ maintainer = "Test Maintainer"
         let manifest = Manifest::from_toml_str(text).unwrap();
         let variants = manifest.variants();
         assert_eq!(variants.len(), 1);
-        assert_eq!(variants[0].source.kind, SourceKindV2::Nexa);
-        assert_eq!(variants[0].source.attribute.as_deref(), Some("hello"));
-        assert_eq!(variants[0].requires.systems, vec!["x86_64-linux"]);
+        let variant = variants.first().expect("one variant");
+        assert_eq!(variant.source.kind, SourceKindV2::Nexa);
+        assert_eq!(variant.source.attribute.as_deref(), Some("hello"));
+        assert_eq!(variant.requires.systems, vec!["x86_64-linux"]);
         // And it validates through the schema-2 rules without complaint.
         assert!(!has_errors(&validate_variants(&manifest.to_v2())));
     }

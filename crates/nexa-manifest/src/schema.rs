@@ -81,8 +81,12 @@ mod tests {
 
     #[test]
     fn schema_1_is_still_supported() {
-        // Backwards compatibility is a promise: an existing repository must keep working.
-        assert!(VARIANTS_SCHEMA > 1);
+        // Backwards compatibility is a promise: an existing repository must keep working. The
+        // literal comparison is the point of the test, so the constant lint is silenced here.
+        #[allow(clippy::assertions_on_constants)]
+        {
+            assert!(VARIANTS_SCHEMA > 1);
+        }
         assert!(SchemaVersion(1).check().is_ok());
     }
 }

@@ -9,7 +9,7 @@
 //! They are not integration tests against a real package manager, and nothing here is presented as
 //! one. A machine without `/bin/sh` cannot run them; that is the only assumption made.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};

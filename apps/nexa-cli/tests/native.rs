@@ -186,6 +186,41 @@ fn installing_a_known_package_that_is_already_there_is_not_a_new_install() {
 }
 
 #[test]
+fn upgrading_a_managed_package_goes_through_its_manager_and_records_an_upgrade() {
+    let fixture = fixture();
+    fixture.run(&["install", "calculator"]).ok();
+
+    let output = fixture.run(&["upgrade", "calculator"]);
+    output.ok();
+    assert!(
+        output.stdout.contains("flatpak"),
+        "expected the manager's plan:\n{}",
+        output.stdout
+    );
+
+    let history = fixture.run(&["--json", "history", "--show", "2"]);
+    history.ok();
+    let parsed: serde_json::Value = serde_json::from_str(&history.stdout).expect("JSON");
+    assert_eq!(parsed["kind"], "upgrade");
+    assert_eq!(parsed["items"][0]["action"], "upgrade");
+    assert_eq!(parsed["items"][0]["backend"], "flatpak");
+    // The fake keeps the app installed, so the upgrade's result is present: confirmed.
+    assert_eq!(parsed["items"][0]["status"], "upgraded");
+}
+
+#[test]
+fn upgrading_the_whole_profile_refuses_a_backend_flag() {
+    let fixture = fixture();
+    let output = fixture.run(&["upgrade", "--backend", "flatpak"]);
+    output.failed();
+    assert!(
+        output.stderr.contains("needs a package id"),
+        "{}",
+        output.stderr
+    );
+}
+
+#[test]
 fn a_nix_only_package_still_goes_through_the_profile() {
     let fixture = Fixture::new();
     // `hello` is a schema-1 package with a `[build]`, so it keeps going to the transaction

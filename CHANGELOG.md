@@ -38,6 +38,32 @@ list things that are implemented.
   command that reports something.
 - Crash recovery: operations a killed process left open are marked `recovered` on the next
   run instead of looking like a permanent crash in `nexa doctor`.
+- `nexa-signing`: key sets with one key per TUF role, owner-only key files, chain assembly
+  (targets → snapshot → timestamp → root) with per-role expiry policy, rotation plans, and an
+  atomic metadata writer. Every produced chain is verified with the client verifier before it is
+  returned.
+- `nexa-publish-core`: the publication pipeline — validation beyond the format (pinned 40-character
+  flake revision, supported backend, channel match), manifest and index writes, `publication.json`,
+  re-signing, and a read-back verification. Promotion copies tested bytes between channels without
+  rebuilding; an existing version cannot be replaced with different content.
+- `nexa-sync`: verified repository synchronisation. First-use trust by pinned root fingerprint (or
+  explicit `--trust-on-first-use`), the root → timestamp → snapshot → targets walk, per-file digest
+  checks against the signed targets, a staged copy swapped in with two renames, and `--offline`
+  reporting of data age. A failed sync leaves the previous verified copy readable.
+- `nexa-repository`: `trust` module (root fingerprints, first-use decisions), a caller-supplied
+  fetch base, and verified metadata with the exact bytes that were checked.
+- `nexa-state`: migration 3 adds repository trust state (accepted root, versions, fetch time,
+  pinned fingerprints, first-use flag).
+- `nexa-cli`: `nexa sync [--all|--refresh|--offline|--allow-expired]`, `repo add --root-key
+  --trust-on-first-use`, `repo list` showing copy age and expiry, and `search`/`info`/`install`
+  reading the verified local copy when no `paths.registry` is configured.
+- `nexa-system` and `nix/modules/nexa.nix`: `services.nexa` with a declarative surface, and
+  `nexa system status|plan|generations|rebuild|rollback` reading real NixOS generations. A rebuild
+  requires `services.nexa.allowRebuild = true` plus `--apply`/`--switch`; nothing edits
+  `configuration.nix` or the bootloader.
+- Tests: 16 signing-chain, 13 publication-lifecycle (10 end-to-end + 3 unit), 16 synchronisation
+  (13 unit + 3 end-to-end), 22 system unit tests, 11 CLI `system` and 5 CLI `sync` end-to-end
+  tests, alongside the existing 20 CLI end-to-end tests.
 - End-to-end tests in `apps/nexa-cli/tests`: the real binary against a registry on disk and a
   stateful scripted `nix`, including a failed build that must leave the profile untouched.
 - `nexa-repository`: `FixtureRepo::new_at`, so a test registry can outlive its constructor.

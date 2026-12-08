@@ -127,3 +127,41 @@ them, and the refusal is a user-facing error, not a silent skip.
 ## Reporting
 
 See `SECURITY.md`. Privately, with the affected crate, the impact, and a minimal reproduction.
+
+### T8 - A substituted first root (trust-on-first-use abuse)
+
+*Threat.* An attacker who controls the network at the moment of a repository's first sync offers
+their own root, and every later document verifies against it.
+*Mitigation.* A first root is accepted only when its fingerprint is pinned
+(`nexa repo add --root-key`) or the user asked for `--trust-on-first-use`
+(`nexa_repository::trust::accept_first_root`). A pin that does not match refuses even with
+first-use consent. The refusal prints the fingerprint the server presented, so a user who cannot
+pin out of band still has to make the decision explicitly.
+
+### T9 - Cache poisoning after a failed sync
+
+*Threat.* A sync that fails half-way leaves a partially written local copy, and a later read uses
+it.
+*Mitigation.* `nexa_sync::Store` writes to `staging/` and swaps it in with two renames; the copy is
+only live once it carries a `sync.json` record. A failure discards the staging directory and the
+previous copy stays live (`Store::commit`, `Store::recover`, tests
+`recovery_restores_a_copy_whose_swap_was_interrupted`,
+`a_tampered_manifest_is_refused_and_the_previous_copy_survives`).
+
+### T10 - Silent reuse of expired metadata (freeze)
+
+*Threat.* A repository stops publishing; a client keeps using yesterday's metadata and installs a
+version the repository has already withdrawn.
+*Mitigation.* The verified copy records the earliest expiry among its documents. Reading it for new
+work fails once that passes (`SyncError::OfflineExpired`); `nexa sync --offline` reports the age
+and `expired: true` without pretending the data is current. Versions are also compared against
+what the client already accepted, so a replayed old document is refused even before it expires.
+
+### T11 - A NixOS reconfiguration Nexa did not describe
+
+*Threat.* A package manager that generates system configuration can change services, users or the
+bootloader without the user reviewing it.
+*Mitigation.* Nexa never generates the configuration it applies. `nexa system plan` is computed
+from data and changes nothing; `nexa system rebuild` requires `services.nexa.allowRebuild = true`
+plus `--apply`/`--switch`; `nexa system rollback` requires `--apply`; both refuse outright when
+`nixos-rebuild` is absent. Bootloader and partition operations do not exist in the codebase.

@@ -42,6 +42,10 @@ downward only: the CLI knows about everything, a backend knows about nothing abo
 | `nexa-transaction` | Ordering, build-before-apply, profile mutation, history recording. | Deciding *what* to install. |
 | `nexa-profiles` | Profile paths, status, generation bookkeeping, drift reporting. | Mutating profiles. |
 | `nexa-state` | SQLite schema, migrations, operation history, repository records. | Being a source of truth about installed software. |
+| `nexa-signing` | Producing signed metadata: keys, chain assembly, rotation plans, atomic writes. | Verifying anything; storing repositories. |
+| `nexa-publish-core` | The publication pipeline: validation, index and manifest writes, promotion, `publication.json`. | Running `nix build`; signing primitives. |
+| `nexa-sync` | Verified synchronisation: first-use trust, update walk, staging swap, offline reads. | Deciding policy, signing, owning the schema. |
+| `nexa-system` | NixOS generations, the declarative `system.toml` model, and the plan for a rebuild. | Executing a rebuild; writing configuration. |
 | `nexa-cli` (`apps/nexa-cli`) | Argument parsing, configuration, output formatting, exit codes, command wiring. | Any decision a crate can make: it calls one library entry point per command. |
 
 ## The three layers that matter

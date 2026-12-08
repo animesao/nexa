@@ -50,18 +50,21 @@ scripted `nix`, covering install → list → verify → remove, a failed build 
 profile untouched, history and rollback, doctor's failure modes, repository registration and
 interrupted-operation recovery.
 
-Deliberately **not** in this phase, and therefore not in the CLI: `nexa sync` (this release
-reads a local registry or a cached remote index), `nexa system` (needs Phase 8),
-`build`/`publish` (Phase 9).
+`nexa sync`, `nexa publish` and `nexa system` were added in Phases 7 and 8; the workspace
+tooling (`nexa-build`-style `init`/`test`/`inspect` helpers) remains Phase 9 work.
 
-## Phase 7 - Security hardening · done (ongoing)
-Signing, TUF, archive inspection, trust policy with unfree refusal. Remaining: key rotation
-ceremony documentation, and repository signing tooling in `infrastructure/signing`.
+## Phase 7 - Security hardening · done
+TUF verification, `nexa-signing` (keys, chain assembly, rotation plans, atomic metadata writes),
+`nexa-publish-core` (the publication pipeline and promotion), first-use trust with pinned
+fingerprints, and the archive and policy checks. Remaining: a key rotation *ceremony* runbook for
+operators, and delegated targets.
 
-## Phase 8 - NixOS integration · planned
-`nix/modules` module that creates the system profile and wires generations into the boot
-loader, `nexa system generations` / `rollback`, and a NixOS VM test in `tests/nixos-vm`.
-Never edits the user's `configuration.nix`.
+## Phase 8 - NixOS integration · in progress
+`nix/modules/nexa.nix` with `services.nexa`, `nexa system status|plan|generations|rebuild|rollback`
+reading real NixOS generations. The module writes one declaration file and never edits
+`configuration.nix`, never touches the bootloader, and requires `allowRebuild` plus `--apply` for a
+reconfiguration. Remaining: a NixOS VM test (`tests/nixos-vm`), and wiring `systemPackages` into
+`environment.systemPackages` — which D-025 currently refuses to do.
 
 ## Phase 9 - Public ecosystem · planned
 `nexa-build` / `nexa-publish`, the official repository and channel contents, the community
@@ -73,9 +76,12 @@ Qt/QML GUI on top of the stable library API: browse, install, generations, docto
 
 ## Known gaps that block a 0.1 release
 
-1. Repository signing and publishing tooling, so a `stable` channel can exist at all. The
-   verification side is implemented; the side that produces signed metadata is not.
-2. Remote repository sync (`nexa sync`), so a user does not have to configure
-   `paths.registry` by hand.
-3. The NixOS module, without which system-scope commands are only testable in a VM.
-4. A release: nothing is packaged, versioned or published yet.
+1. Release packaging: nothing is versioned or published yet, and there is no Nix derivation that
+   builds the workspace (`pkgs.nexa` is referenced by the module but does not exist in this tree).
+2. Resolving across several repositories at once. `search`/`info`/`install` read one source and say
+   so when more than one verified copy exists; there is no merge policy yet.
+3. `nexa system rebuild --apply` depends on `nixos-rebuild` and is not exercised in CI: no NixOS
+   evaluation runs in the gate, so the module is reviewed rather than tested.
+4. `systemPackages` are planned and validated but not wired into `environment.systemPackages`, which
+   would require generating configuration (D-025).
+5. Delegated targets (per-maintainer signing) are absent: one targets key signs every package.

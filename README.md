@@ -31,10 +31,16 @@ Nexa is pre-1.0 and incomplete. This table is the honest state of the tree, not 
 | `nexa-resolver` - versions, dependency order, conflicts, reproducibility | implemented, tested |
 | `nexa-profiles` - profile layout, status, drift reporting | implemented, tested |
 | `nexa-transaction` - build-then-apply engine, dry runs, history | implemented, tested |
+| `nexa-signing` - keys, signed chains, rotation plans, atomic metadata writes | implemented, tested |
+| `nexa-publish-core` - publication pipeline, promotion | implemented, tested |
+| `nexa-sync` - verified repository synchronisation, first-use trust | implemented, tested |
+| `nexa-system` - NixOS generations, declaration, rebuild plan | implemented, tested |
 | `nexa-cli` - the `nexa` command | implemented, tested end to end through the real binary |
-| Remote repository sync inside the CLI (`nexa sync`) | **not implemented yet** - the CLI reads a local registry or a cached remote index |
-| `nexa-build`, `nexa-publish` - developer tooling | **not implemented yet** |
-| NixOS module (`nix/modules`), `nexa system` | **not implemented yet** |
+| `nexa sync`, `nexa repo add` - remote repositories with pinned roots | implemented, tested end to end over `file://` |
+| `nexa system status/plan/generations/rebuild/rollback` | implemented, tested against a fake NixOS profile layout |
+| NixOS module (`nix/modules/nexa.nix`) | implemented; **not evaluated in CI** (no NixOS evaluation in the gate) |
+| `nexa-build`, builder tooling (`init`/`test`/`inspect`) | **not implemented yet** |
+| Release packaging, `pkgs.nexa` derivation | **not implemented yet** |
 | Nexa Center (Qt/QML GUI) | **not started**, by design (needs a stable API first) |
 
 Nothing in this repository is published, and no command that is advertised in the roadmap
@@ -43,8 +49,9 @@ and `DECISIONS.md` for the choices already made.
 
 ## Using it
 
-`nexa` installs packages from a repository into a user profile. Nothing in a Nexa command
-writes to the system profile, needs root, or touches your NixOS configuration.
+`nexa` installs packages from a repository into a user profile. No command writing to a user
+profile needs root or touches your NixOS configuration; the `nexa system` commands are the only
+ones that affect the system, and they only run a reconfiguration you asked for explicitly.
 
 ```bash
 nexa search browser           # find packages by id, name or summary
@@ -55,6 +62,13 @@ nexa history                  # every operation, including the ones that failed
 nexa rollback --generation 3  # go back to an earlier profile generation
 nexa verify                   # do the store paths still match, and does the profile drift?
 nexa doctor                   # is this machine able to install anything at all?
+
+nexa repo add mine https://packages.example.org/ --root-key <fingerprint>
+nexa sync mine                # verify a remote repository into a local copy
+nexa search browser --json    # answers now come from the verified copy, offline included
+
+nexa system plan              # what a NixOS rebuild would change (needs services.nexa)
+nexa system rebuild --switch  # reconfigure NixOS from configuration.nix, with your consent
 ```
 
 Every command also accepts `--json` for machine-readable output, `--profile NAME` to pick a
@@ -126,8 +140,13 @@ These four commands are the quality gate; CI runs exactly them on every push.
 - `docs/architecture/overview.md` - crate responsibilities and data flow
 - `docs/package-format/manifest.md` - the `package.toml` format, field by field
 - `docs/package-format/repository.md` - channels, index format, signing
+- `docs/architecture/repository-architecture.md` - repository layout, metadata chain, channels
+- `docs/architecture/security-model.md` - the three signatures and what each one proves
+- `docs/architecture/nixos-integration.md` - the module, `nexa system`, and its limits
 - `docs/security/threat-model.md` - assets, adversaries, mitigations
+- `docs/security/trust-model.md`, `docs/security/key-management.md`, `docs/security/signing.md`
 - `docs/development/workflow.md` - how to add a crate, a field, or a command
+- `docs/development/publishing.md`, `docs/development/repository-setup.md`, `docs/development/testing.md`
 - `docs/rfcs/` - the architecture decisions of record
 - `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`
 

@@ -1,6 +1,10 @@
 # RFC-010 — NixOS integration and `nexa system`
 
-Status: proposed. Implementation is deliberately gated on RFC-008 being complete and tested.
+Status: accepted and implemented in part. `nexa-system`, `nix/modules/nexa.nix` and
+`nexa system status|plan|generations|rebuild|rollback` exist and are tested against a NixOS-shaped
+profile directory; a NixOS VM test is still missing, and `systemPackages` are not wired into
+`environment.systemPackages` (see D-025). User-facing documentation:
+`docs/architecture/nixos-integration.md`.
 
 ## Problem
 

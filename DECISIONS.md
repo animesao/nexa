@@ -218,3 +218,144 @@ exited `0`. Nexa never decides a store path's health by `stat`ing the local file
 **Rejected.** A filesystem probe. It is wrong in both directions: the store may be on another
 mount the process cannot see, and a path can be present yet corrupt. It also makes the tests
 depend on being able to write to `/nix/store`, which the CI machine cannot do.
+
+## D-018 - TUF is implemented as a verified subset, not a general client
+
+**Decision.** `nexa_security::tuf` implements exactly the four roles Nexa serves (root, targets,
+snapshot, timestamp), ed25519 only, one snapshot at a time, no delegations, no consistent-snapshot
+hashed filenames. Signature counting, thresholds, key lookup and the promise chain are implemented
+against the TUF specification; the parts a client does not exercise are absent rather than stubbed.
+
+**Problem.** A full TUF implementation includes delegated targets, key-type negotiation and
+consistent snapshots. Nexa serves one repository format and signs it itself.
+**Options.** (a) Adopt a general Rust TUF library; (b) write the whole protocol; (c) implement the
+subset the repository format actually uses.
+**Chosen.** (c), with the verification order and threshold rules taken from the specification and
+tested against a client that rejects tampered chains.
+**Rationale.** A dependency that implements features Nexa cannot produce would add attack surface
+Nexa cannot test. The subset is small enough to be reviewed and is exercised by 16 signing tests
+and the repository/sync suites.
+**Rejected.** (a) at this stage: the available libraries each bring their own metadata format and
+their own key handling, and adapting the on-disk format to them would change the repository format
+mid-flight. (b): hand-rolling delegated targets with no producer is dead code.
+**Consequences.** Delegated signing is not available; a single targets role signs every package.
+Adding it later is a format change and needs its own RFC.
+
+## D-019 - The first root of trust is never adopted implicitly
+
+**Decision.** `nexa sync` refuses a repository whose root fingerprint has not been pinned with
+`nexa repo add --root-key`, unless the user passed `--trust-on-first-use` at registration. A
+mismatching pin refuses even with first-use consent.
+**Problem.** TUF authenticates updates from a trusted root; it says nothing about which root to
+trust the first time. Whatever arrives first is otherwise accepted.
+**Options.** (a) Trust on first use by default (what most TUF clients do); (b) require an out-of-band
+fingerprint always; (c) require a pin, allow explicit first-use consent as an escape hatch.
+**Chosen.** (c).
+**Rationale.** The failure mode of (a) is a network attacker at the moment of first sync, and the
+user never learns. (b) makes the tool unusable for people who cannot get a fingerprint, who would
+then disable the check entirely.
+**Rejected.** (a): it makes the entire chain a formality in the one case it matters most.
+**Consequences.** Registration without `--root-key` prints a warning saying what the first sync will
+refuse and how to fix it. The refusal prints the fingerprint the server presented, so the decision
+is informed rather than blocked.
+
+## D-020 - Promotion moves tested bytes; it never rebuilds
+
+**Decision.** `nexa publish promote` copies the `PackageEntry` and the artefact digests from the
+source channel's publication record and re-signs. It does not build.
+**Problem.** Building during promotion means `stable` can contain something nobody tested in
+`testing`, even with identical inputs (a cache miss, a different builder).
+**Options.** (a) Rebuild into the target channel; (b) copy the entry; (c) copy and re-verify the
+built outputs against the recorded derivation.
+**Chosen.** (b) now; (c) when the pipeline runs builds itself.
+**Rationale.** The strong claim — *stable is bit-for-bit what testing was* — is only true if
+nothing is built again.
+**Consequences.** A revoked or withdrawn package must be withdrawn explicitly; promotion cannot
+"fix" it.
+
+## D-021 - A published version can never be replaced by different content
+
+**Decision.** Republishing identical bytes for an existing version succeeds and changes nothing.
+Publishing different bytes under an existing version is refused (`PublishError::AlreadyPublished`).
+Also refused: two channels publishing different bytes for the same manifest path.
+**Problem.** Without this rule a compromised targets key can serve new code under a version users
+already trust, have pinned in history, and may have verified by hand.
+**Options.** (a) Allow replacement, warn; (b) refuse, require a version bump.
+**Chosen.** (b).
+**Rationale.** Version numbers are how users reason about trust; making them mutable destroys the
+only stable identifier a client keeps.
+**Consequences.** Every fix ships a new version. A mistaken publication is superseded, not corrected.
+
+## D-022 - `nexa sync` owns network access; every other command reads a verified copy
+
+**Decision.** `search`, `info` and `install` never fetch. They read `paths.registry` if configured
+(a local directory) or the live copy a `nexa sync` wrote.
+**Problem.** Per-query fetching makes commands slow, makes them fail offline, and spreads TUF
+verification across many call sites where one can be forgotten.
+**Options.** (a) Fetch on demand with a cache; (b) a mandatory sync step and a read-only cache.
+**Chosen.** (b).
+**Rationale.** One place performs the update walk, so one place can be tested for the whole
+security model. It also makes offline behaviour a design decision rather than a network accident.
+**Consequences.** A stale but unexpired copy is used until it expires; then reads refuse and say
+`nexa sync` is needed. `nexa repo list` shows age and expiry.
+
+## D-023 - The local copy is swapped with two renames, not written in place
+
+**Decision.** A sync stages a complete copy and swaps it in (`current` ← `staging`, old `current`
+becoming `previous`). Before each sync, `Store::recover` restores `previous` if a swap was
+interrupted, then removes it.
+**Problem.** A sync that fails part-way through writing in place leaves a tree that is neither the
+old copy nor the new one.
+**Options.** (a) Write in place with a journal; (b) stage and swap; (c) copy the whole tree per sync
+keyed by version and switch a symlink.
+**Chosen.** (b).
+**Rationale.** Two renames are atomic enough on every filesystem Nexa supports, and the recovery
+path is one function that can be tested by constructing the exact intermediate state.
+**Consequences.** Peak disk use is two copies during a sync; `previous` is removed once the new
+copy is live.
+
+## D-024 - NixOS generations are read from NixOS, never tracked by Nexa
+
+**Decision.** `nexa system generations` reads `/nix/var/nix/profiles/system-*-link`, and the active
+generation is whatever the `system` symlink resolves to. Rollback delegates to
+`nixos-rebuild --rollback switch`.
+**Problem.** A rollback that is "real" is the one the bootloader performs. Nexa's SQLite history is
+not that.
+**Options.** (a) Track Nexa's own generation table; (b) read NixOS's; (c) keep both in sync.
+**Chosen.** (b).
+**Rationale.** Two records can disagree, and the one that matters at boot is NixOS's. Reading the
+symlink also handles `--rollback`, which creates a new generation from an old one.
+**Consequences.** `nexa system` requires a real NixOS layout; elsewhere it reports that this is not
+a NixOS machine instead of inventing generations.
+
+## D-025 - Nexa does not generate the NixOS configuration it applies
+
+**Decision.** `nexa system rebuild` runs `nixos-rebuild` against the user's `configuration.nix`
+after printing Nexa's plan. It never writes `configuration.nix`, never selects a boot entry, never
+touches partitions, and requires `services.nexa.allowRebuild = true` plus `--apply`/`--switch`.
+**Problem.** A package manager that can write system configuration can silently change services,
+users or the bootloader.
+**Options.** (a) Generate configuration from `systemPackages`; (b) plan only, delegate execution;
+(c) generate and show a diff, then apply.
+**Chosen.** (b).
+**Rationale.** The NixOS evaluation stays the single author of the system; Nexa's plan is a
+cross-check for the user, not an input. (c) still makes Nexa the author of a file the user must own.
+**Consequences.** `systemPackages` are validated and planned but not wired into
+`environment.systemPackages` automatically; doing so would be (a) again. `nexa system rebuild
+--apply` refuses when `nixos-rebuild` is absent rather than pretending to work.
+
+## D-026 - `--offline` reports data age and refuses expired metadata for new work
+
+**Decision.** `nexa sync --offline` prints the copy's age, expiry and `expired` flag and uses no
+network. Reading a copy whose metadata expired fails for `search`/`info`/`install` until it is
+synced again; the copy is not deleted.
+**Problem.** Offline users need their data; silently reusing metadata the repository no longer
+vouches for is how a freeze attack succeeds.
+**Options.** (a) Refuse all offline reads; (b) allow them indefinitely; (c) allow them until the
+signed expiry, then refuse new work but keep reporting.
+**Chosen.** (c).
+**Rationale.** Expiry is a promise the repository made; honouring it is the difference between a
+cache and a stale copy. Reporting stays available because knowing what *was* installed is not a new
+security decision.
+**Consequences.** A long-offline machine must sync (or be told about `--allow-expired`) before it can
+install anything new.

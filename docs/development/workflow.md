@@ -70,6 +70,8 @@ answer "what happened to this machine?".
 | Transaction | `NullBackend` + in-memory state store; the failing-build test asserts the profile is untouched. |
 | Profiles | `NullBackend` for status and drift, a temp dir for layout. |
 | CLI | `apps/nexa-cli/tests/cli.rs`: the real binary, spawned, against a registry written to a temp dir and a stateful scripted `nix` that keeps a profile in a file. No root, no store, no network. |
+| Signing, publishing, sync | Real chains and a real repository in a temp dir, read back through `file://`; tampered documents must be refused. |
+| System | A directory laid out like `/nix/var/nix/profiles`, selected with `NEXA_SYSTEM_PROFILE_DIR`; the scripted `nixos-rebuild` is never executed. |
 
 Tests never touch the real Nix store, never need root, and never reach the network.
 
@@ -80,6 +82,17 @@ Tests never touch the real Nix store, never need root, and never reach the netwo
 - Never push to another author's branch; never rewrite published history.
 - A formatting-only commit from CI may land on a working branch (`style: cargo fmt [skip ci]`);
   rebase onto it rather than fighting it.
+
+## Documentation map
+
+| Change touches | Update |
+| --- | --- |
+| a user-visible command or behaviour | `CHANGELOG.md`, the crate `README.md`, `apps/nexa-cli/README.md` |
+| a format or trust invariant | `DECISIONS.md` (a new `D-nnn`), the relevant RFC, `docs/security/` |
+| a crate boundary | `docs/architecture/overview.md` |
+| repository layout or publication flow | `docs/architecture/repository-architecture.md`, `docs/development/publishing.md` |
+| system scope | `docs/architecture/nixos-integration.md`, RFC-010 |
+| the phase plan | `ROADMAP.md`, `README.md` status table |
 
 ## Decisions and documentation
 

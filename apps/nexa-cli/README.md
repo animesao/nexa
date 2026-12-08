@@ -25,14 +25,14 @@ A command exists only when its library support exists and is tested.
 | `verify` | Check installed store paths for damage. |
 | `clean [--dry-run]` | Garbage-collect unreferenced store paths. |
 | `doctor` | Backend, version, store, registry, state integrity, profile drift, policy. |
-| `repo list/add/remove` | Register repositories. |
+| `repo list/add/remove` | Register repositories; `add` pins a root fingerprint or takes `--trust-on-first-use`. |
+| `sync [REPO...] [--all] [--refresh] [--offline] [--allow-expired]` | Fetch and verify repository metadata into a local copy. |
+| `system status/plan/generations/rebuild/rollback` | Inspect NixOS generations and the declaration; reconfigure only with `--apply`/`--switch` and `allowRebuild = true`. |
 | `deps <package>` | Runtime dependency tree. |
 | `profile list/show` | Profiles and their drift against the state store. |
 
-Not implemented, and therefore absent rather than stubbed: `sync` (remote repositories are
-fetched by `nexa-repository` but the index-to-registry bridge is not wired yet),
-`system generations|rollback` (needs the NixOS module), `build`, `test`, `lint`, `publish`
-(Phase 9).
+Not implemented, and therefore absent rather than stubbed: `build`, `test`, `lint`, `publish`
+(Phase 9; publication exists as the `nexa-publish-core` library, without a CLI front end).
 
 ## What happens to a failed operation
 

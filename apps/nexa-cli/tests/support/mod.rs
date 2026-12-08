@@ -592,7 +592,6 @@ command_timeout_secs = 60
         }
     }
 
-    impl Fixture {
     /// Record that the fake flatpak has `identifier` installed.
     ///
     /// The fake keeps its list in a file; writing it directly is how a test sets up "this manager
@@ -601,9 +600,8 @@ command_timeout_secs = 60
         std::fs::write(self.flatpak_state.join("installed"), format!("{identifier}\n"))
             .expect("seed flatpak state");
     }
-}
 
-/// `PATH` for a run: the fake managers first, then the real one.
+    /// `PATH` for a run: the fake managers first, then the real one.
     ///
     /// A test never wants to run the host's `apt-get`; it also still needs `id`, `sh` and the
     /// like, so the real `PATH` stays behind the fakes rather than replacing them.

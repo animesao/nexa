@@ -165,9 +165,7 @@ impl Manager {
     /// answered is used, and the tool it came from is still visible in `tools`.
     #[must_use]
     pub fn version(&self) -> Option<&str> {
-        self.tools
-            .iter()
-            .find_map(|tool| tool.version.as_deref())
+        self.tools.iter().find_map(|tool| tool.version.as_deref())
     }
 }
 
@@ -512,8 +510,14 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("usr/bin")).unwrap();
         for (name, body) in [
-            ("xbps-install", "#!/bin/sh\ncase \"$1\" in --version) exit 1;; esac\nexit 0\n"),
-            ("xbps-query", "#!/bin/sh\necho 'XBPS: 0.60.7 API: 20250629 GIT: UNSET'\n"),
+            (
+                "xbps-install",
+                "#!/bin/sh\ncase \"$1\" in --version) exit 1;; esac\nexit 0\n",
+            ),
+            (
+                "xbps-query",
+                "#!/bin/sh\necho 'XBPS: 0.60.7 API: 20250629 GIT: UNSET'\n",
+            ),
         ] {
             let tool = root.path().join("usr/bin").join(name);
             std::fs::write(&tool, body).unwrap();

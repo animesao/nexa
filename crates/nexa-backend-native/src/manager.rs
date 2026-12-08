@@ -577,7 +577,8 @@ mod tests {
         // ever grew an install-ish argument, `update` would silently start changing packages.
         for spec in ALL {
             assert!(
-                spec.capabilities_for(true).has(Capability::RepositoryManagement),
+                spec.capabilities_for(true)
+                    .has(Capability::RepositoryManagement),
                 "{}: no metadata refresh",
                 spec.id
             );

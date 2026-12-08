@@ -65,11 +65,19 @@ fn update_refreshes_nexa_repositories_and_installs_nothing() {
 
     // The verified copy really exists now: this is a state change in the cache, not a message.
     assert!(
-        fixture.cache_dir.join("repositories").join("nexa-signed").exists(),
+        fixture
+            .cache_dir
+            .join("repositories")
+            .join("nexa-signed")
+            .exists(),
         "no verified copy was written"
     );
     // And nothing was installed: the profile is byte-for-byte what it was.
-    assert_eq!(fixture.profile_paths(), before, "update changed the profile");
+    assert_eq!(
+        fixture.profile_paths(),
+        before,
+        "update changed the profile"
+    );
 }
 
 #[test]
@@ -137,7 +145,9 @@ fn a_source_that_fails_is_a_row_and_a_failure_exit() {
         .expect("the failing repository still has a row");
     assert_eq!(row["status"], "failed", "{document}");
     assert!(
-        row["detail"].as_str().is_some_and(|detail| !detail.is_empty()),
+        row["detail"]
+            .as_str()
+            .is_some_and(|detail| !detail.is_empty()),
         "a failure must say why: {document}"
     );
 }

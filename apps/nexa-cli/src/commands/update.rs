@@ -111,9 +111,11 @@ pub async fn run(ctx: &Context, scope: Scope, format: Format) -> Result<()> {
             Ok(()) => rows.push(Row::refreshed("native", id)),
             // A manager without the capability refuses with `Unsupported`; that is a fact about
             // the manager, not a failure of the refresh.
-            Err(nexa_backend::BackendError::Unsupported { .. }) => {
-                rows.push(Row::skipped("native", id, "this manager has no metadata refresh"))
-            }
+            Err(nexa_backend::BackendError::Unsupported { .. }) => rows.push(Row::skipped(
+                "native",
+                id,
+                "this manager has no metadata refresh",
+            )),
             Err(error) => rows.push(Row::failed("native", id, error.to_string())),
         }
     }
@@ -167,10 +169,7 @@ pub async fn run(ctx: &Context, scope: Scope, format: Format) -> Result<()> {
                     "{:<16} {:<20} {} - {detail}",
                     row.kind, row.id, row.status
                 )),
-                None => output::line(format!(
-                    "{:<16} {:<20} {}",
-                    row.kind, row.id, row.status
-                )),
+                None => output::line(format!("{:<16} {:<20} {}", row.kind, row.id, row.status)),
             }
         }
         output::note("metadata refreshed; nothing was installed, removed or upgraded");

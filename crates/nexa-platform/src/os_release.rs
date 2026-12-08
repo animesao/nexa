@@ -86,7 +86,10 @@ impl OsRelease {
     #[must_use]
     pub fn id_like(&self) -> Vec<String> {
         self.field("ID_LIKE").map_or_else(Vec::new, |value| {
-            value.split_whitespace().map(str::to_ascii_lowercase).collect()
+            value
+                .split_whitespace()
+                .map(str::to_ascii_lowercase)
+                .collect()
         })
     }
 

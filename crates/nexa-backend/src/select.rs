@@ -224,7 +224,12 @@ impl Selection {
         }
         out.push_str("  rejected:\n");
         for rejected in &self.rejected {
-            let _ = writeln!(out, "    {}: {}", rejected.name, rejected.rejection.explain());
+            let _ = writeln!(
+                out,
+                "    {}: {}",
+                rejected.name,
+                rejected.rejection.explain()
+            );
         }
         out.trim_end().to_string()
     }

@@ -137,6 +137,13 @@ pub enum OperationStatus {
     Cancelled,
     /// Found unfinished at startup and reconciled with the backend.
     Recovered,
+    /// The backend ran but did not confirm the outcome.
+    ///
+    /// Distinct from [`Self::Failed`] on purpose: a manager that exited zero while the package it
+    /// was asked about never appeared in its own listing may or may not have installed something.
+    /// `nexa verify` is the command that settles it, and the ledger must not pre-empt it in either
+    /// direction.
+    Ambiguous,
 }
 
 impl OperationStatus {
@@ -149,6 +156,7 @@ impl OperationStatus {
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
             Self::Recovered => "recovered",
+            Self::Ambiguous => "ambiguous",
         }
     }
 

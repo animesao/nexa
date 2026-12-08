@@ -878,6 +878,7 @@ mod tests {
                     detail: None,
                     backend: Some("nix".into()),
                     source: Some("nexa".into()),
+                    identifier: None,
                 }],
             )
             .unwrap();
@@ -949,6 +950,7 @@ mod tests {
                     detail: Some("apt said it failed; dpkg-query says it is there".into()),
                     backend: Some("apt".into()),
                     source: Some("native".into()),
+                    identifier: None,
                 }],
             )
             .unwrap();
@@ -987,6 +989,7 @@ mod tests {
                     detail: None,
                     backend: Some("flatpak".into()),
                     source: Some("flatpak".into()),
+                    identifier: None,
                 }],
             )
             .unwrap();
@@ -1009,6 +1012,7 @@ mod tests {
                     detail: None,
                     backend: Some("flatpak".into()),
                     source: Some("flatpak".into()),
+                    identifier: None,
                 }],
             )
             .unwrap();
@@ -1119,6 +1123,7 @@ mod tests {
                     detail: None,
                     backend: Some("flatpak".into()),
                     source: Some("flatpak".into()),
+                    identifier: None,
                 }],
             )
             .unwrap();

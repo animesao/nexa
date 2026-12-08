@@ -79,10 +79,15 @@ def manager_has(backend: str, package: str) -> bool:
     return result.returncode == 0
 
 
-def ledger_has(package_id: str) -> bool:
-    """Whether `nexa list` reports the package, with the backend that owns it."""
+def ledger_has(identifier: str) -> bool:
+    """Whether `nexa list` reports the package, keyed by the manager's own name.
+
+    The ledger records the *identifier* (`hello`), not the Nexa id in the manifest
+    (`nexa-live-test`): a listing can only be matched in the manager's vocabulary, and migration 7
+    made the ledger able to say so.
+    """
     rows = nexa("list")
-    return any(row.get("id") == package_id for row in rows)
+    return any(row.get("id") == identifier for row in rows)
 
 
 def main(argv: list[str]) -> int:
@@ -95,8 +100,8 @@ def main(argv: list[str]) -> int:
         # A clean container: the manager must not have it, and Nexa must not either.
         if manager_has(backend, package):
             fail(f"{backend} already has {package}; the container is not clean")
-        if ledger_has(package_id):
-            fail(f"nexa list claims {package_id} before anything was installed")
+        if ledger_has(package):
+            fail(f"nexa list claims {package} before anything was installed")
         # Routing is decided before anything runs, and must name this manager.
         info = nexa("info", package_id)
         if info.get("route", "").split(" ")[0] != backend:
@@ -133,8 +138,8 @@ def main(argv: list[str]) -> int:
         # The manager's own answer is the only one that counts.
         if not manager_has(backend, package):
             fail(f"nexa reported success but {backend} does not have {package}")
-        if not ledger_has(package_id):
-            fail(f"{backend} has {package} but `nexa list` does not report {package_id}")
+        if not ledger_has(package):
+            fail(f"{backend} has {package} but `nexa list` does not report it")
 
         # verify: a recorded install that is still present is not a discrepancy.
         report = nexa("verify")
@@ -148,8 +153,8 @@ def main(argv: list[str]) -> int:
             fail(f"remove reported {removed.get('status')!r}:\n{json.dumps(removed, indent=2)[:2000]}")
         if manager_has(backend, package):
             fail(f"nexa reported removal but {backend} still has {package}")
-        if ledger_has(package_id):
-            fail(f"{package_id} is still listed after a confirmed removal")
+        if ledger_has(package):
+            fail(f"{package} is still listed after a confirmed removal")
 
         # The ledger and the manager now agree that it is gone, so a removal is not a discrepancy.
         report = nexa("verify")

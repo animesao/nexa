@@ -17,13 +17,18 @@ use nexa_platform::BackendId;
 pub fn capabilities_for(backend: BackendId) -> Vec<Capability> {
     match backend {
         BackendId::Nix => nix_capabilities(),
-        BackendId::Flatpak => FlatpakBackend::new().capabilities().iter().collect(),
-        BackendId::Snap => SnapBackend::new().capabilities().iter().collect(),
+        BackendId::Flatpak => capabilities_of(FlatpakBackend::new()),
+        BackendId::Snap => capabilities_of(SnapBackend::new()),
         BackendId::AppImage => appimage_capabilities().iter().collect(),
         native => nexa_backend_native::spec_for(native).map_or_else(Vec::new, |spec| {
             spec.capabilities_for(true).iter().collect()
         }),
     }
+}
+
+/// The capabilities of an adapter that implements `SystemBackend`.
+fn capabilities_of(backend: impl SystemBackend) -> Vec<Capability> {
+    backend.capabilities().iter().collect()
 }
 
 /// What the Nix backend does for a *distribution* purpose.

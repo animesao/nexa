@@ -5,7 +5,6 @@
 //! output rather than a runtime surprise.
 
 use anyhow::Result;
-use nexa_backend::SystemBackend;
 use nexa_platform::{BackendId, Detector, Manager};
 use serde::Serialize;
 
@@ -38,7 +37,7 @@ pub fn list(format: Format) -> Result<()> {
     let rows: Vec<Listing> = platform
         .managers
         .iter()
-        .map(|manager| row(manager, &platform))
+        .map(row)
         .collect();
     if format.is_json() {
         return output::json(&rows);
@@ -64,7 +63,7 @@ pub fn list(format: Format) -> Result<()> {
     Ok(())
 }
 
-fn row(manager: &Manager, platform: &Platform) -> Listing {
+fn row(manager: &Manager) -> Listing {
     let scope = if manager.backend.is_system_manager() {
         "system"
     } else {

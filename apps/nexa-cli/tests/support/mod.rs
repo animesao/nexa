@@ -439,9 +439,9 @@ command_timeout_secs = 60
             cache_dir,
             registry,
             nix,
-            nix_state,
             fake_bin,
             flatpak_state,
+            nix_state,
             config,
             root,
         }
@@ -601,7 +601,7 @@ command_timeout_secs = 60
         let mut parts: Vec<String> = vec![self.fake_bin.display().to_string()];
         parts.extend(extra.iter().map(|dir| (*dir).to_string()));
         if let Some(path) = std::env::var_os("PATH") {
-            parts.push(path.display().to_string());
+            parts.push(path.to_string_lossy().into_owned());
         }
         parts.join(":")
     }

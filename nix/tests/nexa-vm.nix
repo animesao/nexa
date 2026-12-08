@@ -66,13 +66,20 @@ pkgs.testers.nixosTest {
         machine.succeed("grep -q 'enabled_repositories' /etc/nexa/system.toml")
         machine.succeed("grep -q 'allow_rebuild = false' /etc/nexa/system.toml")
 
-    with subtest("a system generation exists and is active"):
-        machine.succeed("test -L /nix/var/nix/profiles/system")
-        machine.succeed("readlink -f /nix/var/nix/profiles/system | grep -q '/nix/store/'")
-        machine.succeed("ls /nix/var/nix/profiles/system-*-link | head -1")
+    with subtest("the running system is the one the module built"):
+        # A test node is booted by the harness, not by `nixos-rebuild switch`, so there is no
+        # `/nix/var/nix/profiles/system` generation link here. `/run/current-system` is what the
+        # machine actually booted, which is the honest thing to assert.
+        machine.succeed("test -L /run/current-system")
+        machine.succeed("readlink -f /run/current-system | grep -q '^/nix/store/'")
+        machine.succeed("test -d /run/current-system/sw/bin")
 
-    with subtest("no Nexa service or timer runs as root"):
-        machine.succeed("systemctl list-units --all --no-legend | grep -vq nexa")
+    with subtest("the module starts no service of its own"):
+        # Nexa is declarative: it writes a file and adds packages. Nothing should be running.
+        machine.succeed(
+            "! systemctl list-units --all --no-legend --plain"
+            " | awk '{ print $1 }' | grep -qi nexa"
+        )
 
     with subtest("no CLI is installed, because this tree builds none"):
         # `services.nexa.package` is unset, so nothing should appear on PATH. When a release ships

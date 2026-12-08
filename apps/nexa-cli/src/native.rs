@@ -476,7 +476,10 @@ pub fn ownership(
     // comparison between the two vocabularies would be a comparison of spellings.
     let records = ctx.state().install_records_for(backend, package)?;
     let listed = listing.iter().any(|entry| {
-        nexa_exec::matches_identifier(&nexa_backend::SystemPackage::named(entry.clone()), identifier)
+        nexa_exec::matches_identifier(
+            &nexa_backend::SystemPackage::named(entry.clone()),
+            identifier,
+        )
     });
     Ok(nexa_state::classify_one(
         backend, identifier, listed, &records,

@@ -312,6 +312,7 @@ let
           true
         else
           builtins.toJSON messages;
+    };
 
     a_plaintext_repository_url_is_refused = {
       config = derive {

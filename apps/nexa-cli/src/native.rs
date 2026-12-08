@@ -22,7 +22,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result, bail};
-use nexa_backend::{ProgressEvent, ProgressSink, SystemBackend};
+use nexa_backend::{ProgressEvent, ProgressSink, SystemBackend, SystemPackage};
 use nexa_exec::{Outcome, Plan, plan_for, record_failure, record_outcome};
 use nexa_manifest::{ManifestV2, SourceKindV2};
 use nexa_platform::{BackendId, PlatformReport};
@@ -112,7 +112,7 @@ pub fn route(
     operation: Operation,
     choice: &Choice,
 ) -> Result<Route> {
-    let router = Router::new(report, std::collections::BTreeMap::new());
+    let router = Router::new(report, BTreeMap::new());
     let request = Request {
         package: id,
         manifest,
@@ -371,7 +371,7 @@ pub async fn reconcile_recovered(ctx: &Context, report: &PlatformReport, ids: &[
             // would call `org.gnome.Calculator` present because `org.gnome.Calc` is, which is the
             // kind of near-miss this whole crate refuses.
             let present = names.iter().any(|name| {
-                nexa_exec::matches_identifier(&nexa_backend::SystemPackage::named(name.clone()), identifier)
+                nexa_exec::matches_identifier(&SystemPackage::named(name.clone()), identifier)
             });
             let expected = kind == OperationKind::Install;
             // A successful install leaves the package present; a successful removal leaves it gone.
@@ -587,7 +587,7 @@ struct Lister<'a>(&'a dyn SystemBackend);
 impl nexa_exec::SystemLister for Lister<'_> {
     async fn list_installed(
         &self,
-    ) -> Result<Vec<nexa_backend::SystemPackage>, nexa_backend::BackendError> {
+    ) -> Result<Vec<SystemPackage>, nexa_backend::BackendError> {
         self.0.list_installed().await
     }
 }
@@ -674,7 +674,7 @@ pub fn ownership(
     let records = ctx.state().install_records_for(backend, package)?;
     let listed = listing.iter().any(|entry| {
         nexa_exec::matches_identifier(
-            &nexa_backend::SystemPackage::named(entry.clone()),
+            &SystemPackage::named(entry.clone()),
             identifier,
         )
     });

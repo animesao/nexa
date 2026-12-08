@@ -82,7 +82,12 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
     // `render` never changes the system, and this runs before every command, so it stays cheap: an
     // empty list — the normal case — asks nothing.
     if !recovered.is_empty() {
-        native::reconcile_recovered(&ctx, &platform_report(), &recovered).await;
+        // A failure here must not stop the command the user asked for: the row stays `recovered`
+        // with its explanation, which is where it was before reconciliation existed.
+        if let Err(error) = native::reconcile_recovered(&ctx, &platform_report(), &recovered).await
+        {
+            output::warn(format!("could not reconcile interrupted operations: {error}"));
+        }
     }
     for id in recovered {
         output::warn(format!(

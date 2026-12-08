@@ -47,10 +47,13 @@ pub fn digest_of(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     let digest = hasher.finalize();
+    use std::fmt::Write as _;
     let mut out = String::with_capacity(7 + digest.len() * 2);
     out.push_str("sha256:");
     for byte in digest {
-        out.push_str(&format!("{byte:02x}"));
+        // A write to a String cannot fail; the result is consumed so the lint that forbids a
+        // `format!` appended to a String stays satisfied.
+        let _ = write!(out, "{byte:02x}");
     }
     out
 }

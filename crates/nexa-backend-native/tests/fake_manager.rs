@@ -44,8 +44,7 @@ impl FakeBin {
         let path = self.dir.path().join(program);
         let staging = self.dir.path().join(format!(".{program}.staged"));
         std::fs::write(&staging, format!("#!/bin/sh\n{body}\n")).expect("write fake");
-        std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o755))
-            .expect("chmod");
+        std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o755)).expect("chmod");
         std::fs::rename(&staging, &path).expect("install fake");
         self
     }

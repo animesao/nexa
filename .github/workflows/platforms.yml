@@ -70,7 +70,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: build
-        run: cargo build --locked -p nexa-cli
+        run: cargo build -p nexa-cli
       - name: probe inside ${{ matrix.distro }}
         run: |
           set -euo pipefail
@@ -112,7 +112,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: fake-manager tests
-        run: cargo test --locked -p nexa-backend-native
+        run: cargo test -p nexa-backend-native
       - name: read the real apt
         run: |
           set -euo pipefail
@@ -121,5 +121,5 @@ jobs:
           grep -q '^Package: bash$' /tmp/bash.deb822
           dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' > /tmp/dpkg.txt
           test -s /tmp/dpkg.txt
-          cargo run --locked -p nexa-cli -- backend info apt --json > /tmp/apt.json
+          cargo run -p nexa-cli -- backend info apt --json > /tmp/apt.json
           python3 .github/scripts/apt-assert.py

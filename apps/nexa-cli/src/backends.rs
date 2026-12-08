@@ -19,7 +19,7 @@ pub fn capabilities_for(backend: BackendId) -> Vec<Capability> {
         BackendId::Nix => nix_capabilities(),
         BackendId::Flatpak => capabilities_of(FlatpakBackend::new()),
         BackendId::Snap => capabilities_of(SnapBackend::new()),
-        BackendId::AppImage => appimage_capabilities().iter().collect(),
+        BackendId::AppImage => appimage_capabilities(),
         native => nexa_backend_native::spec_for(native).map_or_else(Vec::new, |spec| {
             spec.capabilities_for(true).iter().collect()
         }),

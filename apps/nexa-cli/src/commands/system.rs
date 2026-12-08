@@ -370,7 +370,7 @@ pub fn rebuild(ctx: &Context, apply: Apply, format: Format) -> Result<()> {
         "reconfigured for this boot; the boot default is unchanged"
     };
     ctx.state()
-        .finish_operation(operation, nexa_state::OperationStatus::Applied, Some(note))?;
+        .finish_operation(operation, nexa_state::OperationStatus::Succeeded, Some(note))?;
     if format.is_json() {
         return output::json(&serde_json::json!({
             "applied": true,
@@ -482,7 +482,7 @@ pub fn rollback(ctx: &Context, generation: Option<u64>, apply: bool, format: For
     }
     ctx.state().finish_operation(
         operation,
-        nexa_state::OperationStatus::Applied,
+        nexa_state::OperationStatus::Succeeded,
         Some("rolled back through nixos-rebuild"),
     )?;
     if format.is_json() {

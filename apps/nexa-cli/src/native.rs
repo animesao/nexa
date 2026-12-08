@@ -19,13 +19,15 @@
 //! - **The ledger records the backend's answer, not Nexa's intention.** The row is written by
 //!   [`record_outcome`], whose status comes from re-asking the manager.
 
+use std::collections::BTreeMap;
+
 use anyhow::{Context as _, Result, bail};
 use nexa_backend::{ProgressEvent, ProgressSink, SystemBackend};
 use nexa_exec::{Outcome, Plan, plan_for, record_failure, record_outcome};
 use nexa_manifest::{ManifestV2, SourceKindV2};
 use nexa_platform::{BackendId, PlatformReport};
 use nexa_router::{Operation, Override, Request, Route, Router, Strictness};
-use nexa_state::Ownership;
+use nexa_state::{OperationKind, OperationStatus, Ownership};
 
 use crate::backends;
 use crate::context::Context;
@@ -253,6 +255,176 @@ pub async fn execute_and_record(
         ));
     }
     Ok(outcome)
+}
+
+/// `(package, backend, identifier)` from a recorded plan, for recovering an operation.
+///
+/// The plan is the only place both spellings meet after the fact: the ledger's item holds the Nexa
+/// id, the backend's listing holds its own identifier, and the plan recorded both. It is read
+/// leniently — a plan that does not parse simply yields no identifiers, and recovery falls back to
+/// the Nexa id, which is right for every backend that uses one name for both.
+fn recoverable_identifiers(plan_json: &str) -> Vec<(String, String, String)> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(plan_json) else {
+        return Vec::new();
+    };
+    value
+        .get("changes")
+        .and_then(|changes| changes.as_array())
+        .map(|changes| {
+            changes
+                .iter()
+                .filter_map(|change| {
+                    Some((
+                        change.get("package")?.as_str()?.to_string(),
+                        change.get("backend")?.as_str()?.to_string(),
+                        change.get("identifier")?.as_str()?.to_string(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// What an interrupted native operation actually did, asked of the backend.
+///
+/// `recover_interrupted` closes a `running` row for every command, and closing it as plain
+/// `recovered` is a guess: the manager may have finished the install before the crash, or never
+/// have started it. For a *native* operation the backend can answer, so it is asked — once per
+/// `(backend, identifier)` — and the row is closed with the answer:
+///
+/// * the package is listed after an install → `succeeded` (with a note saying it was confirmed
+///   after the fact, not observed at the time);
+/// * it is absent after an install → `failed`, and nothing is written to the ledger, because the
+///   ledger is a record of what Nexa did and a failed install did nothing;
+/// * a removal whose package is gone → `succeeded`; one whose package is back (or never left) →
+///   `failed`.
+///
+/// An unreadable listing leaves the row `recovered` with the listing's error in the note: "cannot
+/// tell" is a real answer and must not be dressed as either outcome.
+///
+/// Nix operations are left to `nexa verify`, which compares the profile with the store.
+///
+/// # Errors
+/// Only state failures. A backend that cannot be asked is recorded in the note, not returned.
+pub async fn reconcile_recovered(ctx: &Context, report: &PlatformReport, ids: &[i64]) -> Result<()> {
+    let privilege = report.platform.privilege;
+    for id in ids {
+        let Ok(operation) = ctx.state().operation(*id) else {
+            // It was just read a moment ago; if it is gone now, there is nothing to reconcile.
+            continue;
+        };
+        let kind = operation.entry.kind;
+        // The ledger holds the Nexa id the user typed; the backend answers in its own vocabulary
+        // (`org.gnome.Calculator`). Both are in the recorded plan — the identifier is the second
+        // field of [package, identifier, backend, ...] — so the comparison is made there.
+        let identifiers = recoverable_identifiers(&operation.plan_json);
+        let native: Vec<_> = operation
+            .items
+            .iter()
+            .filter_map(|item| {
+                let backend = item.backend.clone()?;
+                let identifier = identifiers
+                    .iter()
+                    .find(|(package, recorded, _)| {
+                        package == &item.package_id && recorded == &backend
+                    })
+                    .map(|(_, _, identifier)| identifier.clone())
+                    .unwrap_or_else(|| item.package_id.clone());
+                Some((backend, item.package_id.clone(), identifier))
+            })
+            .collect();
+        if native.is_empty() || !matches!(kind, OperationKind::Install | OperationKind::Remove) {
+            continue;
+        }
+        // One listing per backend, asked once: several items usually share a manager.
+        let mut listed: BTreeMap<String, Option<Vec<String>>> = BTreeMap::new();
+        for (backend, _, _) in &native {
+            if listed.contains_key(backend) {
+                continue;
+            }
+            let answer = match BackendId::parse(backend) {
+                Some(id) => match backends::adapter_with_journal(
+                    id,
+                    privilege.is_root || privilege.unprivileged_package_management,
+                    None,
+                ) {
+                    Some(adapter) => adapter
+                        .list_installed()
+                        .await
+                        .map(|packages| packages.into_iter().map(|p| p.name).collect())
+                        .ok(),
+                    None => None,
+                },
+                None => None,
+            };
+            listed.insert(backend.clone(), answer);
+        }
+        let mut agrees = Vec::new();
+        let mut disagrees = Vec::new();
+        let mut unasked = Vec::new();
+        for (backend, package, identifier) in &native {
+            let Some(Some(names)) = listed.get(backend) else {
+                unasked.push(format!("{backend}/{package}"));
+                continue;
+            };
+            // Exact matching, through the same rule `execute` uses to confirm: a substring test
+            // would call `org.gnome.Calculator` present because `org.gnome.Calc` is, which is the
+            // kind of near-miss this whole crate refuses.
+            let present = names.iter().any(|name| {
+                nexa_exec::matches_identifier(&nexa_backend::SystemPackage::named(name.clone()), identifier)
+            });
+            let expected = kind == OperationKind::Install;
+            // A successful install leaves the package present; a successful removal leaves it gone.
+            if present == expected {
+                agrees.push(format!("{backend}/{package}"));
+            } else {
+                disagrees.push(format!("{backend}/{package}"));
+            }
+        }
+
+        let (status, note) = match (kind, agrees.is_empty(), disagrees.is_empty()) {
+            _ if !unasked.is_empty() && agrees.is_empty() && disagrees.is_empty() => (
+                OperationStatus::Recovered,
+                format!(
+                    "interrupted; could not ask {} what actually happened, so the outcome is \
+                     unknown - run `nexa verify`",
+                    unasked.join(", ")
+                ),
+            ),
+            (_, _, true) if matches!(kind, OperationKind::Install) => (
+                OperationStatus::Succeeded,
+                format!(
+                    "interrupted, then confirmed afterwards: {} {} present",
+                    agrees.join(", "),
+                    if agrees.len() == 1 { "is" } else { "are" }
+                ),
+            ),
+            (_, _, true) => (
+                OperationStatus::Succeeded,
+                format!(
+                    "interrupted, then confirmed afterwards: {} gone",
+                    agrees.join(", ")
+                ),
+            ),
+            (_, true, _) => (
+                OperationStatus::Failed,
+                format!(
+                    "interrupted; the backend shows no change for {} - nothing was recorded",
+                    disagrees.join(", ")
+                ),
+            ),
+            (_, _, _) => (
+                OperationStatus::Ambiguous,
+                format!(
+                    "interrupted, and the backend agrees for {} but not for {} - run `nexa verify`",
+                    agrees.join(", "),
+                    disagrees.join(", ")
+                ),
+            ),
+        };
+        ctx.state().finish_operation(*id, status, Some(&note))?;
+    }
+    Ok(())
 }
 
 /// Install one package through the manager that owns it.

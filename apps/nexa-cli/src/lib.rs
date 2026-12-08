@@ -77,6 +77,13 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
     let recovered = ctx
         .recover_interrupted()
         .context("cannot recover history")?;
+    // Closing a `running` row is not the same as knowing what happened. For a native operation the
+    // backend can still be asked, so it is; the answer replaces the guess (see `reconcile_recovered`).
+    // `render` never changes the system, and this runs before every command, so it stays cheap: an
+    // empty list — the normal case — asks nothing.
+    if !recovered.is_empty() {
+        native::reconcile_recovered(&ctx, &platform_report(), &recovered).await;
+    }
     for id in recovered {
         output::warn(format!(
             "operation {id} was interrupted; marked as recovered - run `nexa verify` if it was \

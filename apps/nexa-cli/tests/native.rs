@@ -239,6 +239,59 @@ fn info_says_where_the_package_would_be_installed() {
     assert!(text.stdout.contains("installs"), "{}", text.stdout);
 }
 
+/// Leave a `running` native install in the ledger, as a killed process would.
+fn abandon_an_install(fixture: &Fixture, backend: &str, package: &str) -> i64 {
+    let store = nexa_state::StateStore::open(
+        fixture.state_dir.join(nexa_state::schema::DATABASE_FILE),
+    )
+    .expect("state store");
+    let id = store
+        .begin_operation(
+            nexa_state::OperationKind::Install,
+            nexa_state::Scope::User,
+            "{}",
+            false,
+        )
+        .expect("begin");
+    store
+        .record_items(
+            id,
+            &[nexa_state::OperationItem {
+                package_id: package.to_string(),
+                version: None,
+                store_path: None,
+                action: "install".to_string(),
+                status: "pending".to_string(),
+                detail: None,
+                backend: Some(backend.to_string()),
+                source: Some("flatpak".to_string()),
+            }],
+        )
+        .expect("items");
+    id
+}
+
+fn history_status(fixture: &Fixture, id: i64) -> String {
+    let shown = fixture.run(&["--json", "history", "--show", &id.to_string()]);
+    shown.ok();
+    let value: serde_json::Value = serde_json::from_str(&shown.stdout).expect("JSON");
+    value["status"].as_str().expect("status").to_string()
+}
+
+#[test]
+fn an_interrupted_native_install_is_settled_by_asking_the_backend() {
+    // Two abandoned installs, differing only in what the fake manager says it has: one finished
+    // before the crash, one never started. "Recovered" would be a guess for both.
+    let fixture = fixture();
+    fixture.seed_flatpak_installed(CALCULATOR);
+    let finished = abandon_an_install(&fixture, "flatpak", CALCULATOR);
+    let never_started = abandon_an_install(&fixture, "flatpak", "org.gnome.Maps");
+
+    // Run nothing that needs a manager: `history` alone must reconcile.
+    assert_eq!(history_status(&fixture, finished), "succeeded");
+    assert_eq!(history_status(&fixture, never_started), "failed");
+}
+
 #[test]
 fn list_shows_a_native_install_and_stops_showing_it_after_removal() {
     let fixture = fixture();

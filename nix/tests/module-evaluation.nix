@@ -481,9 +481,16 @@ let
       # typecheck here, so reaching this assertion means the module produced an actual derivation.
       # The comparison is on store paths: `lib.elem` would compare derivations structurally, and
       # two attribute sets that differ only in their `builder` functions cannot be compared.
-      # `environment.systemPackages` has type `listOf package`, so NixOS itself refuses a string
-      # here: the count is the assertion, and success is the type check.
-      expect = config: builtins.length config.environment.systemPackages == 1;
+      # A real NixOS system already has packages of its own (`nix`, `perl`, the rescue tools), so
+      # the assertion is membership, not a count. `environment.systemPackages` has type
+      # `listOf package`, so NixOS would have refused a bare name: reaching this line means a
+      # derivation arrived.
+      expect = config:
+        let
+          ours = map toString config._nexa.systemPackages;
+          system = map toString config.environment.systemPackages;
+        in
+        builtins.length ours == 1 && lib.all (path: lib.elem path system) ours;
     };
   };
 

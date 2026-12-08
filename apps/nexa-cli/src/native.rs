@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result, bail};
 use nexa_backend::{ProgressEvent, ProgressSink, SystemBackend, SystemPackage};
-use nexa_exec::{Outcome, Plan, plan_for, record_failure, record_outcome};
+use nexa_exec::{Outcome, Plan, Reported, plan_for, record_failure, record_outcome};
 use nexa_manifest::{ManifestV2, SourceKindV2};
 use nexa_platform::{BackendId, PlatformReport};
 use nexa_router::{Operation, Override, Request, Route, Router, Strictness};
@@ -507,12 +507,20 @@ async fn apply(
         outcome
             .steps
             .iter()
-            .map(|step| format!(
-                "  {}: {} observed after the change; {}",
-                step.identifier,
-                step.observed.describe(),
-                label(step.status)
-            ))
+            .map(|step| {
+                let reported = match &step.reported {
+                    Reported::Changed { packages } => format!("changed {}", packages.join(", ")),
+                    Reported::Unchanged => "no change".to_string(),
+                    Reported::NotRun => "not run".to_string(),
+                    Reported::Failed { why } => format!("failed: {why}"),
+                };
+                format!(
+                    "  {}: {}, the manager reported {reported}; {}",
+                    step.identifier,
+                    step.observed.as_str(),
+                    label(step.status)
+                )
+            })
             .collect::<Vec<_>>()
             .join("\n")
     )

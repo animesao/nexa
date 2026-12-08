@@ -187,6 +187,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
+    use crate::generations::SystemState;
 
     fn declaration(packages: &[&str], allow_rebuild: bool) -> Declaration {
         Declaration {
@@ -329,7 +330,7 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("system-2-link")).unwrap();
         std::os::unix::fs::symlink(dir.path().join("system-2-link"), dir.path().join("system"))
             .unwrap();
-        let state = crate::generations::SystemState::read(dir.path()).unwrap();
+        let state = SystemState::read(dir.path()).unwrap();
         let plan = Plan::build(
             &declaration,
             "x86_64-linux",

@@ -15,7 +15,7 @@ pub mod output;
 
 use anyhow::{Context as _, Result};
 
-use crate::cli::{Cli, Command, ProfileCommand, RepoCommand};
+use crate::cli::{Cli, Command, ProfileCommand, RepoCommand, SystemCommand};
 use crate::config::{Config, PathsConfig};
 use crate::context::Context;
 use crate::output::Format;
@@ -168,6 +168,25 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             )
             .await
         }
+        Command::System { action } => match action {
+            SystemCommand::Status => commands::system::status(&ctx, format),
+            SystemCommand::Plan => commands::system::plan_cmd(&ctx, format),
+            SystemCommand::Generations => commands::system::generations(&ctx, format),
+            SystemCommand::Rebuild { apply, switch } => commands::system::rebuild(
+                &ctx,
+                if switch {
+                    commands::system::Apply::Switch
+                } else if apply {
+                    commands::system::Apply::Activate
+                } else {
+                    commands::system::Apply::PlanOnly
+                },
+                format,
+            ),
+            SystemCommand::Rollback { generation, apply } => {
+                commands::system::rollback(&ctx, generation, apply, format)
+            }
+        },
         Command::Deps { package } => commands::deps::run(&ctx, &package, format),
         Command::Profile { action } => match action {
             ProfileCommand::List => commands::profile::list(&ctx, format).await,

@@ -158,6 +158,13 @@ pub enum Command {
         allow_expired: bool,
     },
 
+    /// Inspect and reconfigure the NixOS system this machine runs.
+    System {
+        /// What to do.
+        #[command(subcommand)]
+        action: SystemCommand,
+    },
+
     /// Show the runtime dependency tree of a package.
     Deps {
         /// Package id.
@@ -204,6 +211,35 @@ pub enum RepoCommand {
     Remove {
         /// Repository id.
         id: String,
+    },
+}
+
+/// `nexa system ...`.
+#[derive(Debug, Subcommand)]
+pub enum SystemCommand {
+    /// Report whether this is a NixOS machine, which generation is active and what is declared.
+    Status,
+    /// Show the plan a rebuild would follow, without changing anything.
+    Plan,
+    /// List the real NixOS generations, newest first.
+    Generations,
+    /// Reconfigure the system from `configuration.nix`, after showing the plan.
+    Rebuild {
+        /// Build and activate for this boot only. The boot default is unchanged.
+        #[arg(long, conflicts_with = "switch")]
+        apply: bool,
+        /// Build, activate, and make it the boot default.
+        #[arg(long)]
+        switch: bool,
+    },
+    /// Switch the system back to an earlier NixOS generation.
+    Rollback {
+        /// Generation to activate; omit for the previous one.
+        #[arg(long, value_name = "N")]
+        generation: Option<u64>,
+        /// Actually switch; without it, only describe what would happen.
+        #[arg(long)]
+        apply: bool,
     },
 }
 

@@ -1,0 +1,23 @@
+[package]
+name = "nexa-system"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "NixOS integration for Nexa: system generations, declarative plans, guarded reconfiguration"
+
+[dependencies]
+chrono.workspace = true
+nexa-manifest.workspace = true
+nexa-repository.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

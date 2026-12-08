@@ -126,15 +126,15 @@ let
       };
     }).config;
 
-  # Whether forcing `expression` throws. Deliberately *not* `deepSeq`: a NixOS configuration
-  # contains derivations, and walking one to the bottom recurses into their `builder` functions
-  # until the stack runs out. `toString` forces exactly one level of a value, which is what the
-  # cases below need — a list is forced through its spine and each element's store path.
-  throws = expression: !(builtins.tryEval (toString expression)).success;
+  # Whether forcing `expression` throws. The expression is always something scalar — a string, a
+  # list of store paths, an attribute set's names — never a whole configuration: a NixOS
+  # configuration contains derivations, and walking one to the bottom recurses into their
+  # `builder` functions until the stack runs out.
+  throws = expression: !(builtins.tryEval expression).success;
 
   # The system packages a configuration resolved, forced far enough that a `throw` inside
-  # `resolvePackage` is raised: the spine of the list *and* each entry.
-  resolved = config: toString (config.environment.systemPackages or [ ]);
+  # `resolvePackage` is raised: the spine of the list *and* each entry's store path.
+  resolved = config: builtins.concatStringsSep " " (config.environment.systemPackages or [ ]);
 
   failedAssertions = config: lib.filter (a: !a.assertion) (config.assertions or [ ]);
 
@@ -283,7 +283,7 @@ let
           enable = true;
           channel = "nightly";
         };
-      });
+      }).services.nexa.channel;
       expect = result: result;
     };
 
@@ -327,13 +327,13 @@ let
       # Two separate facts: the assertion rejects it, and nothing silently resolves to a
       # derivation either. A module that only asserted would still have written a store path into
       # the system profile if the descriptor happened to exist.
-      attempt = throws (derive {
+      attempt = throws (resolved (derive {
         services.nexa = {
           enable = true;
           systemPackages = [ "../etc/passwd" ];
           repositoryRoot = fakeRepository;
         };
-      });
+      }));
       expect = result: result;
     };
 
@@ -348,12 +348,17 @@ let
     };
 
     diagnostics_without_a_package_says_so = {
-      attempt = throws (derive {
-        services.nexa = {
-          enable = true;
-          diagnostics = true;
-        };
-      });
+      attempt = throws (
+        let
+          config = derive {
+            services.nexa = {
+              enable = true;
+              diagnostics = true;
+            };
+          };
+        in
+        builtins.concatStringsSep " " config.environment.systemPackages
+      );
       expect = result: result;
     };
 

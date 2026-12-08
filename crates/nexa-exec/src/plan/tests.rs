@@ -1,6 +1,11 @@
 //! Plan construction, without a backend.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 use nexa_backend::Capability;
 use nexa_router::{Operation, RejectionRow, Route, Source, Warnings};

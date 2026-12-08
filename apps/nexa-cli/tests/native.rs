@@ -8,7 +8,12 @@
 //! What is *not* covered here: a live apt/dnf/pacman. Those are exercised by the read-only
 //! container matrix, and claiming otherwise would be the kind of status this project refuses.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 mod support;
 
@@ -65,7 +70,10 @@ fn install_shows_the_plan_names_the_manager_and_records_a_confirmed_install() {
 #[test]
 fn a_manager_that_exits_zero_and_installs_nothing_is_not_recorded_as_success() {
     let fixture = fixture();
-    let output = fixture.run_env(&["install", "calculator"], &[("NEXA_TEST_FLATPAK_NOOP", "1")]);
+    let output = fixture.run_env(
+        &["install", "calculator"],
+        &[("NEXA_TEST_FLATPAK_NOOP", "1")],
+    );
 
     // Exit code 1, because the backend did not confirm the change. Nexa does not report an
     // intention as an outcome.
@@ -128,12 +136,20 @@ fn removing_a_package_nexa_did_not_install_is_refused_until_take_over() {
     let fixture = fixture();
     // The user installed it themselves, with flatpak. Nexa has no record of it and must not
     // assume it may take it away.
-    std::fs::write(fixture.flatpak_state.join("installed"), format!("{CALCULATOR}\n")).unwrap();
+    std::fs::write(
+        fixture.flatpak_state.join("installed"),
+        format!("{CALCULATOR}\n"),
+    )
+    .unwrap();
 
     let refused = fixture.run(&["remove", "calculator"]);
     refused.failed();
     assert!(refused.stderr.contains("--take-over"), "{}", refused.stderr);
-    assert_eq!(installed(&fixture), vec![CALCULATOR], "it was removed anyway");
+    assert_eq!(
+        installed(&fixture),
+        vec![CALCULATOR],
+        "it was removed anyway"
+    );
 
     // The refusal is in the ledger too: a user reading history must see the attempt and why.
     let history = fixture.run(&["--json", "history", "--show", "1"]);
@@ -190,7 +206,9 @@ fn a_nix_only_package_refuses_a_backend_flag_instead_of_quietly_building_it() {
     let output = fixture.run(&["install", "--backend", "flatpak", "hello"]);
     output.failed();
     assert!(
-        output.stderr.contains("no `native`, `flatpak` or `snap` variant"),
+        output
+            .stderr
+            .contains("no `native`, `flatpak` or `snap` variant"),
         "{}",
         output.stderr
     );

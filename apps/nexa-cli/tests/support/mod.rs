@@ -278,6 +278,7 @@ command_timeout_secs = 60
         )
         .expect("write config");
 
+        let root = root.to_path_buf();
         Self {
             dir,
             state_dir,
@@ -286,7 +287,7 @@ command_timeout_secs = 60
             nix,
             nix_state,
             config,
-            root: root.to_path_buf(),
+            root,
         }
     }
 

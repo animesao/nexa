@@ -1,0 +1,24 @@
+[package]
+name = "nexa-source-nix"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Nixpkgs as a Nexa source: search, versions and metadata through the Nix CLI, never editing a NixOS configuration"
+
+[dependencies]
+async-trait.workspace = true
+nexa-platform.workspace = true
+nexa-source.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+nexa-backend.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -28,9 +28,10 @@
 //!
 //! # What this crate does not do
 //!
-//! It does not execute anything, fetch anything or write anything. Adapters that do (AUR builds,
-//! artifact downloads) live above it and are given these types; that keeps the identity, the
-//! registry and the capability rules testable without a network or a package manager.
+//! It does not fetch or write anything, and it runs a program only through [`Runner`], which a test
+//! can substitute. Concrete adapters (`nexa-source-nix`, `nexa-source-github`, ...) are separate
+//! crates that depend on this one, so the identity, the registry and the capability rules stay
+//! testable without a network or a package manager.
 
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
@@ -40,9 +41,11 @@ pub mod capability;
 pub mod identity;
 pub mod model;
 pub mod registry;
+pub mod runner;
 
 pub use adapter::{Adapter, SearchPage, SearchQuery, SourceError, effective_trust, unsupported};
 pub use capability::{SourceCapabilities, SourceCapability};
 pub use identity::{IdentifierError, PackageIdentifier, SourceKind};
 pub use model::{Artifact, ArtifactFormat, Candidate, SourceDescriptor, Transport, TrustLevel};
 pub use registry::{Entry, Registry, installs_artifacts};
+pub use runner::{Invocation, LiveRunner, Runner, RunnerError};

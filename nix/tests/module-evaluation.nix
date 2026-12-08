@@ -349,16 +349,25 @@ let
         true;
     };
 
-    an_assertion_failure_stops_the_configuration = {
-      # Forcing the system derivation is what makes the assertion fatal, so this is the case that
-      # proves the check is a refusal and not a warning.
-      attempt = throws (nixos {
+    an_assertion_failure_is_reported_by_nixos = {
+      # The failed assertion itself, as NixOS collects it. Turning it into a *build* error is
+      # `nixos/modules/system/activation/top-level.nix`'s job (`throw "\nFailed assertions\n..."`),
+      # which this test does not re-derive: forcing a full system derivation here would cost
+      # minutes and prove NixOS's code rather than this module's. The VM test builds a real
+      # system, which is where that half is checked.
+      config = nixos {
         services.nexa = {
           enable = true;
           repositories.official = "http://packages.example.org/";
         };
-      }).system.build.toplevel.drvPath;
-      expect = result: result;
+      };
+      expect = config:
+        let
+          failed = failedAssertions config;
+        in
+        assert lib.length failed == 1;
+        assert lib.any (a: lib.hasInfix "must be https" a.message) failed;
+        true;
     };
 
     a_system_package_is_a_derivation_in_the_real_option = {
@@ -378,11 +387,16 @@ let
     };
   };
 
+  # Every case is evaluated inside `tryEval`, so a case that *throws* (a missing option, a type
+  # error, an unexpected `throw`) is recorded as failed instead of aborting the whole report and
+  # hiding the verdicts that would have passed. A case that fails its assertion is just `false`.
   results = lib.mapAttrs
     (name: case:
       let
-        passed =
-          if case ? config then case.expect case.config else case.expect case.attempt;
+        outcome = builtins.tryEval (
+          if case ? config then case.expect case.config else case.expect case.attempt
+        );
+        passed = outcome.success && outcome.value;
       in
       { inherit name passed; })
     (buildCases // systemCases);

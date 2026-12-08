@@ -14,7 +14,14 @@ sed -E 's/\x1b\[[0-9;]*[a-zA-Z]//g; s/^[0-9T:.-]+Z //' "$log" > "$clean"
 # Emit the first N lines that look like diagnostics, chunked so each annotation stays
 # well under GitHub's 64 KiB limit.
 {
-  grep -nE '^(error|warning)(\[|:)|^\s+-->|^\s+\||^\s+= (note|help)|^Diff in|^-{3}|^\+{3}' "$clean" \
+  # The headline first: nix and cargo both print the error itself near the message that names it,
+  # and the long "while evaluating" traces afterwards are what makes a raw tail unreadable.
+  grep -nE '^(error|warning)(\[|:)|^error: |^\s*error: ' "$clean" | head -n 40
+  echo "---- our files ----"
+  grep -nE '/home/runner/work/nexa/nexa/[^:]+:[0-9]+:[0-9]*' "$clean" \
+    | grep -vE '^\s*[0-9]+:\s+[0-9]+\|' | head -n 40
+  echo "---- diagnostics ----"
+  grep -nE '^(error|warning)(\[|:)|^\s+-->|^\s+= (note|help)|^Diff in|^-{3}|^\+{3}' "$clean" \
     | head -n 300
   echo "---- failing tests ----"
   sed -n '/^failures:$/,$p' "$clean" | grep -vE '^\s*(Compiling|Downloading|Downloaded|Locking|Updating)' | head -n 120

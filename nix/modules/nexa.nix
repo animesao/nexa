@@ -295,8 +295,11 @@ in
             message = "services.nexa.systemPackages entries must be package ids (a-z, 0-9, '-')";
           }
           {
-            assertion = cfg.systems == [ ] || lib.elem pkgs.stdenv.hostPlatform.system cfg.systems;
-            message = "services.nexa.systems does not include this system (${pkgs.stdenv.hostPlatform.system})";
+            # `pkgs.system`, not `pkgs.stdenv.hostPlatform.system`: the latter forces the whole
+            # stdenv, which inside a NixOS evaluation is both expensive and a well-known source of
+            # recursion. The system string is all this assertion needs.
+            assertion = cfg.systems == [ ] || lib.elem pkgs.system cfg.systems;
+            message = "services.nexa.systems does not include this system (${pkgs.system})";
           }
         ];
 

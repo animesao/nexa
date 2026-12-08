@@ -674,7 +674,10 @@ mod tests {
         assert_eq!(backend, "apk");
         assert_eq!(capabilities, &vec![Capability::PackageVerification]);
         let message = error.to_string();
-        assert!(message.contains("check that installed files are intact"), "{message}");
+        assert!(
+            message.contains("check that installed files are intact"),
+            "{message}"
+        );
         assert!(!message.contains("install packages"), "{message}");
     }
 

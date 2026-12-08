@@ -302,3 +302,30 @@ fn an_interrupted_change_is_reported_by_doctor_and_can_be_forgotten() {
         .collect();
     assert!(noisy.is_empty(), "journal still reports {noisy:?}");
 }
+
+#[test]
+fn backend_status_uses_only_the_documented_vocabulary() {
+    // The status field must never invent a word: the support table, the CLI and any script reading
+    // the JSON have to agree on five values.
+    const DOCUMENTED: [&str; 5] = [
+        "supported",
+        "partial",
+        "experimental",
+        "planned",
+        "unsupported",
+    ];
+    let fixture = Fixture::new();
+    let rows = json(&fixture, &["backend", "list", "--json"]);
+    for row in rows.as_array().expect("array") {
+        let backend = row["backend"].as_str().expect("backend name");
+        let detail = json(&fixture, &["backend", "info", backend, "--json"]);
+        let status = detail["status"].as_str().expect("status");
+        assert!(
+            DOCUMENTED.contains(&status),
+            "{backend}: `{status}` is not a documented status"
+        );
+        // A status is a claim about Nexa's code, so it is the same on every machine; availability
+        // is the machine-dependent field, and the two must not be confused.
+        assert!(detail.get("available").is_some(), "{backend}");
+    }
+}

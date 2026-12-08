@@ -293,7 +293,9 @@ pub struct Detail {
     pub tools: Vec<ToolRow>,
     /// Capabilities with descriptions.
     pub capabilities: Vec<CapabilityRow>,
-    /// `supported`, `partial`, `experimental` or `unavailable` — the platform-support vocabulary.
+    /// `supported`, `partial`, `experimental`, `planned` or `unsupported` — the platform-support
+    /// vocabulary. This field is about Nexa's code, so it is constant per backend; whether the
+    /// backend can be used *on this machine* is `available`, above.
     pub status: &'static str,
 }
 
@@ -346,8 +348,10 @@ fn implementation_status(backend: BackendId) -> &'static str {
         // Exercised against recorded manager output and against the real manager on the CI image;
         // argument vectors are asserted, not just their presence.
         BackendId::Apt => "supported",
-        // Implemented and unit-tested, but no CI job runs a Fedora/Arch/openSUSE/Void/Gentoo
-        // machine yet. "Partial" is the honest word until one does.
+        // A CI job runs the real binary inside a real Fedora/Arch/openSUSE/Alpine/Void/Gentoo
+        // container and asserts detection, discovery, version and capabilities — but nothing is
+        // installed there, so the install argv is asserted by a fake rather than executed.
+        // "Partial" is the honest word until a job really installs and undoes a package.
         BackendId::Dnf
         | BackendId::Pacman
         | BackendId::Zypper
@@ -355,7 +359,7 @@ fn implementation_status(backend: BackendId) -> &'static str {
         | BackendId::Xbps
         | BackendId::Portage => "partial",
         // Optional integrations: the code exists, and a machine without the tool is the normal
-        // case. Flatpak and AppImage are exercised by unit tests against recorded output.
+        // case. Flatpak and AppImage are exercised against fake executables, not a live install.
         BackendId::Flatpak => "partial",
         BackendId::AppImage => "partial",
         // Snap is written but nothing in CI drives a real snapd.

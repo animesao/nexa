@@ -276,8 +276,12 @@ mod tests {
         let (usable, unusable) = registry.usable();
         assert_eq!(usable.len(), 2);
         assert_eq!(unusable.len(), 1);
-        assert_eq!(unusable[0].0, "aur");
-        assert!(unusable[0].1.to_string().contains("not installed"));
+        let (id, error) = unusable
+            .first()
+            .map(|(id, error)| (id.as_str(), error.to_string()))
+            .expect("aur is the one unusable source");
+        assert_eq!(id, "aur");
+        assert!(error.contains("not installed"), "{error}");
     }
 
     #[test]

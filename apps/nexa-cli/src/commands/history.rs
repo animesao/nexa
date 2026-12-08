@@ -42,7 +42,13 @@ pub fn run(ctx: &Context, limit: u32, show: Option<i64>, format: Format) -> Resu
             return output::json(&serde_json::json!({
                 "id": operation.entry.id,
                 "kind": operation.entry.kind.to_string(),
+                "scope": operation.entry.scope.to_string(),
                 "status": operation.entry.status.to_string(),
+                // A dry run is a row that records an intention; without the flag, a reader cannot
+                // tell it from an operation that changed something.
+                "dry_run": operation.entry.dry_run,
+                "started_at": operation.entry.started_at.to_rfc3339(),
+                "finished_at": operation.entry.finished_at.map(|time| time.to_rfc3339()),
                 "error": operation.error,
                 "plan": serde_json::from_str::<serde_json::Value>(&operation.plan_json)
                     .unwrap_or(serde_json::Value::Null),

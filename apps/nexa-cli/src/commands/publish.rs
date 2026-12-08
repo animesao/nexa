@@ -384,7 +384,7 @@ pub async fn build(
     format: Format,
 ) -> Result<()> {
     let (text, manifest) = source.read()?;
-    let validated = validate(&manifest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    validate(&manifest).map_err(|error| anyhow::anyhow!("{error}"))?;
     if !manifest
         .compatibility
         .systems

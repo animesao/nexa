@@ -163,7 +163,7 @@ pub fn classify_one(
     let latest = records
         .iter()
         .filter(|record| record.backend == backend && record.package == identifier)
-        .max_by_key(|record| record.operation, &[]);
+        .max_by_key(|record| record.operation);
     let removed_after = removals
         .iter()
         .filter(|removal| removal.backend == backend && removal.package == identifier)

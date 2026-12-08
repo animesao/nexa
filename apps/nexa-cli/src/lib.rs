@@ -14,12 +14,13 @@ pub mod config;
 pub mod context;
 pub mod native;
 pub mod output;
+pub mod sources;
 
 use anyhow::{Context as _, Result};
 
 use crate::cli::{
     BackendCommand, Cli, Command, PlatformCommand, ProfileCommand, PublishCommand, RepoCommand,
-    SystemCommand,
+    SourceCommand, SystemCommand,
 };
 use crate::config::{Config, PathsConfig};
 use crate::context::Context;
@@ -453,6 +454,13 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                 commands::backend::doctor(backend.as_deref(), format).await
             }
             Some(BackendCommand::Forget { id }) => commands::backend::forget(&ctx, &id, format),
+        },
+        Command::Source { action } => match action {
+            None | Some(SourceCommand::List) => commands::source::list(&ctx.config, format),
+            Some(SourceCommand::Info { id }) => commands::source::info(&ctx.config, &id, format),
+            Some(SourceCommand::Search { query }) => {
+                commands::source::search(&ctx.config, &query, format)
+            }
         },
         Command::Deps { package } => commands::deps::run(&ctx, &package, format),
         Command::Profile { action } => match action {

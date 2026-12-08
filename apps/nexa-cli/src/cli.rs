@@ -236,6 +236,34 @@ pub enum Command {
         #[command(subcommand)]
         action: Option<BackendCommand>,
     },
+
+    /// Inspect the sources Nexa can install from, and what each can do.
+    ///
+    /// A source is where software comes from: the distribution's own packages, Nixpkgs, the AUR, a
+    /// Nexa catalogue, a GitHub repository. They are not all package managers, which is why this is
+    /// a separate list from `nexa backend`.
+    Source {
+        /// What to do.
+        #[command(subcommand)]
+        action: Option<SourceCommand>,
+    },
+}
+
+/// `nexa source ...`.
+#[derive(Debug, Subcommand)]
+pub enum SourceCommand {
+    /// Every source this build knows, whether it is usable here, and what it can do.
+    List,
+    /// Details of one source: its capabilities, and the ones it does not have.
+    Info {
+        /// Source id (`nixpkgs`, `aur`, `github`).
+        id: String,
+    },
+    /// Search every source that claims it, reporting each source separately.
+    Search {
+        /// Words to match.
+        query: String,
+    },
 }
 
 /// `nexa platform ...`.

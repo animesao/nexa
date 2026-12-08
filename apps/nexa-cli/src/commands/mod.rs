@@ -18,6 +18,7 @@ pub mod remove;
 pub mod repo;
 pub mod rollback;
 pub mod search;
+pub mod source;
 pub mod sync;
 pub mod system;
 pub mod update;

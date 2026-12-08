@@ -122,7 +122,9 @@ impl Ownership {
                 "`{package}` is installed by {backend}, not by Nexa. Removing it would undo a \
                  decision Nexa did not make; pass `--take-over` to say you mean it"
             )),
-            Self::PreviouslyInstalledNowAbsent { backend, package, .. } => Some(format!(
+            Self::PreviouslyInstalledNowAbsent {
+                backend, package, ..
+            } => Some(format!(
                 "Nexa installed `{package}` through {backend}, but {backend} no longer has it — \
                  somebody removed it already, so there is nothing to remove"
             )),
@@ -161,11 +163,7 @@ pub struct InstallRecord {
 /// `listing`, so it can report a package somebody removed behind Nexa's back. Records for other
 /// backends are ignored.
 #[must_use]
-pub fn classify(
-    backend: &str,
-    listing: &[String],
-    records: &[InstallRecord],
-) -> Vec<Ownership> {
+pub fn classify(backend: &str, listing: &[String], records: &[InstallRecord]) -> Vec<Ownership> {
     let mut by_package: BTreeMap<&str, &InstallRecord> = BTreeMap::new();
     for record in records {
         if record.backend != backend {
@@ -224,7 +222,11 @@ mod tests {
 
     #[test]
     fn a_package_the_ledger_recorded_is_nexas() {
-        let ownership = classify("apt", &["firefox-esr".to_string()], &[record("firefox-esr", 3)]);
+        let ownership = classify(
+            "apt",
+            &["firefox-esr".to_string()],
+            &[record("firefox-esr", 3)],
+        );
         assert_eq!(ownership.len(), 1);
         assert_eq!(ownership[0].as_str(), "installed-by-nexa");
         assert!(ownership[0].may_remove_without_asking());
@@ -281,10 +283,7 @@ mod tests {
         let listing = vec!["a".to_string(), "b".to_string(), "c".to_string()];
         let ownership = classify("apt", &listing, &[record("b", 1)]);
         assert_eq!(
-            ownership
-                .iter()
-                .map(Ownership::package)
-                .collect::<Vec<_>>(),
+            ownership.iter().map(Ownership::package).collect::<Vec<_>>(),
             vec!["a", "b", "c"]
         );
     }

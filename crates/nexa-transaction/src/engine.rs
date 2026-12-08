@@ -154,8 +154,10 @@ impl<'a> Engine<'a> {
 
         match outcome {
             Ok(()) => {
-                self.state
-                    .record_items(operation, &stored_items(&execution.items, self.backend.name()))?;
+                self.state.record_items(
+                    operation,
+                    &stored_items(&execution.items, self.backend.name()),
+                )?;
                 self.state.finish_operation_with_generation(
                     operation,
                     OperationStatus::Succeeded,
@@ -176,9 +178,10 @@ impl<'a> Engine<'a> {
                         break;
                     }
                 }
-                let _ = self
-                    .state
-                    .record_items(operation, &stored_items(&execution.items, self.backend.name()));
+                let _ = self.state.record_items(
+                    operation,
+                    &stored_items(&execution.items, self.backend.name()),
+                );
                 self.state.finish_operation_with_generation(
                     operation,
                     OperationStatus::Failed,

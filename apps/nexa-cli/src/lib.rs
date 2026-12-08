@@ -23,7 +23,7 @@ use crate::cli::{
 };
 use crate::config::{Config, PathsConfig};
 use crate::context::Context;
-use crate::output::{self, Format};
+use crate::output::Format;
 
 /// Exit code for user errors.
 ///

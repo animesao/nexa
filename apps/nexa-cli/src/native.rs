@@ -21,9 +21,9 @@
 
 use anyhow::{Context as _, Result, bail};
 use nexa_backend::{ProgressEvent, ProgressSink, SystemBackend};
-use nexa_exec::{Outcome, Plan, PlanError, plan_for, record_failure, record_outcome};
+use nexa_exec::{Outcome, Plan, plan_for, record_failure, record_outcome};
 use nexa_manifest::{Manifest, ManifestV2, SourceKindV2};
-use nexa_platform::{BackendId, Detector, PlatformReport};
+use nexa_platform::{BackendId, PlatformReport};
 use nexa_router::{Operation, Override, Request, Route, Router, Strictness};
 use nexa_state::Ownership;
 
@@ -219,7 +219,11 @@ pub async fn execute_and_record(
     plan: &Plan,
     adapter: &dyn SystemBackend,
 ) -> Result<Outcome> {
-    let outcome = nexa_exec::execute(plan, adapter, adapter, &Progress).await?;
+    // `execute` wants the lister as its own trait object. The blanket `SystemLister` impl covers
+    // `dyn SystemBackend`, but turning `&dyn SystemBackend` into `&dyn SystemLister` is a trait
+    // upcast Rust does not do implicitly, so this sandwich does it explicitly and cheaply.
+    let lister = Lister(adapter);
+    let outcome = nexa_exec::execute(plan, adapter, &lister, &Progress).await?;
     let recorded = record_outcome(ctx.state(), plan, &outcome)?;
     if !outcome.status().is_success() {
         output::note(format!(
@@ -378,6 +382,16 @@ pub fn journal_dir(ctx: &Context) -> std::path::PathBuf {
 pub fn record_refusal(ctx: &Context, plan: &Plan, why: &str) -> Result<()> {
     record_failure(ctx.state(), plan, why)?;
     Ok(())
+}
+
+/// A backend, seen as the one thing `execute` needs to ask it: what it has installed.
+struct Lister<'a>(&'a dyn SystemBackend);
+
+#[async_trait::async_trait]
+impl nexa_exec::SystemLister for Lister<'_> {
+    async fn list_installed(&self) -> Result<Vec<nexa_backend::SystemPackage>, nexa_backend::BackendError> {
+        self.0.list_installed().await
+    }
 }
 
 /// Progress from the manager, on stderr so stdout stays machine-readable.

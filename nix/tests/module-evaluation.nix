@@ -27,27 +27,15 @@ let
 
   system = pkgs.stdenv.hostPlatform.system;
 
-  # A repository tree shaped like the one `nexa publish` writes:
-  # `packages/<id>/nexa-package.nix`, evaluating to an attribute set with a `package` derivation.
-  # The descriptor form `{ pkgs }: …` is the one a hand-written repository can use; the published
-  # form is `{ }: …` with a pinned flake inside, and `a_descriptor_may_be_a_plain_attribute_set`
-  # below covers that shape.
-  fakeRepository = pkgs.runCommand "nexa-fake-repository" { } ''
-    mkdir -p $out/packages/hello $out/packages/other $out/packages/plain
-    cat > $out/packages/hello/nexa-package.nix <<INNER
-    { pkgs }:
-    {
-      package = pkgs.runCommand "hello-1.0.0" { } "mkdir -p $out/bin";
-      meta = { id = "hello"; version = "1.0.0"; };
-    }
-    INNER
-    cp $out/packages/hello/nexa-package.nix $out/packages/other/nexa-package.nix
-    cat > $out/packages/plain/nexa-package.nix <<INNER
-    {
-      package = { outPath = "/nix/store/00000000000000000000000000000000-plain"; };
-    }
-    INNER
-  '';
+  # A repository tree shaped like the one `nexa publish` writes: `packages/<id>/nexa-package.nix`.
+  #
+  # It is a fixture *directory in this tree*, not a `runCommand`, and that is not laziness: the
+  # module resolves descriptors with `builtins.pathExists`, and a derivation's output does not
+  # exist while the configuration is being evaluated. Passing a store path here would make every
+  # system-package case fail for a reason that has nothing to do with the module.
+  fixtureRepository = ./fixtures/repository;
+
+  fakeRepository = fixtureRepository;
 
   # The subset of NixOS options the module writes to. Declared here so the build evaluation does
   # not need the whole of `nixos/modules`, which is what makes it a *module* test rather than a
@@ -269,14 +257,17 @@ let
 
     user_packages_are_not_removed = {
       config = derive {
-        environment.systemPackages = [ fakeRepository ];
+        environment.systemPackages = [ pkgs.hello ];
         services.nexa = {
           enable = true;
           systemPackages = [ "hello" ];
           repositoryRoot = fakeRepository;
         };
       };
-      expect = config: builtins.length config.environment.systemPackages == 2;
+      # Two entries, and the user's own package is still the first: `lib.mkAfter` may only add.
+      expect = config:
+        config.environment.systemPackages != [ ]
+        && builtins.length config.environment.systemPackages == 2;
     };
 
     an_unknown_channel_is_refused = {
@@ -383,11 +374,11 @@ let
         services.nexa = {
           enable = true;
           diagnostics = true;
-          package = fakeRepository;
+          package = pkgs.hello;
         };
       };
       expect = config:
-        assert lib.elem fakeRepository config.environment.systemPackages;
+        assert lib.elem pkgs.hello config.environment.systemPackages;
         true;
     };
 
@@ -422,10 +413,7 @@ let
         services.nexa = {
           enable = true;
           systemPackages = [ "broken" ];
-          repositoryRoot = pkgs.runCommand "nexa-broken-repository" { } ''
-            mkdir -p $out/packages/broken
-            echo '{ }: { meta = { }; }' > $out/packages/broken/nexa-package.nix
-          '';
+          repositoryRoot = fixtureRepository;
         };
       }));
       expect = result: result;

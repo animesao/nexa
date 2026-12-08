@@ -11,6 +11,22 @@ list things that are implemented.
 
 ### Added
 
+
+- **A real install/verify/remove/upgrade lifecycle, proven on five distribution managers.** The
+  `Platforms` workflow gained a `live` matrix that runs, inside `debian:12`, `ubuntu:24.04`,
+  `fedora:40`, `archlinux`, `alpine:3.20` and `opensuse/tumbleweed`: a dry run that installs
+  nothing, a real install confirmed against the manager's own listing, `nexa list`, `nexa verify`,
+  a metadata refresh, an upgrade with nothing to do that is correctly *not* reported as a change, a
+  real removal, and a refusal to remove a package Nexa never installed. apt, dnf, pacman, zypper and
+  apk are now `supported` on the strength of that job; xbps and portage stay `partial` because no
+  such entry exists for them.
+- **`nexa update`**, which refreshes package metadata (Nexa's verified repositories and each native
+  manager's own sources) and changes no installed package. One row per source, a non-zero exit when
+  any source is not current, and no transaction across managers (D-044).
+- **aarch64 is executed**, not merely modelled: `Platforms` builds and tests natively on
+  `ubuntu-24.04-arm` and runs the static ARM binary inside two containers.
+
+
 - **Cross-distribution support (0.2).** Nexa now runs on ordinary Linux distributions and drives
   their own package managers, without replacing or reconfiguring them.
   - `nexa-platform`: `/etc/os-release` parsing, architecture and libc detection from the ELF
@@ -174,3 +190,22 @@ list things that are implemented.
   repositories.
 - Repository signing and publishing tooling in `infrastructure/`.
 - Nexa Center (Qt/QML).
+
+### Fixed
+- The ledger now records the **name the manager uses** for a package (schema 7,
+  `operation_items.identifier`), not only the Nexa id. `verify` compared the id against the
+  manager's listing and reported a package Nexa had just installed as absent; the same mismatch made
+  `nexa remove` refuse to remove it. `install`, `remove`, `list`, `verify` and the ownership verdict
+  all compare in the manager's vocabulary now.
+- An idle `dpkg` is no longer read as a busy one: `/var/lib/dpkg/lock-frontend` and
+  `/var/lib/dpkg/lock` exist permanently on Debian and are `flock`-guarded, so presence was never
+  evidence. apt now judges contention from the manager's own stderr, and read-only operations never
+  pass through the lock gate at all.
+- `nexa update` reports a manager that needs root as `needs-privilege`, rather than as a backend
+  missing a capability.
+- The aarch64 job mounts a static binary into its containers; a runner-glibc build failed inside
+  `debian:12` with `GLIBC_2.39 not found`.
+- The aarch64 probe step now captures the container's output and annotates it; it previously failed
+  with a bare exit code and no evidence.
+- `nexa update` called snap's complete absence of a metadata refresh "needs root"; only a manager
+  that has the refresh and lacks the privilege is reported that way now.

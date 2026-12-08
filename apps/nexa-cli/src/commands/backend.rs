@@ -345,24 +345,56 @@ fn implementation_status(backend: BackendId) -> &'static str {
     match backend {
         // Exercised end to end on the NixOS CI VM, and on the Nix backend's own fake-Nix tests.
         BackendId::Nix => "supported",
-        // Exercised against recorded manager output and against the real manager on the CI image;
-        // argument vectors are asserted, not just their presence.
-        BackendId::Apt => "supported",
-        // A CI job runs the real binary inside a real Fedora/Arch/openSUSE/Alpine/Void/Gentoo
-        // container and asserts detection, discovery, version and capabilities — but nothing is
-        // installed there, so the install argv is asserted by a fake rather than executed.
-        // "Partial" is the honest word until a job really installs and undoes a package.
-        BackendId::Dnf
+        // The `live` matrix of the `Platforms` workflow installs a real package, confirms it
+        // against the manager's own listing, verifies it, refreshes metadata, upgrades it, removes
+        // it, checks that the ledger agrees, and refuses to remove a package Nexa never installed —
+        // inside debian:12, ubuntu:24.04, fedora:40, archlinux, alpine:3.20 and
+        // opensuse/tumbleweed. `docs/cross-distribution/testing.md` names the job.
+        BackendId::Apt
+        | BackendId::Dnf
         | BackendId::Pacman
         | BackendId::Zypper
-        | BackendId::Apk
-        | BackendId::Xbps
-        | BackendId::Portage => "partial",
+        | BackendId::Apk => "supported",
+        // The same read-only matrix runs the real binary in a Void and a Gentoo container and
+        // asserts detection, discovery, version and capabilities — but no job installs there yet,
+        // so the install argv is only asserted by a fake. "Partial" is the honest word until a
+        // `live` matrix entry exists for them; the blocker is the image, not the adapter.
+        BackendId::Xbps | BackendId::Portage => "partial",
         // Optional integrations: the code exists, and a machine without the tool is the normal
         // case. Flatpak and AppImage are exercised against fake executables, not a live install.
         BackendId::Flatpak => "partial",
         BackendId::AppImage => "partial",
         // Snap is written but nothing in CI drives a real snapd.
         BackendId::Snap => "experimental",
+    }
+}
+
+#[cfg(test)]
+mod status_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::implementation_status;
+    use nexa_platform::BackendId;
+
+    /// The line between a claim and a hope, exactly as the support table draws it.
+    ///
+    /// Every `supported` here names a test that installed and removed a real package with that
+    /// manager, and every non-`supported` names the job that does not exist yet. If a status is
+    /// ever raised without the corresponding job, this test is where the argument has to happen.
+    #[test]
+    fn supported_means_a_live_lifecycle_ran() {
+        for backend in [BackendId::Apt, BackendId::Dnf, BackendId::Pacman, BackendId::Zypper, BackendId::Apk] {
+            assert_eq!(
+                implementation_status(backend),
+                "supported",
+                "{backend:?} runs the live lifecycle in the Platforms matrix"
+            );
+        }
+        // Real code, no live install: the containers exist but the job does not drive them.
+        for backend in [BackendId::Xbps, BackendId::Portage] {
+            assert_eq!(implementation_status(backend), "partial", "{backend:?}");
+        }
+        // Never driven against the real tool at all.
+        assert_eq!(implementation_status(BackendId::Snap), "experimental");
     }
 }

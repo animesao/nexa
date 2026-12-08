@@ -146,8 +146,11 @@ Qt/QML GUI on top of the stable library API: browse, install, generations, docto
    plan spanning several backends is refused by design (`Plan::single_backend`), and `nexa remove`
    takes one native package at a time; removing several in one command still goes through the
    profile engine.
-7. **No native backend installs a package in CI.** The eight-distribution matrix is read-only by
-   design, which is why five distributions are `partial` rather than `supported`.
+7. **Two native backends never install in CI.** The `live` matrix installs, verifies, refreshes,
+   upgrades and removes a real package with apt, dnf, pacman, zypper and apk; xbps and portage run
+   only the read-only `detect` matrix, which is why exactly those two are `partial`.
 8. **Flatpak, Snap and AppImage are tested against fakes**, not against a live Flatpak, snapd or a
    real publisher's AppImage.
-9. **aarch64 is modelled but never executed.** No CI job runs on it.
+9. **aarch64 is executed** in `Platforms` (`ubuntu-24.04-arm`, native build plus the workspace test
+   suite, and the ARM binary run inside `ubuntu:24.04` and `debian:12`), but no `live` entry installs
+   a package on ARM yet: the lifecycle is proven on `x86_64` only.

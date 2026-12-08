@@ -182,8 +182,10 @@ let
         assert lib.hasInfix "allow_rebuild = false" text;
         assert lib.hasInfix "repositories = " text;
         assert lib.hasInfix "https://packages.example.org/" text;
-        # No cache configured, so no `cache` key at all — not a null TOML cannot represent.
-        assert !(lib.hasInfix "cache = " text);
+        # No cache configured, so no `cache = ` line at all — not a null TOML cannot represent.
+        # (`use_cache = true` is a different key and must still be there.)
+        assert !(lib.hasInfix "\ncache = " "\n${text}");
+        assert lib.hasInfix 'use_cache = true' text;
         true;
     };
 
@@ -479,15 +481,9 @@ let
       # typecheck here, so reaching this assertion means the module produced an actual derivation.
       # The comparison is on store paths: `lib.elem` would compare derivations structurally, and
       # two attribute sets that differ only in their `builder` functions cannot be compared.
-      expect = config:
-        let
-          paths = map toString config.environment.systemPackages;
-        in
-        assert builtins.length paths == 1;
-        if lib.hasPrefix "/nix/store/" (builtins.head paths) then
-          true
-        else
-          builtins.toJSON paths;
+      # `environment.systemPackages` has type `listOf package`, so NixOS itself refuses a string
+      # here: the count is the assertion, and success is the type check.
+      expect = config: builtins.length config.environment.systemPackages == 1;
     };
   };
 

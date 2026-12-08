@@ -221,6 +221,34 @@ fn upgrading_the_whole_profile_refuses_a_backend_flag() {
 }
 
 #[test]
+fn list_shows_a_native_install_and_stops_showing_it_after_removal() {
+    let fixture = fixture();
+    fixture.run(&["install", "calculator"]).ok();
+
+    let listed = fixture.run(&["--json", "list"]);
+    listed.ok();
+    let rows: serde_json::Value = serde_json::from_str(&listed.stdout).expect("JSON");
+    let rows = rows.as_array().expect("array");
+    assert_eq!(rows.len(), 1, "{listed:?}");
+    assert_eq!(rows[0]["name"], "calculator");
+    assert_eq!(rows[0]["backend"], "flatpak");
+
+    fixture.run(&["remove", "calculator"]).ok();
+    let after = fixture.run(&["--json", "list"]);
+    after.ok();
+    let rows: serde_json::Value = serde_json::from_str(&after.stdout).expect("JSON");
+    assert!(
+        rows.as_array().is_some_and(Vec::is_empty),
+        "a removed package is still listed: {after:?}"
+    );
+
+    // The blank list says why it is blank rather than printing nothing at all.
+    let text = fixture.run(&["list"]);
+    text.ok();
+    assert!(text.stderr.contains("nothing installed"), "{}", text.stderr);
+}
+
+#[test]
 fn a_nix_only_package_still_goes_through_the_profile() {
     let fixture = Fixture::new();
     // `hello` is a schema-1 package with a `[build]`, so it keeps going to the transaction

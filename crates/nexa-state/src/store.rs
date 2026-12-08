@@ -428,6 +428,47 @@ impl StateStore {
         Ok(out)
     }
 
+    /// Successful removals: `(backend, package_id, operation)` for every item a *succeeded*,
+    /// non-dry-run `remove` operation took away.
+    ///
+    /// The complement of [`Self::install_records`], and needed for the same reason: a list built
+    /// from installs alone would keep showing a package after a confirmed removal. Rows come back
+    /// oldest first, so a caller can take the newest per pair.
+    ///
+    /// # Errors
+    /// Propagates SQL failures.
+    pub fn removed_items(&self) -> Result<Vec<(String, String, i64)>, StateError> {
+        let conn = self.conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT i.backend, i.package_id, o.id
+                   FROM operation_items i
+                   JOIN operations o ON o.id = i.operation_id
+                  WHERE o.kind = 'remove'
+                    AND o.status = 'succeeded'
+                    AND o.dry_run = 0
+                    AND i.action = 'remove'
+                    AND i.status = 'removed'
+                    AND i.backend IS NOT NULL
+                  ORDER BY o.id",
+            )
+            .map_err(|e| StateError::db(&self.path, e))?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(|e| StateError::db(&self.path, e))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| StateError::db(&self.path, e))?);
+        }
+        Ok(out)
+    }
+
     /// The install records for one backend and one identifier.
     ///
     /// # Errors
@@ -915,6 +956,89 @@ mod tests {
         assert_eq!(operation.items[0].status, "ambiguous");
         assert_eq!(operation.items[0].backend.as_deref(), Some("apt"));
         assert!(store.install_records().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_confirmed_removal_is_read_back_as_a_removal() {
+        // A list built from installs minus removals needs the removal side, and it must exclude
+        // failed and dry-run attempts, which changed nothing.
+        let store = store();
+        let install = store
+            .begin_operation(OperationKind::Install, Scope::User, "{}", false)
+            .unwrap();
+        store
+            .record_items(
+                install,
+                &[OperationItem {
+                    package_id: "calculator".into(),
+                    version: None,
+                    store_path: None,
+                    action: "install".into(),
+                    status: "installed".into(),
+                    detail: None,
+                    backend: Some("flatpak".into()),
+                    source: Some("flatpak".into()),
+                }],
+            )
+            .unwrap();
+        store
+            .finish_operation(install, OperationStatus::Succeeded, None)
+            .unwrap();
+
+        let remove = store
+            .begin_operation(OperationKind::Remove, Scope::User, "{}", false)
+            .unwrap();
+        store
+            .record_items(
+                remove,
+                &[OperationItem {
+                    package_id: "calculator".into(),
+                    version: None,
+                    store_path: None,
+                    action: "remove".into(),
+                    status: "removed".into(),
+                    detail: None,
+                    backend: Some("flatpak".into()),
+                    source: Some("flatpak".into()),
+                }],
+            )
+            .unwrap();
+        store
+            .finish_operation(remove, OperationStatus::Succeeded, None)
+            .unwrap();
+
+        assert_eq!(
+            store.removed_items().unwrap(),
+            vec![("flatpak".to_string(), "calculator".to_string(), remove)]
+        );
+        assert_eq!(store.install_records().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_dry_run_removal_is_not_a_removal() {
+        let store = store();
+        let id = store
+            .begin_operation(OperationKind::Remove, Scope::User, "{}", true)
+            .unwrap();
+        store
+            .record_items(
+                id,
+                &[OperationItem {
+                    package_id: "calculator".into(),
+                    version: None,
+                    store_path: None,
+                    action: "remove".into(),
+                    status: "removed".into(),
+                    detail: None,
+                    backend: Some("flatpak".into()),
+                    source: Some("flatpak".into()),
+                }],
+            )
+            .unwrap();
+        store
+            .finish_operation(id, OperationStatus::Succeeded, None)
+            .unwrap();
+        assert!(store.removed_items().unwrap().is_empty());
     }
 
     #[test]

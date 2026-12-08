@@ -526,20 +526,40 @@ let
   failed = lib.filterAttrs (_: result: !result.passed) results;
   report = builtins.toJSON results;
 
-  # One derivation per failing case, so `nix-build -A case-<name>` prints *that* case's evaluation
-  # trace. The JSON report says which case failed and why in one line; the trace is what says which
-  # option or attribute raised it, and a grader that only ever prints a JSON line is a grader
-  # nobody can debug.
-  failingCaseDerivations = lib.mapAttrs' (
-    name: _:
-    lib.nameValuePair "case-${name}" (
-      pkgs.runCommand "nexa-case-${name}" { } ''
-        echo "case ${name} failed" >&2
-        echo '${lib.escapeShellArg (builtins.toJSON results.${name})}' >&2
-        exit 1
-      ''
-    )
-  ) failed;
+  # Every case's verdict, without `tryEval`: selecting one of these *throws* with the real
+  # evaluation trace, which is the only way to learn which attribute raised inside a case.
+  # Nothing forces this attribute set as a whole; CI reads `results` first, finds the failing
+  # names, and only then evaluates those entries here.
+  caseVerdicts = lib.mapAttrs
+    (name: case: if case ? config then case.expect case.config else case.expect case.attempt)
+    (buildCases // systemCases);
+
+  results = lib.mapAttrs
+    (name: case:
+      let
+        outcome = builtins.tryEval (
+          if case ? config then case.expect case.config else case.expect case.attempt
+        );
+        # A case passes when it returns `true`; anything else is a reason, and is reported. That
+        # is what makes a red job explain itself without a rebuild and a `nix log`.
+        verdict = builtins.tryEval (
+          if !outcome.success then
+            { passed = false; detail = "the case itself threw instead of returning a verdict"; }
+          else if outcome.value == true then
+            { passed = true; detail = ""; }
+          else if builtins.isBool outcome.value then
+            { passed = false; detail = "the assertion did not hold"; }
+          else
+            { passed = false; detail = outcome.value; }
+        );
+        passed = verdict.success && verdict.value.passed;
+        detail = if verdict.success then verdict.value.detail else "the verdict could not be forced";
+      in
+      { inherit name passed detail; })
+    (buildCases // systemCases);
+
+  failed = lib.filterAttrs (_: result: !result.passed) results;
+  report = builtins.toJSON results;
 in
 {
   # A derivation that succeeds only if every case passed.
@@ -550,7 +570,7 @@ in
     cp "$reportPath" "$out"
     if [ '${builtins.toJSON (lib.length (lib.attrNames failed))}' != "0" ]; then
       echo "failed module evaluation cases: ${builtins.toJSON (lib.attrNames failed)}" >&2
-      echo "each one has its own trace: nix-build nix/tests/module-evaluation.nix -A cases" >&2
+      echo "each one has its own trace: nix-instantiate --eval --strict nix/tests/module-evaluation.nix -A caseVerdicts.<name>" >&2
       cat "$out" >&2
       exit 1
     fi
@@ -559,10 +579,8 @@ in
   # The raw verdicts, for `nix-build -A results --json`.
   inherit results;
 
-  # `nix-build -A cases` evaluates the failing cases again, each in its own derivation, so the
-  # evaluation trace that says *which* attribute threw is in the log instead of being swallowed by
-  # the `tryEval` that produced the one-line verdict.
-  cases = failingCaseDerivations;
+  # `nix-instantiate --eval --strict -A caseVerdicts.<name>` re-evaluates one case with its trace.
+  inherit caseVerdicts;
 
 
 }

@@ -115,10 +115,25 @@ jobs:
         if: failure()
         run: |
           set -o pipefail
-          # `-A cases` evaluates every failing case again, one derivation each, so the trace that
-          # names the offending attribute lands in the log instead of only a one-line verdict.
-          nix-build nix/tests/module-evaluation.nix -A cases --arg nixpkgs '<nixpkgs>' \
-            --no-out-link --keep-going 2>&1 | tail -n 200 | tee /tmp/cases.log || true
+          # The report gives one JSON line per case ("passed":false). The *trace* — which option
+          # or attribute raised, and from where — is only available when a case is evaluated
+          # without the `tryEval` that produced that line, so each failing case is re-evaluated
+          # here, one at a time.
+          : > /tmp/cases.log
+          # `-A results` is a plain attribute set of verdicts (no derivations, no IFD), so this
+          # does not re-run the file: it reads the same verdicts the report derivation wrote.
+          failed=$(nix-instantiate --eval --strict --json -A results \
+            ./nix/tests/module-evaluation.nix --arg nixpkgs '<nixpkgs>' \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(k for k,v in d.items() if not v["passed"]))')
+          echo "failing cases: $failed" >> /tmp/cases.log
+          for name in $failed; do
+            echo "evaluating case $name" >> /tmp/cases.log
+            nix-instantiate --eval --strict --json \
+              -A "caseVerdicts.$name" ./nix/tests/module-evaluation.nix \
+              --arg nixpkgs '<nixpkgs>' >> /tmp/cases.log 2>&1 || true
+          done
+          # Only the failing cases matter; the pass/fail split already came from the report.
+          tail -n 300 /tmp/cases.log
           bash .github/scripts/annotate.sh /tmp/cases.log "failing case trace"
 
   vm-test:

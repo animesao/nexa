@@ -177,7 +177,7 @@ fn router(facts: BackendFacts) -> Router {
     Router::from_parts(target(), facts)
 }
 
-fn request<'a>(manifest: &'a ManifestV2) -> Request<'a> {
+fn request(manifest: &ManifestV2) -> Request<'_> {
     Request {
         package: "firefox",
         manifest,

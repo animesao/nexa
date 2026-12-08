@@ -1,6 +1,7 @@
 //! The router itself, and the value it answers with.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use nexa_backend::{
     BackendFacts, Candidate, Capabilities, Capability, Preferences, Rejection, Target, evaluate,
@@ -285,16 +286,17 @@ impl Route {
             self.source.describe(),
             self.backend
         );
-        out.push_str(&format!("  package     {}\n", self.identifier));
+        let _ = writeln!(out, "  package     {}", self.identifier);
         if !self.capabilities.is_empty() {
-            out.push_str(&format!(
-                "  needs       {}\n",
+            let _ = writeln!(
+                out,
+                "  needs       {}",
                 self.capabilities
                     .iter()
                     .map(|capability| capability.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
-            ));
+            );
         }
         if self.needs_privilege {
             out.push_str("  privilege   root, or an elevator Nexa will not use on its own\n");
@@ -304,11 +306,11 @@ impl Route {
         } else {
             out.push_str("  rejected:\n");
             for row in &self.rejected {
-                out.push_str(&format!("    {}: {}\n", row.variant, row.reason));
+                let _ = writeln!(out, "    {}: {}", row.variant, row.reason);
             }
         }
         for message in &self.warnings.messages {
-            out.push_str(&format!("  note        {message}\n"));
+            let _ = writeln!(out, "  note        {message}");
         }
         out.trim_end().to_string()
     }
@@ -335,7 +337,6 @@ impl Decision {
     /// # Errors
     /// Never: the route was already decided. This exists so the type can be used where only the
     /// answer is wanted, and reads as a conversion rather than a `unwrap`.
-    #[must_use]
     pub fn into_route(self) -> Result<Route, RouteError> {
         Ok(self.route)
     }
@@ -448,7 +449,7 @@ impl Router {
     /// applies. The one addition is for upgrades: a manager that cannot upgrade can still install
     /// over the old version only if it can install, and saying so explicitly keeps the rejection
     /// readable.
-    fn required(&self, operation: Operation) -> Vec<Capability> {
+    fn required(operation: Operation) -> Vec<Capability> {
         needed_capabilities(operation)
     }
 
@@ -517,7 +518,9 @@ impl Router {
             }
         }
         if candidates.is_empty() {
-            let (variant, candidate) = &pairs[0];
+            let (variant, candidate) = pairs.first().ok_or_else(|| RouteError::NoVariants {
+                package: request.package.to_string(),
+            })?;
             return Err(RouteError::UnsupportedBackend {
                 package: request.package.to_string(),
                 variant: variant.name.clone(),
@@ -561,7 +564,7 @@ impl Router {
         }
 
         let preferences = self.preferences(request);
-        let needed = self.required(request.operation);
+        let needed = Self::required(request.operation);
         let evaluation = evaluate(
             &candidates,
             &self.target,
@@ -651,7 +654,7 @@ impl Router {
                 version: request.manifest.package.version.to_string(),
                 capabilities: needed,
                 available_capabilities: available.iter().collect(),
-                needs_privilege: self.needs_privilege(&chosen.backend),
+                needs_privilege: Self::needs_privilege(&chosen.backend),
                 warnings,
                 rejected,
                 order: request.rules(),
@@ -749,7 +752,7 @@ impl Router {
     }
 
     /// Whether a change through this backend will need root.
-    fn needs_privilege(&self, backend: &str) -> bool {
+    fn needs_privilege(backend: &str) -> bool {
         BackendId::parse(backend).is_some_and(|id| match id {
             BackendId::Apt
             | BackendId::Dnf
@@ -772,7 +775,7 @@ impl Router {
     #[must_use]
     pub fn alternatives(&self, request: &Request<'_>) -> Vec<RejectionRow> {
         let variants = request.manifest.all_variants();
-        let needed = self.required(request.operation);
+        let needed = Self::required(request.operation);
         let mut viable: Vec<(String, Candidate)> = Vec::new();
         let mut refused: Vec<RejectionRow> = Vec::new();
         for variant in &variants {

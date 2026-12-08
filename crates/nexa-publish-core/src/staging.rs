@@ -88,7 +88,12 @@ mod tests {
     #[test]
     fn refuses_parent_references_and_absolute_paths() {
         let root = Path::new("/repo");
-        for bad in ["../etc/passwd", "/etc/passwd", "packages/../../x", ".staging/x"] {
+        for bad in [
+            "../etc/passwd",
+            "/etc/passwd",
+            "packages/../../x",
+            ".staging/x",
+        ] {
             let error = live_path(root, "hello", bad).unwrap_err();
             assert!(
                 error.to_string().contains("not a publishable path"),

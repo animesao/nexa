@@ -24,8 +24,8 @@ pub mod validate;
 
 pub use build::{BUILD_RECORD_FILE, BuildRecord};
 pub use error::PublishError;
-pub use repo::PathSegment;
 pub use pipeline::{PublicationOutcome, PublishRequest, describe, promote, publish, resign};
 pub use record::{Publication, PublishedOutput};
+pub use repo::PathSegment;
 pub use repo::Repository;
 pub use validate::{TARGET_SYSTEMS, Validated, validate};

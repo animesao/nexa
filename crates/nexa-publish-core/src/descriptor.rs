@@ -192,7 +192,13 @@ maintainer = "Test"
 
     #[test]
     fn an_attribute_that_is_not_an_identifier_path_is_refused() {
-        for bad in ["", "hello; rm -rf /", "hello world", "1hello", "hello..world"] {
+        for bad in [
+            "",
+            "hello; rm -rf /",
+            "hello world",
+            "1hello",
+            "hello..world",
+        ] {
             let manifest = manifest(bad);
             // The manifest validator may reject some of these first; either refusal is correct.
             let rendered = render(&manifest);

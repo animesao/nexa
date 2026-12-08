@@ -172,7 +172,7 @@ impl Repository {
                 Component::Normal(_) | Component::CurDir => {}
                 Component::ParentDir => return Err(refuse("it climbs out with `..`")),
                 Component::RootDir | Component::Prefix(_) => {
-                    return Err(refuse("it has a root component"))
+                    return Err(refuse("it has a root component"));
                 }
             }
         }

@@ -158,14 +158,21 @@ fn inspect_shows_the_package_without_leaking_anything_secret() {
         repository.to_str().unwrap(),
     ]);
     output.ok();
-    assert!(output.stdout.contains("build record absent"), "{}", output.stdout);
+    assert!(
+        output.stdout.contains("build record absent"),
+        "{}",
+        output.stdout
+    );
     // The key material must never appear in a report, not even a path that names a key.
     let key_files = std::fs::read_dir(&keys)
         .unwrap()
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect::<Vec<_>>();
-    assert!(!key_files.is_empty(), "the fixture should have generated keys");
+    assert!(
+        !key_files.is_empty(),
+        "the fixture should have generated keys"
+    );
     for name in key_files {
         assert!(
             !output.stdout.contains(&name) && !output.stderr.contains(&name),
@@ -182,12 +189,16 @@ fn build_writes_a_record_that_names_the_real_store_output() {
     output.ok();
     assert!(output.stdout.contains(HELLO), "{}", output.stdout);
 
-    let record = std::fs::read_to_string(manifest.parent().unwrap().join("nexa-build.json")).unwrap();
+    let record =
+        std::fs::read_to_string(manifest.parent().unwrap().join("nexa-build.json")).unwrap();
     let value: serde_json::Value = serde_json::from_str(&record).unwrap();
     assert_eq!(value["package"], "hello");
     assert_eq!(value["outputs"][0]["store_path"], HELLO);
     assert!(
-        value["derivation"].as_str().unwrap_or_default().ends_with(".drv"),
+        value["derivation"]
+            .as_str()
+            .unwrap_or_default()
+            .ends_with(".drv"),
         "the derivation the backend reported is recorded: {value}"
     );
 }
@@ -229,7 +240,9 @@ fn publishing_refuses_a_build_of_different_manifest_bytes() {
     ]);
     output.failed();
     assert!(
-        output.stderr.contains("built from different manifest bytes"),
+        output
+            .stderr
+            .contains("built from different manifest bytes"),
         "{}",
         output.stderr
     );
@@ -262,7 +275,11 @@ fn the_whole_pipeline_publishes_something_a_client_can_sync() {
         keys.to_str().unwrap(),
     ]);
     output.ok();
-    assert!(output.stdout.contains("published hello 1.0.0"), "{}", output.stdout);
+    assert!(
+        output.stdout.contains("published hello 1.0.0"),
+        "{}",
+        output.stdout
+    );
 
     // A client: sync the repository over file:// and install from the copy.
     let fingerprint = {
@@ -303,11 +320,7 @@ fn publish_is_idempotent_and_refuses_a_changed_version() {
     // The same bytes again: a no-op, not an error.
     let second = fixture.run(&args);
     second.ok();
-    assert!(
-        second.stdout.contains("no change"),
-        "{}",
-        second.stdout
-    );
+    assert!(second.stdout.contains("no change"), "{}", second.stdout);
 
     // Different bytes under the same version: refused, and the index is untouched.
     let index_before = std::fs::read_to_string(repository.join("stable/index.json")).unwrap();
@@ -424,7 +437,14 @@ fn status_reports_build_signature_and_publication_separately() {
         .run(&["publish", "build", manifest.to_str().unwrap()])
         .ok();
     fixture
-        .run(&["publish", "sign", "--repository", repository.to_str().unwrap(), "--keys", keys.to_str().unwrap()])
+        .run(&[
+            "publish",
+            "sign",
+            "--repository",
+            repository.to_str().unwrap(),
+            "--keys",
+            keys.to_str().unwrap(),
+        ])
         .ok();
     fixture
         .run(&[

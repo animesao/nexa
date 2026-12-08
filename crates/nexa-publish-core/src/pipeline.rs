@@ -268,8 +268,8 @@ pub fn resign(
         let manifest_path = repository
             .root()
             .join(format!("packages/{id}/{version}/package.toml"));
-        let text = std::fs::read_to_string(&manifest_path)
-            .map_err(crate::error::io(&manifest_path))?;
+        let text =
+            std::fs::read_to_string(&manifest_path).map_err(crate::error::io(&manifest_path))?;
         let manifest = nexa_manifest::Manifest::from_toml_str(&text)
             .map_err(|error| PublishError::Manifest(error.to_string()))?;
         let relative = crate::descriptor::relative_path(id)?;

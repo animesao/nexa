@@ -22,7 +22,7 @@ use nexa_publish_core::pipeline::{self, PublishRequest};
 use nexa_publish_core::record::PublishedOutput;
 use nexa_publish_core::repo::Repository;
 use nexa_publish_core::validate::{TARGET_SYSTEMS, validate};
-use nexa_publish_core::{PublishError, PathSegment};
+use nexa_publish_core::{PathSegment, PublishError};
 use nexa_repository::index::{RepositoryIndex, RepositoryKind};
 use nexa_security::hash::Digest;
 use nexa_signing::keys::KeySet;
@@ -48,7 +48,10 @@ impl ManifestSource<'_> {
         let text = std::fs::read_to_string(self.manifest)
             .with_context(|| format!("cannot read {}", self.manifest.display()))?;
         let manifest = Manifest::from_toml_str(&text).map_err(|error| {
-            anyhow::anyhow!("{} is not a valid package.toml: {error}", self.manifest.display())
+            anyhow::anyhow!(
+                "{} is not a valid package.toml: {error}",
+                self.manifest.display()
+            )
         })?;
         Ok((text, manifest))
     }
@@ -107,9 +110,10 @@ pub fn validate_cmd(source: &ManifestSource<'_>, format: Format) -> Result<()> {
     let text = match std::fs::read_to_string(source.manifest) {
         Ok(text) => text,
         Err(error) => {
-            report
-                .errors
-                .push(format!("cannot read {}: {error}", source.manifest.display()));
+            report.errors.push(format!(
+                "cannot read {}: {error}",
+                source.manifest.display()
+            ));
             return fail_validation(&report, format, "cannot read the manifest");
         }
     };
@@ -234,7 +238,11 @@ fn fail_validation(report: &ValidationReport, format: Format, context: &str) -> 
 ///
 /// # Errors
 /// A manifest that does not parse.
-pub fn inspect(source: &ManifestSource<'_>, repository: Option<&Path>, format: Format) -> Result<()> {
+pub fn inspect(
+    source: &ManifestSource<'_>,
+    repository: Option<&Path>,
+    format: Format,
+) -> Result<()> {
     let (text, manifest) = source.read()?;
     let validation = validate(&manifest);
     let digest = Digest::sha256(text.as_bytes()).to_string();
@@ -403,7 +411,12 @@ pub async fn build(
     // in `nix build --json`, and guessing one would put a false figure in the publication record.
     let mut outputs = Vec::with_capacity(built.outputs.len());
     for path in &built.outputs {
-        let size = ctx.backend().realise(path).await.ok().and_then(|r| r.size_bytes);
+        let size = ctx
+            .backend()
+            .realise(path)
+            .await
+            .ok()
+            .and_then(|r| r.size_bytes);
         outputs.push(PublishedOutput {
             store_path: path.to_string(),
             nar_sha256: None,
@@ -478,7 +491,10 @@ pub fn package(source: &ManifestSource<'_>, output_dir: &Path, format: Format) -
     }
     let id = PathSegment::parse(&validated.id, &validated.id)?;
     let version = PathSegment::parse(&validated.id, &validated.version)?;
-    let destination = output_dir.join("packages").join(id.as_str()).join(version.as_str());
+    let destination = output_dir
+        .join("packages")
+        .join(id.as_str())
+        .join(version.as_str());
     std::fs::create_dir_all(&destination)
         .with_context(|| format!("cannot create {}", destination.display()))?;
 
@@ -509,8 +525,11 @@ pub fn package(source: &ManifestSource<'_>, output_dir: &Path, format: Format) -
         .join("packages")
         .join(validated.id.as_str())
         .join(nexa_publish_core::descriptor::DESCRIPTOR_FILE);
-    std::fs::write(&descriptor_path, nexa_publish_core::descriptor::render(&manifest)?)
-        .with_context(|| format!("cannot write {}", descriptor_path.display()))?;
+    std::fs::write(
+        &descriptor_path,
+        nexa_publish_core::descriptor::render(&manifest)?,
+    )
+    .with_context(|| format!("cannot write {}", descriptor_path.display()))?;
 
     if format.is_json() {
         return output::json(&serde_json::json!({
@@ -554,7 +573,10 @@ pub fn sign(repository: &Path, key_dir: &Path, format: Format) -> Result<()> {
         }));
     }
     for file in &written.files {
-        output::line(format!("signed {}", written.metadata_dir.join(file).display()));
+        output::line(format!(
+            "signed {}",
+            written.metadata_dir.join(file).display()
+        ));
     }
     Ok(())
 }
@@ -587,25 +609,24 @@ pub fn publish(
     }
     let record = load_current_build(source, &text, &validated.id)?;
 
-    let repo = if dry_run {
-        // A dry run does not need a repository to exist, but it does need to say what it would
-        // target, and a conflict check needs a real index to compare against.
-        Repository::open(repository).ok()
-    } else {
-        Some(
-            Repository::open(repository)
-                .with_context(|| format!("cannot open the repository at {}", repository.display()))?,
-        )
-    };
+    let repo =
+        if dry_run {
+            // A dry run does not need a repository to exist, but it does need to say what it would
+            // target, and a conflict check needs a real index to compare against.
+            Repository::open(repository).ok()
+        } else {
+            Some(Repository::open(repository).with_context(|| {
+                format!("cannot open the repository at {}", repository.display())
+            })?)
+        };
 
     let existing = repo
         .as_ref()
         .and_then(|repo| repo.channel_index(channel).ok())
         .and_then(|index| {
-            index
-                .packages
-                .into_iter()
-                .find(|entry| entry.id == validated.id && entry.version.to_string() == validated.version)
+            index.packages.into_iter().find(|entry| {
+                entry.id == validated.id && entry.version.to_string() == validated.version
+            })
         });
     let conflict = existing
         .as_ref()
@@ -717,8 +738,11 @@ pub fn publish(
         if outcome.changed { "" } else { "no change; " },
         outcome.metadata.targets.unwrap_or(0)
     );
-    ctx.state()
-        .finish_operation(operation, nexa_state::OperationStatus::Succeeded, Some(&summary))?;
+    ctx.state().finish_operation(
+        operation,
+        nexa_state::OperationStatus::Succeeded,
+        Some(&summary),
+    )?;
 
     if format.is_json() {
         return output::json(&serde_json::json!({
@@ -859,11 +883,7 @@ pub fn status(source: &ManifestSource<'_>, repository: &Path, format: Format) ->
         ));
         output::line(format!(
             "  published     {}",
-            if published.is_some() {
-                "yes"
-            } else {
-                "no"
-            }
+            if published.is_some() { "yes" } else { "no" }
         ));
         for entry in &channels {
             output::line(format!(
@@ -916,8 +936,9 @@ pub fn init(
     } else {
         let mut out = Vec::with_capacity(channels.len());
         for name in channels {
-            let channel = Channel::parse(name)
-                .ok_or_else(|| anyhow::anyhow!("unknown channel `{name}`; use stable, testing or edge"))?;
+            let channel = Channel::parse(name).ok_or_else(|| {
+                anyhow::anyhow!("unknown channel `{name}`; use stable, testing or edge")
+            })?;
             if out.contains(&channel) {
                 bail!("channel `{name}` was given twice");
             }

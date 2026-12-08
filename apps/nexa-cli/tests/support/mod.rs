@@ -45,10 +45,7 @@ maintainer = "Test Maintainer"
 "#;
 
 /// A build record for `text`, as `nexa publish build` writes one.
-pub fn build_record(
-    text: &str,
-    channel: nexa_manifest::Channel,
-) -> nexa_publish_core::BuildRecord {
+pub fn build_record(text: &str, channel: nexa_manifest::Channel) -> nexa_publish_core::BuildRecord {
     let manifest = nexa_manifest::Manifest::from_toml_str(text).unwrap();
     nexa_publish_core::BuildRecord::new(
         manifest.package.id.to_string(),

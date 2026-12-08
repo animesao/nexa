@@ -48,9 +48,7 @@ impl Fake {
 }
 
 fn logging(program: &str, stdout: &str) -> String {
-    format!(
-        "printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/{program}.argv\"\necho '{stdout}'"
-    )
+    format!("printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/{program}.argv\"\necho '{stdout}'")
 }
 
 #[test]
@@ -87,10 +85,18 @@ async fn install_uses_the_users_configured_remote_and_never_adds_one() {
     let argv = fake.argv_of("flatpak");
     assert_eq!(
         argv,
-        vec!["install", "--noninteractive", "flathub", "org.mozilla.firefox"]
+        vec![
+            "install",
+            "--noninteractive",
+            "flathub",
+            "org.mozilla.firefox"
+        ]
     );
     // Nothing resembling `remote-add` was ever run: enabling a remote is the user's decision.
-    assert!(!argv.iter().any(|arg| arg.contains("remote-add")), "{argv:?}");
+    assert!(
+        !argv.iter().any(|arg| arg.contains("remote-add")),
+        "{argv:?}"
+    );
 }
 
 #[tokio::test]
@@ -105,7 +111,10 @@ async fn an_install_with_no_configured_remote_explains_and_stops() {
     let request = SystemRequest::new(vec!["org.mozilla.firefox".into()], Confirmation::Confirmed);
     let error = backend.install(&request, &()).await.unwrap_err();
     let message = error.to_string();
-    assert!(matches!(error, BackendError::Unsupported { .. }), "{message}");
+    assert!(
+        matches!(error, BackendError::Unsupported { .. }),
+        "{message}"
+    );
     assert!(message.contains("will not add Flathub"), "{message}");
 }
 
@@ -140,11 +149,18 @@ async fn snap_without_snapd_is_unavailable_rather_than_broken() {
     let fake = Fake::new();
     // `snap` exists and answers, but snapd is not running: this is the normal case on many
     // distributions and must be reported as "unavailable", never as a Nexa failure.
-    fake.install("snap", "if [ \"$1\" = version ]; then echo 'snap 2.61.2'; exit 1; fi");
+    fake.install(
+        "snap",
+        "if [ \"$1\" = version ]; then echo 'snap 2.61.2'; exit 1; fi",
+    );
     let backend = SnapBackend::new().with_search_paths(fake.paths());
     let report = backend.health_check().await.expect("health");
     assert!(!report.usable);
-    assert!(report.problems[0].contains("snapd"), "{:?}", report.problems);
+    assert!(
+        report.problems[0].contains("snapd"),
+        "{:?}",
+        report.problems
+    );
 }
 
 #[tokio::test]
@@ -167,5 +183,8 @@ async fn a_missing_tool_is_reported_as_not_installed() {
     let fake = Fake::new();
     let backend = FlatpakBackend::new().with_search_paths(fake.paths());
     let error = backend.detect().await.unwrap_err();
-    assert!(matches!(error, BackendError::NotInstalled { .. }), "{error}");
+    assert!(
+        matches!(error, BackendError::NotInstalled { .. }),
+        "{error}"
+    );
 }

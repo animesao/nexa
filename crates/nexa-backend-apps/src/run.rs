@@ -78,8 +78,10 @@ impl Tool {
     /// - [`BackendError::Timeout`] if it outlives the budget.
     /// - [`BackendError::CommandFailed`] with the stderr tail on a non-zero exit.
     pub async fn run(&self, args: &[String]) -> Result<String, BackendError> {
-        let executable = Probe::which_in(&self.search_paths, &self.program)
-            .map_or_else(|| self.program.clone(), |path| path.to_string_lossy().into_owned());
+        let executable = Probe::which_in(&self.search_paths, &self.program).map_or_else(
+            || self.program.clone(),
+            |path| path.to_string_lossy().into_owned(),
+        );
         let mut command = tokio::process::Command::new(&executable);
         command
             .args(args)

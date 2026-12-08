@@ -221,7 +221,7 @@ fn fits(asset: &Asset, machine: &Machine) -> Result<ArtifactFormat, Rejection> {
         if let (Some(has), Some(needs)) = (machine.glibc_version.as_deref(), Some(needs.as_str())) {
             if version_less(has, &needs) {
                 return Err(Rejection::GlibcTooOld {
-                    needs,
+                    needs: needs.to_string(),
                     has: has.to_string(),
                 });
             }

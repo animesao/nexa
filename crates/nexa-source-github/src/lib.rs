@@ -26,9 +26,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nexa_network::{FetchResponse, Fetcher, NetworkError, Url};
 use nexa_source::{
-    Adapter, Artifact, ArtifactFormat, Candidate, PackageIdentifier, SearchPage, SearchQuery,
-    SourceCapabilities, SourceCapability, SourceDescriptor, SourceError, SourceKind, Transport,
-    TrustLevel,
+    Adapter, Artifact, ArtifactFormat, Candidate, PackageIdentifier, SourceCapabilities,
+    SourceCapability, SourceDescriptor, SourceError, SourceKind, Transport, TrustLevel,
 };
 use serde_json::Value;
 
@@ -256,7 +255,13 @@ impl Adapter for GithubSource {
                 repository.owner, repository.repo
             ))
             .await?;
-        self.candidate_from(&repository, &latest)
+        let text = String::from_utf8_lossy(&latest.body);
+        let release: Value =
+            serde_json::from_str(&text).map_err(|error| SourceError::Invalid {
+                origin: "github".into(),
+                detail: format!("the latest release was not JSON: {error}"),
+            })?;
+        self.candidate_from(&repository, &release)
     }
 
     async fn versions(&self, id: &PackageIdentifier) -> Result<Vec<Candidate>, SourceError> {

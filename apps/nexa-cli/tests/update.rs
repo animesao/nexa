@@ -106,7 +106,11 @@ fn update_is_not_upgrade() {
     history.ok();
     let rows: serde_json::Value = serde_json::from_str(&history.stdout).expect("history json");
     let recorded = rows.as_array().map_or(0, Vec::len);
-    assert_eq!(recorded, 0, "update recorded an operation: {history:?}");
+    assert_eq!(
+        recorded, 0,
+        "update recorded an operation:\n{}",
+        history.stdout
+    );
 }
 
 #[test]
@@ -133,7 +137,11 @@ fn a_source_that_fails_is_a_row_and_a_failure_exit() {
         .ok();
 
     let run = fixture.run(&["--json", "update"]);
-    assert_eq!(run.status, 1, "a failed source must exit non-zero: {run:?}");
+    assert_eq!(
+        run.status, 1,
+        "a failed source must exit non-zero:\nstdout:\n{}\nstderr:\n{}",
+        run.stdout, run.stderr
+    );
 
     let document: serde_json::Value = serde_json::from_str(&run.stdout).expect("one document");
     assert_eq!(document["ok"], false, "{document}");

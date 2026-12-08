@@ -324,13 +324,10 @@ pub async fn reconcile_recovered(
             .iter()
             .filter_map(|item| {
                 let backend = item.backend.clone()?;
-                let identifier = identifiers
-                    .iter()
-                    .find(|(package, recorded, _)| {
-                        package == &item.package_id && recorded == &backend
-                    })
-                    .map(|(_, _, identifier)| identifier.clone())
-                    .unwrap_or_else(|| item.package_id.clone());
+                let identifier = identifiers.iter().find_map(|(package, recorded, identifier)| {
+                    (package == &item.package_id && recorded == &backend).then(|| identifier.clone())
+                });
+                let identifier = identifier.unwrap_or_else(|| item.package_id.clone());
                 Some((backend, item.package_id.clone(), identifier))
             })
             .collect();

@@ -291,6 +291,20 @@ command_timeout_secs = 60
         }
     }
 
+    /// Remove `paths.registry`, so the only package source is what `nexa sync` produced.
+    pub fn without_local_registry(&self) {
+        let config = std::fs::read_to_string(&self.config).expect("read config");
+        let mut stripped = String::with_capacity(config.len());
+        for line in config.lines() {
+            if line.starts_with("registry =") {
+                continue;
+            }
+            stripped.push_str(line);
+            stripped.push('\n');
+        }
+        std::fs::write(&self.config, stripped).expect("write config");
+    }
+
     /// Rewrite the configuration file with `extra` appended.
     ///
     /// Used by tests that need a different package source (a signed repository instead of the

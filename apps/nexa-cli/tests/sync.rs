@@ -18,14 +18,7 @@ use support::Fixture;
 #[test]
 fn sync_refuses_an_unpinned_first_root_and_names_the_fingerprint() {
     let fixture = Fixture::new();
-    // Remove the local registry from the configuration: the signed repository is the source.
-    let config = std::fs::read_to_string(&fixture.config).unwrap();
-    let stripped: String = config
-        .lines()
-        .filter(|line| !line.starts_with("registry ="))
-        .map(|line| format!("{line}\n"))
-        .collect();
-    std::fs::write(&fixture.config, stripped).unwrap();
+    fixture.without_local_registry();
 
     let repo = fixture.signed_repository();
     let add = fixture.run(&[
@@ -69,13 +62,7 @@ fn sync_refuses_an_unpinned_first_root_and_names_the_fingerprint() {
 #[test]
 fn sync_with_a_pinned_fingerprint_makes_a_usable_local_copy() {
     let fixture = Fixture::new();
-    let config = std::fs::read_to_string(&fixture.config).unwrap();
-    let stripped: String = config
-        .lines()
-        .filter(|line| !line.starts_with("registry ="))
-        .map(|line| format!("{line}\n"))
-        .collect();
-    std::fs::write(&fixture.config, stripped).unwrap();
+    fixture.without_local_registry();
 
     let repo = fixture.signed_repository();
     fixture
@@ -132,13 +119,7 @@ fn sync_with_a_pinned_fingerprint_makes_a_usable_local_copy() {
 #[test]
 fn offline_reads_report_the_age_and_never_use_the_network() {
     let fixture = Fixture::new();
-    let config = std::fs::read_to_string(&fixture.config).unwrap();
-    let stripped: String = config
-        .lines()
-        .filter(|line| !line.starts_with("registry ="))
-        .map(|line| format!("{line}\n"))
-        .collect();
-    std::fs::write(&fixture.config, stripped).unwrap();
+    fixture.without_local_registry();
 
     let repo = fixture.signed_repository();
     fixture

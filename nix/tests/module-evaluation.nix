@@ -185,7 +185,7 @@ let
         # No cache configured, so no `cache = ` line at all — not a null TOML cannot represent.
         # (`use_cache = true` is a different key and must still be there.)
         assert !(lib.hasInfix "\ncache = " "\n${text}");
-        assert lib.hasInfix 'use_cache = true' text;
+        assert lib.hasInfix "use_cache = true" text;
         true;
     };
 

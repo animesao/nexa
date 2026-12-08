@@ -102,7 +102,10 @@ impl NixpkgsSource {
             .args(args)
             // Ask for JSON and nothing else: no pager, no colour, no progress on stderr that a
             // later version might merge into stdout.
-            .env("NIX_CONFIG", "extra-experimental-features = nix-command flakes")
+            .env(
+                "NIX_CONFIG",
+                "extra-experimental-features = nix-command flakes",
+            )
             .env("NO_COLOR", "1")
             .timeout(self.config.search_timeout)
     }
@@ -168,7 +171,11 @@ impl Adapter for NixpkgsSource {
             format!("^{text}"),
             "--json".to_string(),
         ]);
-        let outcome = self.runner.run(&invocation).await.map_err(|e| self.translate(e))?;
+        let outcome = self
+            .runner
+            .run(&invocation)
+            .await
+            .map_err(|e| self.translate(e))?;
         if outcome.status != 0 {
             // `nix search` exits non-zero for "no matches" on some versions and for a real problem on
             // others. An empty stdout with a message is the difference, and only one is an error.
@@ -179,10 +186,11 @@ impl Adapter for NixpkgsSource {
                 });
             }
         }
-        let entries = parse_search_json(&outcome.stdout).map_err(|detail| SourceError::Invalid {
-            origin: "nixpkgs".into(),
-            detail,
-        })?;
+        let entries =
+            parse_search_json(&outcome.stdout).map_err(|detail| SourceError::Invalid {
+                origin: "nixpkgs".into(),
+                detail,
+            })?;
         let mut candidates: Vec<Candidate> = entries
             .into_iter()
             .filter_map(|entry| self.to_candidate(entry).ok())
@@ -206,7 +214,8 @@ impl Adapter for NixpkgsSource {
              description = (p.{attribute}.meta.description or \"\"); \
              license = (p.{attribute}.meta.license.fullName or \"unknown\"); \
              platforms = (p.{attribute}.meta.platforms or []); }}",
-            self.config.flake, id.name()
+            self.config.flake,
+            id.name()
         );
         let invocation = self
             .invocation(vec![
@@ -216,7 +225,11 @@ impl Adapter for NixpkgsSource {
                 expression,
             ])
             .timeout(std::time::Duration::from_secs(120));
-        let outcome = self.runner.run(&invocation).await.map_err(|e| self.translate(e))?;
+        let outcome = self
+            .runner
+            .run(&invocation)
+            .await
+            .map_err(|e| self.translate(e))?;
         if outcome.status != 0 {
             return Err(SourceError::NotFound {
                 origin: "nixpkgs".into(),

@@ -39,8 +39,12 @@ pub fn parse_search_json(text: &str) -> Result<Vec<NixSearchEntry>, String> {
         // filter matches nothing and exits 0 on current versions.
         return Ok(Vec::new());
     }
-    let value: Value = serde_json::from_str(trimmed)
-        .map_err(|error| format!("nix search did not print JSON ({error}): {}", excerpt(trimmed)))?;
+    let value: Value = serde_json::from_str(trimmed).map_err(|error| {
+        format!(
+            "nix search did not print JSON ({error}): {}",
+            excerpt(trimmed)
+        )
+    })?;
     // 2.21+ list form.
     if let Some(results) = value.get("results").and_then(Value::as_array) {
         return Ok(results.iter().filter_map(from_result).collect());

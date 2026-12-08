@@ -40,7 +40,10 @@ impl Scripted {
     }
 
     fn asked(&self) -> Vec<Vec<String>> {
-        self.seen.lock().map(|seen| seen.clone()).unwrap_or_default()
+        self.seen
+            .lock()
+            .map(|seen| seen.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -79,7 +82,10 @@ impl Runner for Scripted {
                 timeout: Duration::from_secs(1),
             }),
             // A missing reply means the adapter called more than the test expected.
-            None => panic!("the adapter ran an unexpected command: {:?}", invocation.args),
+            None => panic!(
+                "the adapter ran an unexpected command: {:?}",
+                invocation.args
+            ),
         }
     }
 }
@@ -120,9 +126,7 @@ async fn a_search_returns_nixpkgs_candidates_with_provenance() {
     }
     assert!(page.candidates.iter().any(|c| c.id.name() == "firefox"));
     assert!(
-        page.candidates
-            .iter()
-            .any(|c| c.id.name() == "firefoxpwa"),
+        page.candidates.iter().any(|c| c.id.name() == "firefoxpwa"),
         "a prefix match is a real result, not noise to be filtered"
     );
 }

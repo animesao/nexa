@@ -287,7 +287,14 @@ mod tests {
     fn a_record_under_nexas_id_still_owns_the_backends_identifier() {
         // The ledger says "calculator", the listing says "org.gnome.Calculator". They are the same
         // package, and the verdict must be about the package, not about the spelling.
-        let records = vec![record("calculator", 7)];
+        // The helper builds an `apt` record; this is the Flatpak one, which is the case that
+        // matters: the ledger holds `calculator`, flatpak answers `org.gnome.Calculator`.
+        let records = vec![InstallRecord {
+            backend: "flatpak".into(),
+            package: "calculator".into(),
+            operation: 7,
+            finished_at: None,
+        }];
         let verdict = classify_one("flatpak", "org.gnome.Calculator", true, &records);
         assert!(verdict.may_remove_without_asking());
         assert_eq!(verdict.package(), "org.gnome.Calculator");

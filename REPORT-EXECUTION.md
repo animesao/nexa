@@ -31,7 +31,7 @@ as it is.
 | `nexa-exec` (new) | complete, 19 tests | `plan_for` → `Plan` (printable, serialisable, with `explain()` and `single_backend()`); `execute` (asks the backend before and after, concludes from the transition); `record_outcome` / `record_failure`; `OutcomeStatus::{Confirmed, NotConfirmed, Ambiguous, Failed, Planned}`. |
 | `nexa-state` (extended) | migrations 5 and 6, tests | `operation_items` gained `backend` and `source`; both status vocabularies admit `ambiguous`; `Ownership::{InstalledByNexa, External, PreviouslyInstalledNowAbsent, Unknown}`, `classify` and `classify_one`. |
 | `nexa-repository` (extended) | 3 new tests | `manifest_v2`, sharing one digest-verified reader with `manifest`. |
-| `nexa-cli` (extended) | 12 new end-to-end tests | `native.rs`: route → plan → print → privilege → execute → record, for install, upgrade and remove; `--backend`, `--variant`, `--take-over`; `history --show` reports `backend`, `source`, `dry_run`; `list` reports native installs. |
+| `nexa-cli` (extended) | 14 new end-to-end tests | `native.rs`: route → plan → print → privilege → execute → record, for install, upgrade and remove; `--backend`, `--variant`, `--take-over`; `history --show` reports `backend`, `source`, `dry_run`; `list` reports native installs; `info` reports the routed backend. |
 | `nexa-backend-native` (corrected) | capability table + tests | `rollback` withdrawn from dnf and zypper: no code path could drive one (D-043). |
 | `nexa-backend-apps` (fixed) | exec retry | `ETXTBSY` is retried instead of being reported as a broken tool. |
 
@@ -81,7 +81,10 @@ installed by the user with `flatpak` is refused and recorded as refused.
   `--backend` flag on a Nix-only package being refused, and a backend flag naming a manager this
   machine does not have.
 - `cargo test -p nexa-cli --test native` also covers `nexa list` showing a native install with its
-  backend and dropping it after a confirmed removal, and an upgrade recorded as an upgrade.
+  backend and dropping it after a confirmed removal, an upgrade recorded as an upgrade, and `nexa
+  info` naming the backend `install` would route to.
+- A bug found while adding that last one: `info` parsed manifests with the schema-1 reader, so it
+  failed outright on every package that has only managed variants. It now uses the schema-2 reader.
 - `Platforms` — the eight-distribution read-only matrix and the apt output-parsing job, all green:
   no manager claims `rollback` any more (D-043).
 

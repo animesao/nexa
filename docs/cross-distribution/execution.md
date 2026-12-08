@@ -87,6 +87,18 @@ A package a manager installed outside Nexa is deliberately **not** listed. That 
 between what Nexa manages and what is on the machine; the second question belongs to the manager's
 own tools and to `nexa backend info`.
 
+## What `nexa info` says
+
+`nexa info` reads the manifest through the schema-2 view — the same reader the router and `install`
+use — and answers the next question after "what is this package": **where would `nexa install` send
+it**. The `route` field is the router's own answer for `Operation::Install` on this machine
+(`backend (variant, identifier) via kind`), so the description and the behaviour cannot drift. A
+package that would be refused says so in the refusal's own sentence rather than failing the
+command: an unroutable package is a fact worth reading in `info`.
+
+`flake` and `attribute` are optional in the JSON because a package that installs through a manager
+has no `[build]` recipe at all.
+
 ## Flags
 
 | Flag | Where | Meaning |

@@ -60,8 +60,10 @@ list things that are implemented.
     `manifest`, so a manifest whose only variants are `native`/`flatpak`/`snap` can be read at all.
   - `nexa list` reports packages installed through a manager alongside the profile, each with the
     backend that owns it, and drops one after a confirmed removal.
+  - `nexa info` names the backend `nexa install` would route the package to, computed by the same
+    router, and reads the schema-2 view so a package with no `[build]` can be described at all.
   - Tests: 19 execution tests against scripted backends, a ledger round-trip for `ambiguous`,
-    registry tests for the schema-2 reader and for a tampered native manifest, and 12 end-to-end CLI
+    registry tests for the schema-2 reader and for a tampered native manifest, and 14 end-to-end CLI
     tests against a fake `flatpak` that keeps its own installed list — including the manager that
     exits zero and installs nothing.
 
@@ -82,6 +84,9 @@ list things that are implemented.
 - Architecture detection in the zypper/rpm listing parser is a closed list; a version like
   `128.0-1.1` was being reported as an architecture because it contains a hyphen.
 - The selector names every missing capability rather than only the first.
+- `nexa info` failed on a schema-2 manifest (`unknown field \`variants\``) because it used the
+  schema-1 reader; it now reads the same view `install` does, and `flake`/`attribute` are optional
+  in its JSON.
 - Integration-test fakes are installed by rename, eliminating an `ETXTBSY` flake.
 - `ETXTBSY` from a tool another process was writing at exec time is retried in the apps backend, as
   it already was in the native engine, rather than reported as a broken tool.

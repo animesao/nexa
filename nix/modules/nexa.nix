@@ -247,17 +247,17 @@ in
         {option}`services.nexa.package`.
       '';
     };
+  };
 
-    # Derived facts about the declaration, for `nix/tests/module-evaluation.nix`. An option rather
-    # than `_module.args`, so a plain `lib.evalModules` sees it too, and internal so it stays out
-    # of `nixos-option` and the manual.
-    _nexa = lib.mkOption {
-      type = lib.types.raw;
-      default = { };
-      internal = true;
-      visible = false;
-      description = "Facts derived from `services.nexa`, for `nix/tests/module-evaluation.nix`.";
-    };
+  # Derived facts about the declaration, for `nix/tests/module-evaluation.nix`. An option rather
+  # than `_module.args`, so a plain `lib.evalModules` sees it too, and internal so it stays out of
+  # `nixos-option` and the manual.
+  options._nexa = lib.mkOption {
+    type = lib.types.raw;
+    default = { };
+    internal = true;
+    visible = false;
+    description = "Facts derived from `services.nexa`, for `nix/tests/module-evaluation.nix`.";
   };
 
   config = lib.mkIf cfg.enable (

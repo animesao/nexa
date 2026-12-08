@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use nexa_backend::{
     BackendFacts, Candidate, Capabilities, Capability, Preferences, Rejection, Target, evaluate,
-    ordered, select,
+    ordered,
 };
 use nexa_manifest::{Manifest, Variant};
 use nexa_platform::BackendId;

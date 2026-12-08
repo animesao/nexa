@@ -230,7 +230,8 @@ fn info_says_where_the_package_would_be_installed() {
     let route = value["route"].as_str().expect("route");
     // The router's own answer, not a second table: the backend that install would pick.
     assert!(route.starts_with("flatpak "), "{route}");
-    assert!(route.contains("calculator"), "{route}");
+    // The identifier, not the Nexa id: routing says what the manager will be asked for.
+    assert!(route.contains(CALCULATOR), "{route}");
 
     // And the human output says it in words.
     let text = fixture.run(&["info", "calculator"]);

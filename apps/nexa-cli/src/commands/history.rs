@@ -46,6 +46,10 @@ pub fn run(ctx: &Context, limit: u32, show: Option<i64>, format: Format) -> Resu
                 "error": operation.error,
                 "plan": serde_json::from_str::<serde_json::Value>(&operation.plan_json)
                     .unwrap_or(serde_json::Value::Null),
+                // `backend` and `source` are what make a row attributable: without them a record
+                // that says "installed firefox" cannot be told apart from a Nix build, an `apt`
+                // package or a Flatpak, and `nexa remove` could not safely decide ownership from
+                // it. `null` means the row predates migration 5.
                 "items": operation.items.iter().map(|item| serde_json::json!({
                     "package": item.package_id,
                     "version": item.version,
@@ -53,6 +57,8 @@ pub fn run(ctx: &Context, limit: u32, show: Option<i64>, format: Format) -> Resu
                     "status": item.status,
                     "store_path": item.store_path,
                     "detail": item.detail,
+                    "backend": item.backend,
+                    "source": item.source,
                 })).collect::<Vec<_>>(),
             }));
         }
@@ -65,11 +71,12 @@ pub fn run(ctx: &Context, limit: u32, show: Option<i64>, format: Format) -> Resu
         }
         for item in &operation.items {
             output::line(format!(
-                "  {:<9} {:<24} {:<12} {}",
+                "  {:<9} {:<24} {:<12} {:<10} {}",
                 item.action,
                 item.package_id,
                 item.version.as_deref().unwrap_or("-"),
-                item.status
+                item.status,
+                item.backend.as_deref().unwrap_or("-")
             ));
         }
         return Ok(());

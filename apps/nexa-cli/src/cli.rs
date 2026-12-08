@@ -75,12 +75,22 @@ pub enum Command {
     },
 
     /// Install a package into the profile.
+    ///
+    /// A package whose manifest offers a `native`, `flatpak` or `snap` variant is installed by
+    /// that manager, after the plan is shown; anything else goes through the Nix path.
     Install {
         /// Package id.
         package: String,
         /// Show the plan without building or installing.
         #[arg(long)]
         dry_run: bool,
+        /// Use only this backend. A package that cannot be installed that way is refused, never
+        /// silently installed some other way.
+        #[arg(long, value_name = "BACKEND")]
+        backend: Option<String>,
+        /// Use only this variant, by name.
+        #[arg(long, value_name = "VARIANT")]
+        variant: Option<String>,
     },
 
     /// Remove packages from the profile.
@@ -91,6 +101,16 @@ pub enum Command {
         /// Show the plan without removing anything.
         #[arg(long)]
         dry_run: bool,
+        /// Use only this backend.
+        #[arg(long, value_name = "BACKEND")]
+        backend: Option<String>,
+        /// Use only this variant, by name.
+        #[arg(long, value_name = "VARIANT")]
+        variant: Option<String>,
+        /// Remove a package Nexa did not install. Without it, a package owned by the user's own
+        /// manager is left alone and the reason is printed.
+        #[arg(long)]
+        take_over: bool,
     },
 
     /// Upgrade a package, or everything installed.
@@ -100,6 +120,12 @@ pub enum Command {
         /// Show the plan without building or installing.
         #[arg(long)]
         dry_run: bool,
+        /// Use only this backend.
+        #[arg(long, value_name = "BACKEND")]
+        backend: Option<String>,
+        /// Use only this variant, by name.
+        #[arg(long, value_name = "VARIANT")]
+        variant: Option<String>,
     },
 
     /// List installed packages.

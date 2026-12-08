@@ -12,6 +12,7 @@ pub mod cli;
 pub mod commands;
 pub mod config;
 pub mod context;
+pub mod native;
 pub mod output;
 
 use anyhow::{Context as _, Result};
@@ -22,7 +23,7 @@ use crate::cli::{
 };
 use crate::config::{Config, PathsConfig};
 use crate::context::Context;
-use crate::output::Format;
+use crate::output::{self, Format};
 
 /// Exit code for user errors.
 ///
@@ -34,6 +35,14 @@ pub const EXIT_USER: u8 = 1;
 pub const EXIT_USAGE: u8 = 2;
 /// Exit code for internal errors.
 pub const EXIT_INTERNAL: u8 = 3;
+
+/// What detection concluded about this machine, once per command.
+///
+/// Every native path asks the same question — is this backend usable here, and may this process
+/// change the system — and asking it once keeps `install` and `remove` from disagreeing.
+fn platform_report() -> nexa_platform::PlatformReport {
+    nexa_platform::Detector::live().detect()
+}
 
 /// Run an already-parsed command line. Used by tests.
 ///
@@ -90,30 +99,113 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             channel.as_deref(),
             format,
         ),
-        Command::Install { package, dry_run } => {
-            commands::install::run(
-                &ctx,
-                Some(&package),
-                &profile,
-                commands::install::Mode::Install,
-                dry_run,
-                format,
-            )
-            .await
+        Command::Install {
+            package,
+            dry_run,
+            backend,
+            variant,
+        } => {
+            let choice = native::Choice { backend, variant };
+            // A package that offers a managed variant is performed by that manager. One that only
+            // has a build recipe keeps going to `nexa-transaction`, exactly as before: the native
+            // path is a short circuit, not a replacement, and the two never both run.
+            let managed = native::has_managed_variant(&native::manifest(&ctx, &package)?);
+            if managed {
+                let report = platform_report();
+                native::install(&ctx, &report, &package, &choice, dry_run, format).await
+            } else if choice.is_free() {
+                commands::install::run(
+                    &ctx,
+                    Some(&package),
+                    &profile,
+                    commands::install::Mode::Install,
+                    dry_run,
+                    format,
+                )
+                .await
+            } else {
+                // Asking for `--backend apt` on a Nix-only package must not quietly build it with
+                // Nix: the flags were a refusal of everything else.
+                anyhow::bail!(
+                    "`{package}` has no `native`, `flatpak` or `snap` variant, so `--backend` and \
+                     `--variant` name nothing it can be installed with"
+                )
+            }
         }
-        Command::Upgrade { package, dry_run } => {
-            commands::install::run(
-                &ctx,
-                package.as_deref(),
-                &profile,
-                commands::install::Mode::Upgrade,
-                dry_run,
-                format,
-            )
-            .await
+        Command::Upgrade {
+            package,
+            dry_run,
+            backend,
+            variant,
+        } => {
+            let choice = native::Choice { backend, variant };
+            match package.as_deref() {
+                Some(id) if !choice.is_free() => {
+                    let report = platform_report();
+                    native::upgrade(&ctx, &report, id, &choice, dry_run, format).await
+                }
+                Some(id)
+                    if native::manifest(&ctx, id)
+                        .map(|manifest| native::has_managed_variant(&manifest))
+                        .unwrap_or(false) =>
+                {
+                    let report = platform_report();
+                    native::upgrade(&ctx, &report, id, &choice, dry_run, format).await
+                }
+                _ => {
+                    commands::install::run(
+                        &ctx,
+                        package.as_deref(),
+                        &profile,
+                        commands::install::Mode::Upgrade,
+                        dry_run,
+                        format,
+                    )
+                    .await
+                }
+            }
         }
-        Command::Remove { packages, dry_run } => {
-            commands::remove::run(&ctx, &packages, &profile, dry_run, format).await
+        Command::Remove {
+            packages,
+            dry_run,
+            backend,
+            variant,
+            take_over,
+        } => {
+            let choice = native::Choice { backend, variant };
+            // One id at a time on the native path: each package is routed, classified and
+            // confirmed on its own, so a failure on the third cannot lose the first two results.
+            // A package with no managed variant belongs to the profile and is removed by the
+            // profile engine, which is why the work is split rather than merged.
+            let report = platform_report();
+            let mut managed: Vec<&String> = Vec::new();
+            let mut profile_owned: Vec<&String> = Vec::new();
+            for id in &packages {
+                let routable = native::manifest(&ctx, id)
+                    .map(|manifest| native::has_managed_variant(&manifest))
+                    .unwrap_or(false);
+                if routable || !choice.is_free() {
+                    managed.push(id);
+                } else {
+                    profile_owned.push(id);
+                }
+            }
+            for id in &managed {
+                native::remove(&ctx, &report, id, &choice, take_over, dry_run, format).await?;
+            }
+            if profile_owned.is_empty() {
+                Ok(())
+            } else if managed.is_empty() {
+                commands::remove::run(&ctx, &packages, &profile, dry_run, format).await
+            } else {
+                let rest: Vec<String> = profile_owned.iter().map(|id| (*id).clone()).collect();
+                anyhow::bail!(
+                    "{} package(s) belong to the profile and were not removed: {}; run \
+                     `nexa remove` for them on their own",
+                    rest.len(),
+                    rest.join(", ")
+                )
+            }
         }
         Command::List => commands::list::run(&ctx, &profile, format).await,
         Command::History { limit, show } => commands::history::run(&ctx, limit, show, format),

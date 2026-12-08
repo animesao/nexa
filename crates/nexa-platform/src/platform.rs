@@ -100,7 +100,10 @@ pub fn describe(
     systemd: SystemdAvailability,
 ) -> String {
     let init = if init == InitSystem::None && systemd.any() {
-        format!("{init} (systemd: {})", if systemd.system { "system" } else { "user" })
+        format!(
+            "{init} (systemd: {})",
+            if systemd.system { "system" } else { "user" }
+        )
     } else {
         init.to_string()
     };

@@ -153,7 +153,10 @@ pub fn info(name: &str, format: Format) -> Result<()> {
     }
     output::line("capabilities:");
     for capability in &detail.capabilities {
-        output::line(format!("  {:<30} {}", capability.name, capability.description));
+        output::line(format!(
+            "  {:<30} {}",
+            capability.name, capability.description
+        ));
     }
     Ok(())
 }
@@ -167,9 +170,9 @@ pub fn info(name: &str, format: Format) -> Result<()> {
 pub async fn doctor(name: Option<&str>, format: Format) -> Result<()> {
     let platform = Detector::live().detect().platform;
     let selected: Vec<BackendId> = match name {
-        Some(name) => vec![BackendId::parse(name).ok_or_else(|| {
-            anyhow::anyhow!("unknown backend `{name}`")
-        })?],
+        Some(name) => vec![
+            BackendId::parse(name).ok_or_else(|| anyhow::anyhow!("unknown backend `{name}`"))?,
+        ],
         None => platform
             .managers
             .iter()
@@ -220,7 +223,11 @@ pub async fn doctor(name: Option<&str>, format: Format) -> Result<()> {
         output::line(format!(
             "{}: {} ({})",
             report.backend,
-            if report.usable { "usable" } else { "not usable" },
+            if report.usable {
+                "usable"
+            } else {
+                "not usable"
+            },
             report.version.as_deref().unwrap_or("version unknown")
         ));
         for problem in &report.problems {

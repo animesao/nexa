@@ -214,10 +214,8 @@ mod tests {
 
     #[test]
     fn json_is_a_sorted_array_of_names() {
-        let caps = Capabilities::from_iter_caps([
-            Capability::PackageRemove,
-            Capability::PackageInstall,
-        ]);
+        let caps =
+            Capabilities::from_iter_caps([Capability::PackageRemove, Capability::PackageInstall]);
         let json = serde_json::to_string(&caps).unwrap();
         assert_eq!(json, r#"["package_install","package_remove"]"#);
         let back: Capabilities = serde_json::from_str(&json).unwrap();
@@ -243,7 +241,10 @@ mod tests {
         let caps = Capabilities::none();
         assert!(caps.is_empty());
         assert_eq!(caps.to_string(), "none");
-        assert_eq!(caps.missing(&[Capability::PackageSearch]), vec![Capability::PackageSearch]);
+        assert_eq!(
+            caps.missing(&[Capability::PackageSearch]),
+            vec![Capability::PackageSearch]
+        );
     }
 
     #[test]

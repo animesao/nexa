@@ -76,9 +76,8 @@ impl InitSystem {
             user: std::env::var_os("XDG_RUNTIME_DIR")
                 .map(|dir| std::path::Path::new(&dir).join("systemd/private").exists())
                 .unwrap_or(false)
-                || std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|value| {
-                    value.to_string_lossy().contains("systemd")
-                }),
+                || std::env::var_os("DBUS_SESSION_BUS_ADDRESS")
+                    .is_some_and(|value| value.to_string_lossy().contains("systemd")),
         }
     }
 }

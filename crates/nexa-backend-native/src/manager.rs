@@ -308,7 +308,12 @@ mod tests {
             assert!(spec_for(backend).is_some(), "{backend} has no spec");
         }
         // And nothing that is not a native manager has one.
-        for backend in [BackendId::Nix, BackendId::Flatpak, BackendId::Snap, BackendId::AppImage] {
+        for backend in [
+            BackendId::Nix,
+            BackendId::Flatpak,
+            BackendId::Snap,
+            BackendId::AppImage,
+        ] {
             assert!(spec_for(backend).is_none(), "{backend} is not native");
         }
     }
@@ -427,7 +432,11 @@ mod tests {
         for spec in ALL {
             assert!(!spec.locks.is_empty(), "{}: no lock files", spec.id);
             for lock in spec.locks {
-                assert!(lock.starts_with('/'), "{}: `{lock}` is not absolute", spec.id);
+                assert!(
+                    lock.starts_with('/'),
+                    "{}: `{lock}` is not absolute",
+                    spec.id
+                );
             }
         }
     }
@@ -436,8 +445,11 @@ mod tests {
     fn every_manager_can_upgrade_everything_without_a_package_list() {
         for spec in ALL {
             assert!(
-                !spec.upgrade_all.args.iter().any(|arg| arg.contains('@')
-                    && *arg != "@world"),
+                !spec
+                    .upgrade_all
+                    .args
+                    .iter()
+                    .any(|arg| arg.contains('@') && *arg != "@world"),
                 "{}: upgrade-all looks like it needs a name",
                 spec.id
             );

@@ -54,9 +54,11 @@ impl Layout {
             Some(dir) => PathBuf::from(dir),
             None => std::env::var_os("HOME")
                 .map(|home| PathBuf::from(home).join(".local/share"))
-                .ok_or_else(|| BackendError::Inconsistent(
-                    "cannot determine a data directory: set HOME or XDG_DATA_HOME".into(),
-                ))?,
+                .ok_or_else(|| {
+                    BackendError::Inconsistent(
+                        "cannot determine a data directory: set HOME or XDG_DATA_HOME".into(),
+                    )
+                })?,
         };
         Ok(Self::at(base))
     }
@@ -133,10 +135,7 @@ impl Store {
         }
         std::fs::create_dir_all(&self.layout.data_dir)
             .map_err(|error| BackendError::io(&self.layout.data_dir, error))?;
-        let desktop_file = self
-            .layout
-            .applications
-            .join(format!("{package}.desktop"));
+        let desktop_file = self.layout.applications.join(format!("{package}.desktop"));
         std::fs::create_dir_all(&self.layout.applications)
             .map_err(|error| BackendError::io(&self.layout.applications, error))?;
         let entry = desktop_entry(package, &file.to_string_lossy(), None);
@@ -212,10 +211,14 @@ pub fn hash_matches(declared: &str, actual: &str) -> bool {
         return true;
     }
     if let Some(hex) = declared.strip_prefix("sha256:") {
-        let actual_hex = actual
-            .strip_prefix("sha256-")
-            .and_then(|rest| std::str::from_utf8(&decode_base64(rest).ok()?).ok().map(str::to_string));
-        return actual_hex.as_deref().is_some_and(|computed| computed.eq_ignore_ascii_case(hex));
+        let actual_hex = actual.strip_prefix("sha256-").and_then(|rest| {
+            std::str::from_utf8(&decode_base64(rest).ok()?)
+                .ok()
+                .map(str::to_string)
+        });
+        return actual_hex
+            .as_deref()
+            .is_some_and(|computed| computed.eq_ignore_ascii_case(hex));
     }
     false
 }
@@ -230,15 +233,29 @@ fn base64(bytes: &[u8]) -> String {
             chunk.get(2).copied().unwrap_or(0),
         ];
         let value = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        out.push(char::from(*ALPHABET.get(((value >> 18) & 0x3F) as usize).unwrap_or(&b'A')));
-        out.push(char::from(*ALPHABET.get(((value >> 12) & 0x3F) as usize).unwrap_or(&b'A')));
+        out.push(char::from(
+            *ALPHABET
+                .get(((value >> 18) & 0x3F) as usize)
+                .unwrap_or(&b'A'),
+        ));
+        out.push(char::from(
+            *ALPHABET
+                .get(((value >> 12) & 0x3F) as usize)
+                .unwrap_or(&b'A'),
+        ));
         if chunk.len() > 1 {
-            out.push(char::from(*ALPHABET.get(((value >> 6) & 0x3F) as usize).unwrap_or(&b'A')));
+            out.push(char::from(
+                *ALPHABET
+                    .get(((value >> 6) & 0x3F) as usize)
+                    .unwrap_or(&b'A'),
+            ));
         } else {
             out.push('=');
         }
         if chunk.len() > 2 {
-            out.push(char::from(*ALPHABET.get((value & 0x3F) as usize).unwrap_or(&b'A')));
+            out.push(char::from(
+                *ALPHABET.get((value & 0x3F) as usize).unwrap_or(&b'A'),
+            ));
         } else {
             out.push('=');
         }
@@ -319,7 +336,10 @@ mod tests {
         std::fs::write(&file, b"hello nexaa").unwrap();
         let digest = digest_of(&file).unwrap();
         assert!(hash_matches(&digest, &digest));
-        assert!(!hash_matches("sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", &digest));
+        assert!(!hash_matches(
+            "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            &digest
+        ));
         // An unrecognised format is never a match.
         assert!(!hash_matches("md5:abc", &digest));
         assert!(!hash_matches("", &digest));
@@ -366,8 +386,12 @@ mod tests {
         let file = dir.path().join("app.AppImage");
         std::fs::write(&file, b"binary").unwrap();
         let digest = digest_of(&file).unwrap();
-        store.register("my-app", "https://x/y", &digest, &file).unwrap();
-        store.register("my-app", "https://x/y", &digest, &file).unwrap();
+        store
+            .register("my-app", "https://x/y", &digest, &file)
+            .unwrap();
+        store
+            .register("my-app", "https://x/y", &digest, &file)
+            .unwrap();
         assert_eq!(store.list().unwrap().len(), 1);
     }
 
@@ -378,7 +402,9 @@ mod tests {
         let file = dir.path().join("app.AppImage");
         std::fs::write(&file, b"binary").unwrap();
         let digest = digest_of(&file).unwrap();
-        let registration = store.register("my-app", "https://x/y", &digest, &file).unwrap();
+        let registration = store
+            .register("my-app", "https://x/y", &digest, &file)
+            .unwrap();
         assert!(store.unregister("my-app").unwrap());
         assert!(store.list().unwrap().is_empty());
         assert!(!registration.desktop_file.exists());
@@ -400,7 +426,11 @@ mod tests {
 
     #[test]
     fn a_desktop_entry_quotes_the_executable_path() {
-        let entry = desktop_entry("app", "/home/u/.local/share/nexa/appimages/app.AppImage", None);
+        let entry = desktop_entry(
+            "app",
+            "/home/u/.local/share/nexa/appimages/app.AppImage",
+            None,
+        );
         assert!(entry.contains("Exec=\"/home/u/.local/share/nexa/appimages/app.AppImage\" %U"));
     }
 }

@@ -18,7 +18,11 @@ use support::Fixture;
 
 fn json(fixture: &Fixture, args: &[&str]) -> Value {
     let output = fixture.run(args);
-    assert_eq!(output.status, 0, "stdout:\n{}\nstderr:\n{}", output.stdout, output.stderr);
+    assert_eq!(
+        output.status, 0,
+        "stdout:\n{}\nstderr:\n{}",
+        output.stdout, output.stderr
+    );
     serde_json::from_str(&output.stdout)
         .unwrap_or_else(|error| panic!("not JSON ({error}):\n{}", output.stdout))
 }
@@ -142,7 +146,11 @@ fn backend_info_for_an_unknown_backend_fails_with_the_known_names() {
     let fixture = Fixture::new();
     let output = fixture.run(&["backend", "info", "yum"]);
     assert_ne!(output.status, 0);
-    assert!(output.stderr.contains("unknown backend"), "{}", output.stderr);
+    assert!(
+        output.stderr.contains("unknown backend"),
+        "{}",
+        output.stderr
+    );
     assert!(output.stderr.contains("pacman"), "{}", output.stderr);
 }
 
@@ -181,7 +189,12 @@ fn doctor_includes_the_platform_and_every_backend() {
     let fixture = Fixture::new();
     let report = json(&fixture, &["doctor", "--json"]);
     assert!(report["platform"]["distribution"].is_string());
-    assert!(report["platform"]["system"].as_str().unwrap().ends_with("-linux"));
+    assert!(
+        report["platform"]["system"]
+            .as_str()
+            .unwrap()
+            .ends_with("-linux")
+    );
     assert_eq!(report["backends"].as_array().unwrap().len(), 11);
     // The pre-0.2 checks are still there: nothing was replaced to make room.
     let names: Vec<&str> = report["checks"]
@@ -190,8 +203,13 @@ fn doctor_includes_the_platform_and_every_backend() {
         .iter()
         .map(|check| check["name"].as_str().unwrap())
         .collect();
-    for expected in ["platform", "nixos", "backends", "state", "profile", "policy"] {
-        assert!(names.contains(&expected), "missing `{expected}` in {names:?}");
+    for expected in [
+        "platform", "nixos", "backends", "state", "profile", "policy",
+    ] {
+        assert!(
+            names.contains(&expected),
+            "missing `{expected}` in {names:?}"
+        );
     }
 }
 

@@ -220,14 +220,17 @@ impl Sys for LiveSys {
 /// Detect the environment kind from markers, not from the distribution name.
 fn detect_container() -> ContainerKind {
     if std::env::var_os("WSL_DISTRO_NAME").is_some()
-        || std::fs::read_to_string("/proc/version").is_ok_and(|v| v.to_lowercase().contains("microsoft"))
+        || std::fs::read_to_string("/proc/version")
+            .is_ok_and(|v| v.to_lowercase().contains("microsoft"))
     {
         return ContainerKind::Wsl;
     }
     if std::env::var_os("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").exists() {
         return ContainerKind::Flatpak;
     }
-    if std::env::var_os("SNAP").is_some() || Path::new("/snap").exists() && std::env::var_os("SNAP_NAME").is_some() {
+    if std::env::var_os("SNAP").is_some()
+        || Path::new("/snap").exists() && std::env::var_os("SNAP_NAME").is_some()
+    {
         return ContainerKind::Snap;
     }
     if Path::new("/run/.containerenv").exists() || Path::new("/.dockerenv").exists() {
@@ -300,10 +303,7 @@ impl Detector {
             has_os_release,
         };
         let notices = platform.notices();
-        PlatformReport {
-            platform,
-            notices,
-        }
+        PlatformReport { platform, notices }
     }
 }
 
@@ -389,10 +389,18 @@ mod tests {
             ..FakeSys::default()
         });
         assert_eq!(report.platform.distribution.id.as_deref(), Some("debian"));
-        assert_eq!(report.platform.architecture.userland, crate::arch::Userland::Musl);
+        assert_eq!(
+            report.platform.architecture.userland,
+            crate::arch::Userland::Musl
+        );
         assert_eq!(report.platform.architecture.triple(), "x86_64-linux-musl");
         // Debian with a musl userspace is unusual and says so, but is not an error.
-        assert!(report.notices.iter().any(|n| n.contains("no package backend")));
+        assert!(
+            report
+                .notices
+                .iter()
+                .any(|n| n.contains("no package backend"))
+        );
     }
 
     #[test]
@@ -448,7 +456,12 @@ mod tests {
             container: ContainerKind::Wsl,
             ..FakeSys::default()
         });
-        assert!(report.notices.iter().any(|n| n.contains("Windows Subsystem")));
+        assert!(
+            report
+                .notices
+                .iter()
+                .any(|n| n.contains("Windows Subsystem"))
+        );
     }
 
     #[test]
@@ -456,7 +469,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("usr/bin")).unwrap();
         let tool = root.path().join("usr/bin/apk");
-        std::fs::write(&tool, "#!/bin/sh\necho 'apk-tools 2.14.0, compiled for x86_64'\n").unwrap();
+        std::fs::write(
+            &tool,
+            "#!/bin/sh\necho 'apk-tools 2.14.0, compiled for x86_64'\n",
+        )
+        .unwrap();
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
 
@@ -466,10 +483,18 @@ mod tests {
             root: root.path().to_path_buf(),
             ..FakeSys::default()
         });
-        assert_eq!(report.platform.distribution.family, crate::distro::DistroFamily::Other);
+        assert_eq!(
+            report.platform.distribution.family,
+            crate::distro::DistroFamily::Other
+        );
         // `appimage` needs no tool, so it is always available; apk is here because the fake
         // root has one.
-        assert!(report.platform.available_managers().any(|m| m.backend == discover::BackendId::Apk));
+        assert!(
+            report
+                .platform
+                .available_managers()
+                .any(|m| m.backend == discover::BackendId::Apk)
+        );
         assert!(
             report
                 .notices
@@ -481,11 +506,20 @@ mod tests {
     #[test]
     fn an_emulated_userspace_is_reported() {
         let report = detect(FakeSys {
-            machine: if cfg!(target_arch = "aarch64") { "x86_64" } else { "aarch64" },
+            machine: if cfg!(target_arch = "aarch64") {
+                "x86_64"
+            } else {
+                "aarch64"
+            },
             ..FakeSys::default()
         });
         assert!(!report.platform.architecture.matches_build_target());
-        assert!(report.notices.iter().any(|n| n.contains("this binary was built for")));
+        assert!(
+            report
+                .notices
+                .iter()
+                .any(|n| n.contains("this binary was built for"))
+        );
     }
 
     #[test]

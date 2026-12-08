@@ -156,7 +156,9 @@ impl BackendError {
     /// Whether retrying the operation might succeed.
     #[must_use]
     pub fn is_transient(&self) -> bool {
-        matches!(self, Self::Timeout { .. } | Self::Io { .. } | Self::Busy { .. })
+        matches!(
+            self,
+            Self::Timeout { .. } | Self::Io { .. } | Self::Busy { .. }
+        )
     }
-
 }

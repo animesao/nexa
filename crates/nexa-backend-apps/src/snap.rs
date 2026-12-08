@@ -126,10 +126,7 @@ impl SystemBackend for SnapBackend {
                     "installed" => {
                         package.installed = true;
                         // `installed: 128.0 (1234) 400MB classic`
-                        package.version = value
-                            .split_whitespace()
-                            .next()
-                            .map(ToString::to_string);
+                        package.version = value.split_whitespace().next().map(ToString::to_string);
                     }
                     "publisher" => package.origin = Some(value.trim().to_string()),
                     _ => {}

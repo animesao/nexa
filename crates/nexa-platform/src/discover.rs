@@ -303,7 +303,9 @@ fn probe(spec: &Spec, root: &Path) -> Manager {
             None => missing.push(*program),
         }
     }
-    let primary_missing = missing.first().is_some_and(|name| Some(*name) == spec.programs.first().copied());
+    let primary_missing = missing
+        .first()
+        .is_some_and(|name| Some(*name) == spec.programs.first().copied());
     if primary_missing {
         return Manager {
             backend: spec.backend,
@@ -319,7 +321,12 @@ fn probe(spec: &Spec, root: &Path) -> Manager {
     if let Some(tool) = tools.get_mut(spec.version_probe) {
         match command::run(&tool.path.clone(), spec.version_args) {
             Some(outcome) if outcome.ok() => {
-                let line = outcome.stdout.lines().next().map(str::trim).map(str::to_string);
+                let line = outcome
+                    .stdout
+                    .lines()
+                    .next()
+                    .map(str::trim)
+                    .map(str::to_string);
                 tool.version = line.as_deref().and_then(version_from_output);
                 tool.reported = line;
             }
@@ -384,11 +391,7 @@ pub fn version_from_output(line: &str) -> Option<String> {
     line.split_whitespace()
         .map(|token| token.trim_start_matches(['v', 'V']))
         .find(|token| {
-            token
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_digit())
-                && token.contains('.')
+            token.chars().next().is_some_and(|c| c.is_ascii_digit()) && token.contains('.')
         })
         .map(|token| {
             token
@@ -415,13 +418,20 @@ mod tests {
             ("zypper 1.14.68", "1.14.68"),
             ("apk-tools 2.13.1, compiled for x86_64", "2.13.1"),
             ("xbps-query 0.59", "0.59"),
-            ("Portage 3.0.49 (python 3.11.6-final-0, gcc-12.2.1)", "3.0.49"),
+            (
+                "Portage 3.0.49 (python 3.11.6-final-0, gcc-12.2.1)",
+                "3.0.49",
+            ),
             ("Flatpak 1.14.4", "1.14.4"),
             ("snap 2.61.2", "2.61.2"),
             ("nix (Nix) 2.24.9", "2.24.9"),
             ("emerge 3.0", "3.0"),
         ] {
-            assert_eq!(version_from_output(line).as_deref(), Some(expected), "{line}");
+            assert_eq!(
+                version_from_output(line).as_deref(),
+                Some(expected),
+                "{line}"
+            );
         }
     }
 
@@ -437,7 +447,11 @@ mod tests {
     #[test]
     fn backend_names_round_trip() {
         for backend in BackendId::all() {
-            assert_eq!(BackendId::parse(backend.as_str()), Some(*backend), "{backend}");
+            assert_eq!(
+                BackendId::parse(backend.as_str()),
+                Some(*backend),
+                "{backend}"
+            );
         }
         assert_eq!(BackendId::parse("apt-get"), Some(BackendId::Apt));
         assert_eq!(BackendId::parse("emerge"), Some(BackendId::Portage));
@@ -512,7 +526,10 @@ mod tests {
             .find(|manager| manager.backend == BackendId::Apt)
             .unwrap();
         assert!(!apt.available());
-        assert_eq!(apt.unavailable.as_deref(), Some("`apt-get` is not installed"));
+        assert_eq!(
+            apt.unavailable.as_deref(),
+            Some("`apt-get` is not installed")
+        );
     }
 
     #[test]
@@ -528,7 +545,10 @@ mod tests {
             .iter()
             .find(|manager| manager.backend == BackendId::Apt)
             .unwrap();
-        assert!(!apt.available(), "dpkg is missing, so install/remove cannot work");
+        assert!(
+            !apt.available(),
+            "dpkg is missing, so install/remove cannot work"
+        );
         assert!(apt.unavailable.as_deref().unwrap().contains("dpkg"));
     }
 

@@ -90,7 +90,11 @@ pub fn first_line(program: &Path, args: &[&str]) -> Option<String> {
     if !probe.ok() {
         return None;
     }
-    probe.stdout.lines().next().map(|line| line.trim().to_string())
+    probe
+        .stdout
+        .lines()
+        .next()
+        .map(|line| line.trim().to_string())
 }
 
 /// A `PATH` lookup that does not execute anything, for reporting only.
@@ -108,5 +112,6 @@ pub fn lookup(name: &str) -> Option<PathBuf> {
 #[must_use]
 pub fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt as _;
-    std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    std::fs::metadata(path)
+        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
 }

@@ -60,7 +60,10 @@ impl ManagerBackend {
     }
 
     async fn listed(&self) -> Result<Vec<SystemPackage>, BackendError> {
-        let text = self.engine.run(self.spec.list_installed, &[], false).await?;
+        let text = self
+            .engine
+            .run(self.spec.list_installed, &[], false)
+            .await?;
         Ok(output::parse_listing(&text, self.spec.listing))
     }
 
@@ -114,13 +117,37 @@ macro_rules! adapter {
     };
 }
 
-adapter!(AptBackend, &crate::manager::APT, "apt and dpkg (Debian, Ubuntu, Mint, Pop!_OS, …).");
-adapter!(DnfBackend, &crate::manager::DNF, "dnf (Fedora, RHEL-compatible distributions).");
-adapter!(PacmanBackend, &crate::manager::PACMAN, "pacman (Arch, EndeavourOS, Manjaro, …).");
-adapter!(ZypperBackend, &crate::manager::ZYPPER, "zypper (openSUSE and SUSE).");
-adapter!(ApkBackend, &crate::manager::APK, "apk (Alpine Linux, postmarketOS).");
+adapter!(
+    AptBackend,
+    &crate::manager::APT,
+    "apt and dpkg (Debian, Ubuntu, Mint, Pop!_OS, …)."
+);
+adapter!(
+    DnfBackend,
+    &crate::manager::DNF,
+    "dnf (Fedora, RHEL-compatible distributions)."
+);
+adapter!(
+    PacmanBackend,
+    &crate::manager::PACMAN,
+    "pacman (Arch, EndeavourOS, Manjaro, …)."
+);
+adapter!(
+    ZypperBackend,
+    &crate::manager::ZYPPER,
+    "zypper (openSUSE and SUSE)."
+);
+adapter!(
+    ApkBackend,
+    &crate::manager::APK,
+    "apk (Alpine Linux, postmarketOS)."
+);
 adapter!(XbpsBackend, &crate::manager::XBPS, "xbps (Void Linux).");
-adapter!(PortageBackend, &crate::manager::PORTAGE, "portage/emerge (Gentoo).");
+adapter!(
+    PortageBackend,
+    &crate::manager::PORTAGE,
+    "portage/emerge (Gentoo)."
+);
 
 macro_rules! forward {
     ($name:ident) => {
@@ -393,14 +420,23 @@ mod tests {
         assert_eq!(ZypperBackend::new(EngineConfig::default()).name(), "zypper");
         assert_eq!(ApkBackend::new(EngineConfig::default()).name(), "apk");
         assert_eq!(XbpsBackend::new(EngineConfig::default()).name(), "xbps");
-        assert_eq!(PortageBackend::new(EngineConfig::default()).name(), "portage");
+        assert_eq!(
+            PortageBackend::new(EngineConfig::default()).name(),
+            "portage"
+        );
     }
 
     #[test]
     fn every_named_adapter_forwards_to_the_same_spec() {
-        assert_eq!(AptBackend::new(EngineConfig::default()).manager().spec().id, BackendId::Apt);
         assert_eq!(
-            PortageBackend::new(EngineConfig::default()).manager().spec().id,
+            AptBackend::new(EngineConfig::default()).manager().spec().id,
+            BackendId::Apt
+        );
+        assert_eq!(
+            PortageBackend::new(EngineConfig::default())
+                .manager()
+                .spec()
+                .id,
             BackendId::Portage
         );
     }
@@ -457,12 +493,12 @@ mod tests {
             },
         );
         let request = SystemRequest::new(vec!["firefox-esr".to_string()], Confirmation::Confirmed);
-        let error = backend
-            .install(&request, &())
-            .await
-            .unwrap_err();
+        let error = backend.install(&request, &()).await.unwrap_err();
         // `require` refuses first: the capability set already says install is unavailable.
-        assert!(matches!(error, BackendError::MissingCapabilities { .. }), "{error}");
+        assert!(
+            matches!(error, BackendError::MissingCapabilities { .. }),
+            "{error}"
+        );
     }
 
     #[test]

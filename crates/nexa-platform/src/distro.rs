@@ -54,10 +54,14 @@ impl DistroFamily {
             | "kali" | "devuan" | "neon" | "tuxedo" | "deepin" => Self::Debian,
             "fedora" | "rhel" | "centos" | "rocky" | "almalinux" | "ol" | "amzn" | "oracle"
             | "scientific" | "cloudlinux" => Self::Fedora,
-            "opensuse" | "opensuse-leap" | "opensuse-tumbleweed" | "suse" | "sles"
+            "opensuse"
+            | "opensuse-leap"
+            | "opensuse-tumbleweed"
+            | "suse"
+            | "sles"
             | "opensuse-slowroll" => Self::Suse,
-            "arch" | "archlinux" | "endeavouros" | "manjaro" | "garuda" | "artix"
-            | "cachyos" | "arcolinux" | "steamos" => Self::Arch,
+            "arch" | "archlinux" | "endeavouros" | "manjaro" | "garuda" | "artix" | "cachyos"
+            | "arcolinux" | "steamos" => Self::Arch,
             "alpine" | "postmarketos" => Self::Alpine,
             "void" => Self::Void,
             "gentoo" | "funtoo" | "calculate" => Self::Gentoo,
@@ -164,8 +168,7 @@ impl Distribution {
     /// Whether the machine *declares* itself to be this distribution id.
     #[must_use]
     pub fn declares(&self, id: &str) -> bool {
-        self.id.as_deref() == Some(id)
-            || self.id_like.iter().any(|token| token == id)
+        self.id.as_deref() == Some(id) || self.id_like.iter().any(|token| token == id)
     }
 
     /// Human summary, e.g. `Debian GNU/Linux 12 (bookworm)`.
@@ -247,11 +250,15 @@ mod tests {
     #[test]
     fn codename_prefers_version_codename_then_ubuntu_codename() {
         assert_eq!(
-            distro("ID=debian\nVERSION_CODENAME=bookworm\n").codename.as_deref(),
+            distro("ID=debian\nVERSION_CODENAME=bookworm\n")
+                .codename
+                .as_deref(),
             Some("bookworm")
         );
         assert_eq!(
-            distro("ID=ubuntu\nUBUNTU_CODENAME=noble\n").codename.as_deref(),
+            distro("ID=ubuntu\nUBUNTU_CODENAME=noble\n")
+                .codename
+                .as_deref(),
             Some("noble")
         );
     }

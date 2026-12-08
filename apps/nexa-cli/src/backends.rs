@@ -75,9 +75,8 @@ pub fn adapter(backend: BackendId, privileged: bool) -> Option<Box<dyn SystemBac
         BackendId::Snap => Some(Box::new(SnapBackend::new())),
         native => {
             let config = NativeBackendConfig::for_host(privileged);
-            backend_for(native, &config).map(|manager: ManagerBackend| {
-                Box::new(manager) as Box<dyn SystemBackend>
-            })
+            backend_for(native, &config)
+                .map(|manager: ManagerBackend| Box::new(manager) as Box<dyn SystemBackend>)
         }
     }
 }

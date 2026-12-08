@@ -46,8 +46,12 @@ fn parse_tab_line(line: &str) -> Option<SystemPackage> {
     Some(SystemPackage {
         name: name.to_string(),
         version: version.map(ToString::to_string),
-        architecture: rest.filter(|field| looks_like_architecture(field)).map(ToString::to_string),
-        summary: rest.filter(|field| !looks_like_architecture(field)).map(ToString::to_string),
+        architecture: rest
+            .filter(|field| looks_like_architecture(field))
+            .map(ToString::to_string),
+        summary: rest
+            .filter(|field| !looks_like_architecture(field))
+            .map(ToString::to_string),
         installed: true,
         origin: None,
     })
@@ -56,8 +60,19 @@ fn parse_tab_line(line: &str) -> Option<SystemPackage> {
 fn looks_like_architecture(field: &str) -> bool {
     matches!(
         field,
-        "amd64" | "arm64" | "i386" | "armhf" | "armel" | "ppc64el" | "s390x" | "riscv64"
-            | "x86_64" | "aarch64" | "noarch" | "all" | "any"
+        "amd64"
+            | "arm64"
+            | "i386"
+            | "armhf"
+            | "armel"
+            | "ppc64el"
+            | "s390x"
+            | "riscv64"
+            | "x86_64"
+            | "aarch64"
+            | "noarch"
+            | "all"
+            | "any"
     ) || (field.contains('-') && !field.contains(' '))
 }
 
@@ -71,10 +86,7 @@ fn parse_space_line(line: &str) -> Option<SystemPackage> {
     }
     let token = line.split_whitespace().next()?;
     let (name, version) = match token.rsplit_once('/') {
-        Some((category, name)) if !name.is_empty() => (
-            format!("{category}/{name}"),
-            None,
-        ),
+        Some((category, name)) if !name.is_empty() => (format!("{category}/{name}"), None),
         _ => split_name_version(token),
     };
     if name.is_empty() {
@@ -110,7 +122,10 @@ fn parse_delimited_line(line: &str, separator: char) -> Option<SystemPackage> {
         }
         return Some(SystemPackage {
             name: name.to_string(),
-            version: fields.next().filter(|v| !v.is_empty()).map(ToString::to_string),
+            version: fields
+                .next()
+                .filter(|v| !v.is_empty())
+                .map(ToString::to_string),
             architecture: None,
             summary: None,
             installed: true,
@@ -148,7 +163,10 @@ fn parse_delimited_line(line: &str, separator: char) -> Option<SystemPackage> {
         .skip(1)
         .find(|field| looks_like_architecture(field))
         .map(|field| (*field).to_string());
-    let origin = columns.last().filter(|field| *field != name).map(|field| (*field).to_string());
+    let origin = columns
+        .last()
+        .filter(|field| *field != name)
+        .map(|field| (*field).to_string());
     Some(SystemPackage {
         name: (*name).to_string(),
         version,
@@ -460,11 +478,13 @@ This line has no separator
         let packages = parse_apt_search(text);
         assert_eq!(packages.len(), 2);
         assert_eq!(packages[0].name, "firefox-esr");
-        assert!(packages[0]
-            .summary
-            .as_deref()
-            .unwrap()
-            .starts_with("Mozilla Firefox"));
+        assert!(
+            packages[0]
+                .summary
+                .as_deref()
+                .unwrap()
+                .starts_with("Mozilla Firefox")
+        );
     }
 
     #[test]

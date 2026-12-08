@@ -162,7 +162,11 @@ mod tests {
             "/lib/ld-linux-aarch64.so.1",
             "/lib64/ld-linux-x86-64.so.2 (0x00007f)",
         ] {
-            assert_eq!(Libc::from_interpreter(path).family, LibcFamily::Glibc, "{path}");
+            assert_eq!(
+                Libc::from_interpreter(path).family,
+                LibcFamily::Glibc,
+                "{path}"
+            );
         }
     }
 
@@ -172,7 +176,11 @@ mod tests {
             "/lib/ld-musl-x86_64.so.1",
             "/nix/store/x-musl-1.2.5/lib/ld-musl-aarch64.so.1",
         ] {
-            assert_eq!(Libc::from_interpreter(path).family, LibcFamily::Musl, "{path}");
+            assert_eq!(
+                Libc::from_interpreter(path).family,
+                LibcFamily::Musl,
+                "{path}"
+            );
         }
     }
 

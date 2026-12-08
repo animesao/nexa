@@ -396,7 +396,10 @@ mod tests {
         let engine = engine(&APT, dir.path(), true);
         let error = engine.ensure_unlocked().unwrap_err();
         assert!(matches!(error, BackendError::Busy { .. }));
-        assert!(error.to_string().contains("does not remove or bypass"), "{error}");
+        assert!(
+            error.to_string().contains("does not remove or bypass"),
+            "{error}"
+        );
         // And the lock is still there: reporting is not touching.
         assert!(lock.exists());
     }
@@ -423,7 +426,13 @@ mod tests {
         let argv = APT.install.argv(&["firefox-esr".to_string()]);
         assert_eq!(
             argv,
-            vec!["apt-get", "install", "-y", "--no-install-recommends", "firefox-esr"]
+            vec![
+                "apt-get",
+                "install",
+                "-y",
+                "--no-install-recommends",
+                "firefox-esr"
+            ]
         );
         // A package name that contains shell metacharacters stays exactly one argv element.
         let argv = APT.install.argv(&["weird;rm -rf /".to_string()]);
@@ -495,7 +504,10 @@ mod tests {
     #[test]
     fn root_rebasing_never_escapes_the_prefix() {
         let root = Root::at("/tmp/x");
-        assert_eq!(root.path("/var/lib/dpkg"), PathBuf::from("/tmp/x/var/lib/dpkg"));
+        assert_eq!(
+            root.path("/var/lib/dpkg"),
+            PathBuf::from("/tmp/x/var/lib/dpkg")
+        );
         assert_eq!(root.path(""), PathBuf::from("/tmp/x"));
         let host = Root::host();
         assert_eq!(host.path("/var/lib/dpkg"), PathBuf::from("/var/lib/dpkg"));

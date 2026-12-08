@@ -61,10 +61,16 @@ impl FakeBin {
 }
 
 fn apt_with(fake: &FakeBin) -> ManagerBackend {
-    fake.install("apt-get", &log_and_echo("apt-get", "Reading package lists..."))
-        .install("dpkg", "exit 0")
-        .install("dpkg-query", &format!("cat '{}'", dpkg_listing(fake).display()))
-        .install("apt-cache", "echo 'firefox-esr - Mozilla Firefox, ESR'");
+    fake.install(
+        "apt-get",
+        &log_and_echo("apt-get", "Reading package lists..."),
+    )
+    .install("dpkg", "exit 0")
+    .install(
+        "dpkg-query",
+        &format!("cat '{}'", dpkg_listing(fake).display()),
+    )
+    .install("apt-cache", "echo 'firefox-esr - Mozilla Firefox, ESR'");
     let config = NativeBackendConfig {
         engine: fake.config(true),
     };
@@ -83,9 +89,7 @@ fn dpkg_listing(fake: &FakeBin) -> PathBuf {
 
 /// A script body that logs its argv one-per-line and prints `message`.
 fn log_and_echo(program: &str, message: &str) -> String {
-    format!(
-        "printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/{program}.argv\"\necho '{message}'"
-    )
+    format!("printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/{program}.argv\"\necho '{message}'")
 }
 
 #[tokio::test]
@@ -121,7 +125,9 @@ async fn a_plan_never_runs_a_changing_command() {
     assert!(outcome.installed.is_empty());
     let argv = fake.argv_of("apt-get");
     assert!(argv.contains(&"--simulate".to_string()), "{argv:?}");
-    assert!(!argv.contains(&"install".to_string()) || argv.first() == Some(&"--simulate".to_string()));
+    assert!(
+        !argv.contains(&"install".to_string()) || argv.first() == Some(&"--simulate".to_string())
+    );
 }
 
 #[tokio::test]
@@ -154,10 +160,13 @@ async fn search_parses_the_managers_detached_search_command() {
 #[tokio::test]
 async fn a_failing_manager_exit_status_becomes_a_command_failure_with_stderr() {
     let fake = FakeBin::new();
-    fake.install("apt-get", "echo 'E: Unable to locate package nope' >&2; exit 100")
-        .install("dpkg", "exit 0")
-        .install("dpkg-query", "exit 0")
-        .install("apt-cache", "exit 0");
+    fake.install(
+        "apt-get",
+        "echo 'E: Unable to locate package nope' >&2; exit 100",
+    )
+    .install("dpkg", "exit 0")
+    .install("dpkg-query", "exit 0")
+    .install("apt-cache", "exit 0");
     let config = NativeBackendConfig {
         engine: fake.config(true),
     };
@@ -239,7 +248,10 @@ async fn a_manager_that_does_not_exist_is_reported_as_not_installed() {
         config,
     );
     let error = backend.detect().await.unwrap_err();
-    assert!(matches!(error, BackendError::NotInstalled { .. }), "{error}");
+    assert!(
+        matches!(error, BackendError::NotInstalled { .. }),
+        "{error}"
+    );
 }
 
 #[tokio::test]
@@ -252,17 +264,13 @@ async fn a_fake_pacman_proves_the_pacman_argv_is_the_documented_one() {
     );
     let request = SystemRequest::new(vec!["vim".to_string()], Confirmation::Confirmed);
     backend.install(&request, &()).await.expect("install");
-    assert_eq!(
-        fake.argv_of("pacman"),
-        vec!["-S", "--noconfirm", "vim"]
-    );
+    assert_eq!(fake.argv_of("pacman"), vec!["-S", "--noconfirm", "vim"]);
 }
 
 #[tokio::test]
 async fn a_tool_that_hangs_is_killed_by_the_timeout() {
     let fake = FakeBin::new();
-    fake.install("pacman", "sleep 30")
-        .install("dpkg", "exit 0");
+    fake.install("pacman", "sleep 30").install("dpkg", "exit 0");
     let mut config = native_config_with(&fake, true);
     config.timeout = std::time::Duration::from_millis(200);
     let backend = ManagerBackend::new(

@@ -13,9 +13,7 @@ use crate::manifest::{Manifest, ManifestV2, SourceKindV2, Variant};
 
 /// Backends a `native` variant may name. Unknown names are rejected rather than ignored: a typo
 /// would otherwise silently select a variant that no backend can realise.
-pub const NATIVE_BACKENDS: &[&str] = &[
-    "apt", "dnf", "pacman", "zypper", "apk", "xbps", "portage",
-];
+pub const NATIVE_BACKENDS: &[&str] = &["apt", "dnf", "pacman", "zypper", "apk", "xbps", "portage"];
 
 /// libc families a variant may require.
 pub const LIBC_FAMILIES: &[&str] = &["glibc", "musl"];
@@ -56,7 +54,12 @@ pub fn needs_variants(manifest: &Manifest) -> bool {
     manifest.schema.0 >= crate::schema::VARIANTS_SCHEMA
 }
 
-fn check_name(variant: &Variant, path: &str, seen: &mut BTreeSet<String>, out: &mut Vec<Diagnostic>) {
+fn check_name(
+    variant: &Variant,
+    path: &str,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<Diagnostic>,
+) {
     let name = variant.name.trim();
     if name.is_empty() {
         out.push(Diagnostic::error(
@@ -83,7 +86,10 @@ fn check_name(variant: &Variant, path: &str, seen: &mut BTreeSet<String>, out: &
                 format!("{path}.name"),
                 "variant names use lowercase letters, digits and '-'",
             )
-            .with_suggestion(format!("use `{}`", name.to_ascii_lowercase().replace([' ', '_'], "-"))),
+            .with_suggestion(format!(
+                "use `{}`",
+                name.to_ascii_lowercase().replace([' ', '_'], "-")
+            )),
         );
     }
     if !seen.insert(name.to_string()) {
@@ -153,14 +159,28 @@ fn check_source(variant: &Variant, index: usize, out: &mut Vec<Diagnostic>) {
             }
         }
         SourceKindV2::Nix => {
-            if variant.source.flake.as_deref().unwrap_or_default().trim().is_empty() {
+            if variant
+                .source
+                .flake
+                .as_deref()
+                .unwrap_or_default()
+                .trim()
+                .is_empty()
+            {
                 out.push(Diagnostic::error(
                     DiagnosticCode::VariantIncomplete,
                     format!("{path}.flake"),
                     "a nix variant must name a flake",
                 ));
             }
-            if variant.source.attribute.as_deref().unwrap_or_default().trim().is_empty() {
+            if variant
+                .source
+                .attribute
+                .as_deref()
+                .unwrap_or_default()
+                .trim()
+                .is_empty()
+            {
                 out.push(Diagnostic::error(
                     DiagnosticCode::VariantIncomplete,
                     format!("{path}.attribute"),
@@ -184,12 +204,21 @@ fn check_source(variant: &Variant, index: usize, out: &mut Vec<Diagnostic>) {
                     Diagnostic::error(
                         DiagnosticCode::VariantIncomplete,
                         format!("{path}.id"),
-                        format!("`{id}` is not a Flatpak application id (e.g. org.mozilla.firefox)"),
+                        format!(
+                            "`{id}` is not a Flatpak application id (e.g. org.mozilla.firefox)"
+                        ),
                     )
                     .with_suggestion("id = \"org.mozilla.firefox\""),
                 );
             }
-            if variant.source.remote.as_deref().unwrap_or_default().trim().is_empty() {
+            if variant
+                .source
+                .remote
+                .as_deref()
+                .unwrap_or_default()
+                .trim()
+                .is_empty()
+            {
                 out.push(
                     Diagnostic::warning(
                         DiagnosticCode::VariantIncomplete,
@@ -234,7 +263,14 @@ fn check_source(variant: &Variant, index: usize, out: &mut Vec<Diagnostic>) {
                     }
                 }
             }
-            if variant.source.hash.as_deref().unwrap_or_default().trim().is_empty() {
+            if variant
+                .source
+                .hash
+                .as_deref()
+                .unwrap_or_default()
+                .trim()
+                .is_empty()
+            {
                 out.push(
                     Diagnostic::error(
                         DiagnosticCode::VariantIncomplete,
@@ -249,8 +285,18 @@ fn check_source(variant: &Variant, index: usize, out: &mut Vec<Diagnostic>) {
 }
 
 fn manifest_build_missing(variant: &Variant) -> bool {
-    variant.source.flake.as_deref().unwrap_or_default().is_empty()
-        && variant.source.attribute.as_deref().unwrap_or_default().is_empty()
+    variant
+        .source
+        .flake
+        .as_deref()
+        .unwrap_or_default()
+        .is_empty()
+        && variant
+            .source
+            .attribute
+            .as_deref()
+            .unwrap_or_default()
+            .is_empty()
         && variant.name == "nexa"
 }
 
@@ -355,7 +401,9 @@ fn check_duplicates(variants: &[Variant], out: &mut Vec<Diagnostic>) {
 /// Errors among the diagnostics, if any.
 #[must_use]
 pub fn has_errors(diagnostics: &[Diagnostic]) -> bool {
-    diagnostics.iter().any(|diagnostic| diagnostic.severity == Severity::Error)
+    diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity == Severity::Error)
 }
 
 /// The schema-1 document equivalent to a schema-2 one, when one exists.
@@ -436,26 +484,26 @@ maintainer = "Test Maintainer"
 
     #[test]
     fn a_native_variant_with_a_backend_is_valid() {
-        let manifest = v2(
-            r#"
+        let manifest = v2(r#"
 [[variants]]
 name = "debian-12"
 requires = { distributions = ["debian"], backends = ["apt"] }
 source = { kind = "native", package = "firefox-esr", backend = "apt" }
-"#,
+"#);
+        assert!(
+            !has_errors(&validate_variants(&manifest)),
+            "{:?}",
+            validate_variants(&manifest)
         );
-        assert!(!has_errors(&validate_variants(&manifest)), "{:?}", validate_variants(&manifest));
     }
 
     #[test]
     fn an_unknown_native_backend_is_refused() {
-        let manifest = v2(
-            r#"
+        let manifest = v2(r#"
 [[variants]]
 name = "odd"
 source = { kind = "native", package = "firefox", backend = "yum-from-2003" }
-"#,
-        );
+"#);
         assert!(codes(&manifest).contains(&DiagnosticCode::NativeBackendUnknown));
     }
 
@@ -465,7 +513,10 @@ source = { kind = "native", package = "firefox", backend = "yum-from-2003" }
             let manifest = v2(&format!(
                 "\n[[variants]]\nname = \"x\"\nsource = {{ kind = \"native\", package = \"{package}\", backend = \"apt\" }}\n"
             ));
-            assert!(has_errors(&validate_variants(&manifest)), "{package} should be refused");
+            assert!(
+                has_errors(&validate_variants(&manifest)),
+                "{package} should be refused"
+            );
         }
     }
 
@@ -495,8 +546,7 @@ source = { kind = "native", package = "firefox", backend = "yum-from-2003" }
 
     #[test]
     fn duplicate_variant_names_and_identities_are_refused() {
-        let manifest = v2(
-            r#"
+        let manifest = v2(r#"
 [[variants]]
 name = "one"
 source = { kind = "native", package = "firefox", backend = "apt" }
@@ -504,8 +554,7 @@ source = { kind = "native", package = "firefox", backend = "apt" }
 [[variants]]
 name = "one"
 source = { kind = "native", package = "firefox", backend = "apt" }
-"#,
-        );
+"#);
         let found = codes(&manifest);
         assert!(found.contains(&DiagnosticCode::VariantDuplicateName));
         assert!(found.contains(&DiagnosticCode::VariantDuplicate));
@@ -513,14 +562,12 @@ source = { kind = "native", package = "firefox", backend = "apt" }
 
     #[test]
     fn an_unknown_libc_family_is_refused() {
-        let manifest = v2(
-            r#"
+        let manifest = v2(r#"
 [[variants]]
 name = "static"
 requires = { libc = ["uclibc"] }
 source = { kind = "native", package = "x", backend = "apk" }
-"#,
-        );
+"#);
         assert!(has_errors(&validate_variants(&manifest)));
     }
 
@@ -608,6 +655,9 @@ maintainer = "Test Maintainer"
     fn a_schema_3_manifest_fails_with_a_clear_version_error() {
         let text = HEADER.replace("schema = 2", "schema = 3");
         let error = Manifest::read_v2(&text).unwrap_err();
-        assert!(error.to_string().contains("unsupported manifest schema 3"), "{error}");
+        assert!(
+            error.to_string().contains("unsupported manifest schema 3"),
+            "{error}"
+        );
     }
 }

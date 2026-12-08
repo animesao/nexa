@@ -129,11 +129,8 @@ impl SystemBackend for FlatpakBackend {
     async fn search(&self, query: &str) -> Result<Vec<SystemPackage>, BackendError> {
         let output = self
             .tool
-            .run(&[
-                "search",
-                "--columns=application,version,description",
-                query,
-            ]).await?;
+            .run(&["search", "--columns=application,version,description", query])
+            .await?;
         let mut packages = Vec::new();
         for line in output.lines().skip(1) {
             let fields: Vec<&str> = line.split('\t').collect();
@@ -142,7 +139,10 @@ impl SystemBackend for FlatpakBackend {
             };
             packages.push(SystemPackage {
                 name: (*name).to_string(),
-                version: fields.get(1).map(|v| (*v).to_string()).filter(|v| !v.is_empty()),
+                version: fields
+                    .get(1)
+                    .map(|v| (*v).to_string())
+                    .filter(|v| !v.is_empty()),
                 architecture: None,
                 summary: fields
                     .get(2)
@@ -176,11 +176,10 @@ impl SystemBackend for FlatpakBackend {
     }
 
     async fn list_installed(&self) -> Result<Vec<SystemPackage>, BackendError> {
-        let output = self.tool.args(&[
-                "list",
-                "--columns=application,version,origin",
-                "--app",
-            ]).await?;
+        let output = self
+            .tool
+            .args(&["list", "--columns=application,version,origin", "--app"])
+            .await?;
         let mut packages = Vec::new();
         for line in output.lines().skip(1) {
             let fields: Vec<&str> = line.split('\t').collect();

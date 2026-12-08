@@ -148,7 +148,10 @@ mod tests {
     #[tokio::test]
     async fn arguments_reach_the_program_unsplit() {
         let dir = tempfile::tempdir().unwrap();
-        let path = script(&dir.path().join("bin"), "for a in \"$@\"; do echo \"[$a]\"; done");
+        let path = script(
+            &dir.path().join("bin"),
+            "for a in \"$@\"; do echo \"[$a]\"; done",
+        );
         let tool = Tool::new(path.to_string_lossy().to_string());
         let output = tool
             .run(&[

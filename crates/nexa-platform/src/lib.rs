@@ -31,7 +31,7 @@ pub use arch::{Architecture, CpuArch, Userland};
 pub use command::Probe;
 pub use detect::{Detector, Platform};
 pub use discover::{BackendId, Manager, Tool};
-pub use distro::{DistroFamily, Distribution};
+pub use distro::{Distribution, DistroFamily};
 pub use init::{InitSystem, SystemdAvailability};
 pub use libc::{Libc, LibcFamily};
 pub use os_release::OsRelease;

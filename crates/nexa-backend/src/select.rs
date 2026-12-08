@@ -462,11 +462,14 @@ fn check(
         }
     }
     if let Some(identifier) = &candidate.identifier {
-        let known = facts.present.get(&candidate.backend).is_some_and(|present| {
-            present
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case(identifier))
-        });
+        let known = facts
+            .present
+            .get(&candidate.backend)
+            .is_some_and(|present| {
+                present
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(identifier))
+            });
         // A backend that reported *nothing* at all has not been asked; only reject when the
         // backend gave a list and the identifier was not in it.
         let asked = facts
@@ -574,7 +577,12 @@ mod tests {
     }
 
     fn target() -> Target {
-        Target::new("x86_64-linux", Some("debian".into()), Some("12".into()), "glibc")
+        Target::new(
+            "x86_64-linux",
+            Some("debian".into()),
+            Some("12".into()),
+            "glibc",
+        )
     }
 
     #[test]
@@ -597,7 +605,10 @@ mod tests {
     fn a_missing_backend_is_rejected_with_the_reason_the_machine_gave() {
         let selection = select(
             "firefox",
-            &[native("fedora", "dnf", "firefox"), native("debian", "apt", "firefox-esr")],
+            &[
+                native("fedora", "dnf", "firefox"),
+                native("debian", "apt", "firefox-esr"),
+            ],
             &target(),
             &facts(),
             &[Capability::PackageInstall],
@@ -607,7 +618,10 @@ mod tests {
         assert_eq!(selection.chosen.name, "debian");
         assert_eq!(selection.rejected.len(), 1);
         let explanation = selection.rejected[0].rejection.explain();
-        assert!(explanation.contains("`dnf` is not installed"), "{explanation}");
+        assert!(
+            explanation.contains("`dnf` is not installed"),
+            "{explanation}"
+        );
     }
 
     #[test]
@@ -676,14 +690,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(selection.chosen.name, "debian");
-        assert!(matches!(selection.rejected[0].rejection, Rejection::Libc { .. }));
+        assert!(matches!(
+            selection.rejected[0].rejection,
+            Rejection::Libc { .. }
+        ));
     }
 
     #[test]
     fn a_package_the_backend_lacks_is_rejected() {
         let selection = select(
             "firefox",
-            &[native("debian", "apt", "chromium"), native("debian-esr", "apt", "firefox-esr")],
+            &[
+                native("debian", "apt", "chromium"),
+                native("debian-esr", "apt", "firefox-esr"),
+            ],
             &target(),
             &facts(),
             &[Capability::PackageInstall],
@@ -791,7 +811,10 @@ mod tests {
         )
         .unwrap();
         let explanation = selection.explain();
-        assert!(explanation.contains("chose variant `debian`"), "{explanation}");
+        assert!(
+            explanation.contains("chose variant `debian`"),
+            "{explanation}"
+        );
         assert!(explanation.contains("fedora"), "{explanation}");
         assert_eq!(selection.considered, 2);
         assert_eq!(selection.order.len(), RULES.len());
@@ -825,6 +848,9 @@ mod tests {
             &Preferences::default(),
         )
         .unwrap_err();
-        assert!(error.to_string().contains("its source names `apt`"), "{error}");
+        assert!(
+            error.to_string().contains("its source names `apt`"),
+            "{error}"
+        );
     }
 }

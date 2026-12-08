@@ -171,10 +171,7 @@ mod tests {
     fn the_json_contract_has_the_documented_top_level_fields() {
         let report = Detector::live().detect();
         let value = serde_json::to_value(&report).unwrap();
-        for field in [
-            "platform",
-            "notices",
-        ] {
+        for field in ["platform", "notices"] {
             assert!(value.get(field).is_some(), "missing `{field}`");
         }
         let platform = &value["platform"];

@@ -71,7 +71,9 @@ impl OsRelease {
     /// be reported as the distribution id.
     #[must_use]
     pub fn field(&self, key: &str) -> Option<&str> {
-        self.get(key).map(str::trim).filter(|value| !value.is_empty())
+        self.get(key)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
     }
 
     /// `ID`, lowercased.

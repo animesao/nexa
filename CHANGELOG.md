@@ -60,10 +60,13 @@ list things that are implemented.
     `manifest`, so a manifest whose only variants are `native`/`flatpak`/`snap` can be read at all.
   - `nexa list` reports packages installed through a manager alongside the profile, each with the
     backend that owns it, and drops one after a confirmed removal.
+  - An interrupted native install or removal is reconciled with the backend on the next command:
+    `succeeded` / `failed` / `ambiguous` from what the manager actually lists, never a blanket
+    `recovered`.
   - `nexa info` names the backend `nexa install` would route the package to, computed by the same
     router, and reads the schema-2 view so a package with no `[build]` can be described at all.
   - Tests: 19 execution tests against scripted backends, a ledger round-trip for `ambiguous`,
-    registry tests for the schema-2 reader and for a tampered native manifest, and 14 end-to-end CLI
+    registry tests for the schema-2 reader and for a tampered native manifest, and 15 end-to-end CLI
     tests against a fake `flatpak` that keeps its own installed list — including the manager that
     exits zero and installs nothing.
 

@@ -87,6 +87,25 @@ A package a manager installed outside Nexa is deliberately **not** listed. That 
 between what Nexa manages and what is on the machine; the second question belongs to the manager's
 own tools and to `nexa backend info`.
 
+## What happens to an interrupted operation
+
+Every command starts by closing any operation a killed process left `running`. That used to mean
+`recovered` with an apology, which is a guess: the manager may have finished, or never started. For a
+**native** install or removal the backend can still be asked, so it is — once per backend, before the
+command runs — and the row is closed with the answer:
+
+| Ledger item | Listing after the interruption | Closed as |
+|---|---|---|
+| install | present | `succeeded`, note says it was confirmed afterwards |
+| install | absent | `failed`; nothing enters the ledger |
+| remove | absent | `succeeded` |
+| remove | present | `failed` |
+| backend could not be asked | — | `recovered`, with the reason: "cannot tell" is an answer |
+
+Items that disagree close the operation `ambiguous`, never as a partial success. The comparison uses
+the identifier recorded in the plan (the ledger holds the Nexa id, the listing the manager's name) and
+the same exact-matching rule `execute` confirms with. Nix operations are still left to `nexa verify`.
+
 ## What `nexa info` says
 
 `nexa info` reads the manifest through the schema-2 view — the same reader the router and `install`

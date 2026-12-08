@@ -369,8 +369,11 @@ pub fn rebuild(ctx: &Context, apply: Apply, format: Format) -> Result<()> {
     } else {
         "reconfigured for this boot; the boot default is unchanged"
     };
-    ctx.state()
-        .finish_operation(operation, nexa_state::OperationStatus::Succeeded, Some(note))?;
+    ctx.state().finish_operation(
+        operation,
+        nexa_state::OperationStatus::Succeeded,
+        Some(note),
+    )?;
     if format.is_json() {
         return output::json(&serde_json::json!({
             "applied": true,

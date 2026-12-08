@@ -290,14 +290,15 @@ fn an_interrupted_change_is_reported_by_doctor_and_can_be_forgotten() {
     assert_eq!(forgotten.status, 0, "{}", forgotten.stderr);
     assert!(!journal.join(format!("{id}.json")).exists());
 
-    // And the diagnosis is clean afterwards.
+    // And the diagnosis is clean afterwards: no journal check is a warning any more. Levels are
+    // serialised lowercase (`ok`, `warn`, `error`), and asserting on the absence of a warning is
+    // stronger than looking for one specific "ok" line.
     let report = json(&fixture, &["doctor", "--json"]);
-    assert!(
-        !report["checks"]
-            .as_array()
-            .expect("checks")
-            .iter()
-            .any(|check| check["name"] == "journal" && check["level"] != "Ok"),
-        "{report}"
-    );
+    let noisy: Vec<&Value> = report["checks"]
+        .as_array()
+        .expect("checks")
+        .iter()
+        .filter(|check| check["name"] == "journal" && check["level"] != "ok")
+        .collect();
+    assert!(noisy.is_empty(), "journal still reports {noisy:?}");
 }

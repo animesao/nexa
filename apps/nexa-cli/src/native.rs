@@ -394,6 +394,7 @@ impl nexa_exec::SystemLister for Lister<'_> {
 }
 
 /// Progress from the manager, on stderr so stdout stays machine-readable.
+#[derive(Debug)]
 pub struct Progress;
 
 impl ProgressSink for Progress {

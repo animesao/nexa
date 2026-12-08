@@ -11,7 +11,6 @@
     clippy::indexing_slicing
 )]
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use chrono::Utc;
@@ -71,23 +70,15 @@ fn repository(root: &Path) -> Repository {
 /// A build record for `text`, as `nexa publish build` would write it.
 fn build_record(text: &str, channel: Channel) -> nexa_publish_core::BuildRecord {
     let manifest = nexa_manifest::Manifest::from_toml_str(text).unwrap();
-    nexa_publish_core::BuildRecord::new(
-        manifest.package.id.to_string(),
-        manifest.package.version.to_string(),
-        channel,
-        manifest.compatibility.systems.clone(),
-        nexa_security::hash::Digest::sha256(text.as_bytes()).to_string(),
-        "nix",
-        vec![nexa_publish_core::PublishedOutput {
-            store_path: "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-hello-1.0.0".into(),
-            nar_sha256: None,
-            size: Some(4_096),
-        }],
-        Some("/nix/store/00000000000000000000000000000000-hello.drv".into()),
-        false,
-        BTreeMap::new(),
-        Utc::now(),
-    )
+    let mut record = nexa_publish_core::BuildRecord::for_manifest(&manifest, text);
+    record.channel = channel;
+    record.outputs = vec![nexa_publish_core::PublishedOutput {
+        store_path: "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-hello-1.0.0".into(),
+        nar_sha256: None,
+        size: Some(4_096),
+    }];
+    record.derivation = Some("/nix/store/00000000000000000000000000000000-hello.drv".into());
+    record
 }
 
 fn publish_to(

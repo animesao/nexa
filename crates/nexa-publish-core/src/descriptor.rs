@@ -109,7 +109,7 @@ in
 /// # Errors
 /// [`PublishError::Refused`] for an unusable id or attribute, or I/O failure.
 pub fn write(repository: &Path, manifest: &Manifest) -> Result<String, PublishError> {
-    let relative = relative_path(&manifest.package.id.to_string())?;
+    let relative = relative_path(manifest.package.id.as_str())?;
     let path = repository.join(&relative);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(io(parent))?;

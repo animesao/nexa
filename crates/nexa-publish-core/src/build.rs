@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use nexa_manifest::Channel;
+use nexa_manifest::{Channel, Manifest};
 use nexa_security::hash::Digest;
 
 use crate::error::{PublishError, io};
@@ -60,34 +60,28 @@ pub struct BuildRecord {
 }
 
 impl BuildRecord {
-    /// Build a record for a manifest whose digest is already known.
+    /// Start a record for `manifest`, seeded from the manifest and dated now.
+    ///
+    /// Everything the manifest itself determines (id, version, channel, systems, the digest of
+    /// `manifest_text`) is filled in here, so the binding between the record and the published
+    /// bytes cannot be forgotten or hand-typed. `outputs` deliberately stays empty: the caller
+    /// records what the backend actually produced, and [`BuildRecord::load`] refuses a record
+    /// with no outputs, so a half-filled record cannot be mistaken for a build.
     #[must_use]
-    pub fn new(
-        package: impl Into<String>,
-        version: impl Into<String>,
-        channel: Channel,
-        systems: Vec<String>,
-        manifest_sha256: impl Into<String>,
-        backend: impl Into<String>,
-        outputs: Vec<PublishedOutput>,
-        derivation: Option<String>,
-        substituted: bool,
-        locked_inputs: BTreeMap<String, String>,
-        built_at: DateTime<Utc>,
-    ) -> Self {
+    pub fn for_manifest(manifest: &Manifest, manifest_text: &str) -> Self {
         Self {
             format: BUILD_RECORD_FORMAT,
-            package: package.into(),
-            version: version.into(),
-            channel,
-            systems,
-            manifest_sha256: manifest_sha256.into(),
-            backend: backend.into(),
-            derivation,
-            outputs,
-            substituted,
-            locked_inputs,
-            built_at,
+            package: manifest.package.id.to_string(),
+            version: manifest.package.version.to_string(),
+            channel: manifest.repository.channel,
+            systems: manifest.compatibility.systems.clone(),
+            manifest_sha256: Digest::sha256(manifest_text.as_bytes()).to_string(),
+            backend: manifest.build.backend.clone(),
+            derivation: None,
+            outputs: Vec::new(),
+            substituted: false,
+            locked_inputs: BTreeMap::new(),
+            built_at: Utc::now(),
         }
     }
 
@@ -188,31 +182,46 @@ mod tests {
 
     use super::*;
 
+    const MANIFEST: &str = r#"schema = 1
+
+[package]
+id = "hello"
+name = "Hello"
+version = "1.0.0"
+description = "Prints a greeting."
+license = "MIT"
+
+[compatibility]
+systems = ["x86_64-linux"]
+
+[repository]
+channel = "testing"
+
+[build]
+flake = "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7"
+attribute = "hello"
+
+[metadata]
+maintainer = "Test Maintainer"
+"#;
+
     fn record() -> BuildRecord {
-        BuildRecord::new(
-            "hello",
-            "1.0.0",
-            Channel::Testing,
-            vec!["x86_64-linux".into()],
-            Digest::sha256(b"manifest").to_string(),
-            "nix",
-            vec![PublishedOutput {
-                store_path: "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-hello-1.0.0".into(),
-                nar_sha256: None,
-                size: Some(12),
-            }],
-            None,
-            false,
-            BTreeMap::new(),
-            Utc::now(),
-        )
+        let manifest = Manifest::from_toml_str(MANIFEST).expect("valid manifest");
+        let mut record = BuildRecord::for_manifest(&manifest, MANIFEST);
+        record.channel = Channel::Testing;
+        record.outputs = vec![PublishedOutput {
+            store_path: "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-hello-1.0.0".into(),
+            nar_sha256: None,
+            size: Some(12),
+        }];
+        record
     }
 
     #[test]
     fn is_bound_to_the_manifest_bytes_it_built() {
         let record = record();
-        assert!(record.was_built_from("manifest"));
-        assert!(!record.was_built_from("manifest\n"));
+        assert!(record.was_built_from(MANIFEST));
+        assert!(!record.was_built_from(&format!("{MANIFEST}\n")));
     }
 
     #[test]

@@ -47,23 +47,15 @@ maintainer = "Test Maintainer"
 /// A build record for `text`, as `nexa publish build` writes one.
 pub fn build_record(text: &str, channel: nexa_manifest::Channel) -> nexa_publish_core::BuildRecord {
     let manifest = nexa_manifest::Manifest::from_toml_str(text).unwrap();
-    nexa_publish_core::BuildRecord::new(
-        manifest.package.id.to_string(),
-        manifest.package.version.to_string(),
-        channel,
-        manifest.compatibility.systems.clone(),
-        nexa_security::hash::Digest::sha256(text.as_bytes()).to_string(),
-        "nix",
-        vec![nexa_publish_core::PublishedOutput {
-            store_path: HELLO.to_string(),
-            nar_sha256: None,
-            size: Some(4_096),
-        }],
-        Some("/nix/store/00000000000000000000000000000000-hello.drv".to_string()),
-        false,
-        std::collections::BTreeMap::new(),
-        chrono::Utc::now(),
-    )
+    let mut record = nexa_publish_core::BuildRecord::for_manifest(&manifest, text);
+    record.channel = channel;
+    record.outputs = vec![nexa_publish_core::PublishedOutput {
+        store_path: HELLO.to_string(),
+        nar_sha256: None,
+        size: Some(4_096),
+    }];
+    record.derivation = Some("/nix/store/00000000000000000000000000000000-hello.drv".to_string());
+    record
 }
 
 /// A signed repository built for a test.

@@ -439,19 +439,11 @@ pub async fn build(
         .await
         .unwrap_or_else(|_| manifest.build.locked_inputs.clone());
 
-    let record = BuildRecord::new(
-        validated.id.clone(),
-        validated.version.clone(),
-        validated.channel,
-        validated.systems.clone(),
-        Digest::sha256(text.as_bytes()).to_string(),
-        manifest.build.backend.clone(),
-        outputs,
-        built.derivation.clone(),
-        built.substituted,
-        locked_inputs,
-        chrono::Utc::now(),
-    );
+    let mut record = BuildRecord::for_manifest(&manifest, &text);
+    record.outputs = outputs;
+    record.derivation = built.derivation.clone();
+    record.substituted = built.substituted;
+    record.locked_inputs = locked_inputs;
     let path = source.record_path();
     record.save(&path)?;
 

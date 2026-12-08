@@ -444,7 +444,7 @@ mod tests {
 [package]
 id = "firefox"
 name = "Firefox"
-version = "128.0"
+version = "128.0.0"
 description = "A web browser."
 license = "MPL-2.0"
 

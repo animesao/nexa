@@ -1,10 +1,9 @@
 # RFC-010 — NixOS integration and `nexa system`
 
-Status: accepted and implemented in part. `nexa-system`, `nix/modules/nexa.nix` and
-`nexa system status|plan|generations|rebuild|rollback` exist and are tested against a NixOS-shaped
-profile directory; a NixOS VM test is still missing, and `systemPackages` are not wired into
-`environment.systemPackages` (see D-025). User-facing documentation:
-`docs/architecture/nixos-integration.md`.
+Status: accepted and implemented. `nexa-system`, `nix/modules/nexa.nix`,
+`nexa system status|plan|generations|rebuild|rollback`, a 24-case module evaluation and a booted
+VM test exist and are green in CI (`.github/workflows/nix.yml`). User-facing documentation:
+`docs/architecture/nixos-integration.md`. Binding choices: D-024, D-025, D-027, D-028, D-029, D-030, D-031.
 
 ## Problem
 
@@ -26,72 +25,130 @@ configuration behind the user's back.
 
 ## The module (`nix/modules/nexa.nix`)
 
+This is the shape that shipped, not the sketch this RFC started from. The earlier sketch had a
+name-keyed repository list with `rootKeyId`/`channel` per entry, `confirm` flags and a `--flake`
+evaluation path; each was dropped for a reason recorded below.
+
 ```nix
 services.nexa = {
   enable = true;
 
-  # repositories whose signed metadata Nexa may use; pinned by root key id
-  repositories = [{
-    id = "official";
-    url = "https://packages.nexa.example/";
-    rootKeyId = "b7c3…";        # required: trust is configured, never assumed
-    channel = "stable";
-  }];
+  # repositories the machine may use, as id = base URL. Registered is not trusted: the root key
+  # is still pinned out-of-band with `nexa repo add --root-key`.
+  repositories.official = "https://packages.nexa.example/";
+  enabledRepositories = [ "official" ];
 
-  # packages Nexa's metadata resolves into the system profile
-  packages = [ "firefox" "git" "neovim" ];
+  # package ids, resolved to derivations through the descriptors the publisher wrote
+  systemPackages = [ "firefox" "git" "neovim" ];
 
-  cache = {
-    enable = true;             # point Nix's substituters at Nexa's binary cache
-    url = "https://cache.nexa.example/";
-  };
+  # optional extra binary cache; its signing key is deliberately NOT added
+  cache = "https://cache.nexa.example/";
+  useCache = true;
 
-  diagnostics = {
-    enable = true;             # expose `nexa system status` facts as a systemd path check
-    interval = "daily";
-  };
+  allowRebuild = false;   # `nexa system rebuild` refuses entirely while false
+  systems = [ "x86_64-linux" ];
+  diagnostics = false;    # install the CLI; requires `package`
 };
 ```
 
-Options are `mkOption` with explicit types, a `mkEnableOption`, and assertions that fail
-evaluation for contradictory settings (e.g. a repository without `rootKeyId`). The module:
+What the module does:
 
-- installs the Nexa CLI from the flake's package output;
-- writes a **single generated file** `services.nexa.configFile`
-  (`/etc/nexa/config.toml`) containing repository and channel configuration — this is Nexa's own
-  file, not NixOS's;
-- contributes the resolved store paths to `environment.systemPackages` **via Nix evaluation of
-  the flake**, so the packages are part of the system generation like any other, and rollback
-  works because NixOS rollback works;
-- optionally sets `nix.settings.substituters`/`trusted-public-keys` for the cache;
-- never writes to `configuration.nix`, never touches the bootloader, never partitions anything.
+- writes **one generated file**, `/etc/nexa/system.toml`, containing the declaration the Rust side
+  reads (`Declaration` in `nexa-system`). It is a plain file, not a store symlink, because an
+  offline machine must still be able to read it without a Nix evaluation;
+- resolves every `systemPackages` id through `<repositoryRoot>/packages/<id>/nexa-package.nix` and
+  contributes the resulting **derivations** to `environment.systemPackages` with `lib.mkAfter`, so
+  adding Nexa can never remove a package the user already listed;
+- optionally adds a substituter to `nix.settings.substituters`, also with `mkAfter`.
 
-Because packages enter `environment.systemPackages`, the *declaration* is Nix's and the
-*metadata* is Nexa's: `nixos-rebuild test` is the plan, `switch` is the apply, and the
-generation list is the rollback mechanism. Nexa does not duplicate any of it.
+What it deliberately does not do: it adds no `trusted-public-keys` entry for `cache` (a key that
+arrives with the thing it authenticates authenticates nothing), starts no service or timer, runs
+nothing as root, and never writes to `configuration.nix`.
+
+### Descriptors
+
+A descriptor is one Nix file per package id. Three forms are accepted, and the module decides
+which by reading the function's arity with `builtins.functionArgs` rather than guessing:
+
+| Form | Meaning |
+| --- | --- |
+| `{ }: { package = …; meta = { id; version; }; }` | what `nexa publish package` writes |
+| `{ pkgs }: { package = …; }` | hand-written, no flake needed |
+| `{ package = …; }` | a plain attribute set |
+
+A missing file, a descriptor with no `package` attribute, or a descriptor that does not evaluate
+is a `throw` that names the package id. A silently missing program is far worse than a failed
+evaluation. `meta.id` is not trusted for resolution: the directory name is the id.
+
+### Assertions
+
+Evaluation fails for: an enabled repository that is not declared; a repository URL that is
+neither `https://` nor `file://`; a `cache` that is not `https://`; a `systemPackages` entry that
+is not a package id (`[a-z0-9][a-z0-9-]*`, which also rules out `../` path traversal); and a
+`systems` list that does not include `pkgs.system`. `allowRebuild = true` without
+`diagnostics = true` is a warning, not an error: the declaration is still correct, there is just
+nobody to act on it.
 
 ## `nexa system` commands
 
-| Command | Guarantee |
-| --- | --- |
-| `status` | Read-only. Current generation number, build date, kernel, enabled Nexa repositories, metadata freshness. Fails if the module is not enabled. |
-| `plan` | Runs `nixos-rebuild dry-build` in a scratch `--flake` evaluation and prints what would change. **Never** builds or activates. |
-| `generations` | Real NixOS generations from the generation directory (`/nix/var/nix/profiles/system-*-link`), not from SQLite. |
-| `rebuild` | Requires `--confirm`. Runs `nixos-rebuild switch` with the generated Nexa config. Records the operation in history. |
-| `rollback` | Requires `--confirm`. Switches the system profile to an earlier real generation. |
+| Command | Reads | Writes | Requires |
+| --- | --- | --- | --- |
+| `status` | generations, declaration | nothing | – |
+| `generations` | `/nix/var/nix/profiles/system-*-link` | nothing | NixOS |
+| `plan` | declaration, verified copy, generations | nothing | a declaration |
+| `rebuild` | as `plan` | a history entry, and the system | `allowRebuild = true`, `--apply` |
+| `rollback` | as `generations` | a history entry, and the system | `allowRebuild = true`, `--apply` |
 
-Every mutating command refuses unless it can show the exact files it will touch first. `plan` is
-the default for `rebuild` when `--confirm` is absent: the command degrades to a plan and says so,
-rather than failing silently.
+`plan` is pure (`nexa_system::Plan::build`), so reviewing it cannot change the machine. `rebuild`
+without `--apply` *is* `plan`. With `--apply` it runs `nixos-rebuild switch test`; `--switch` also
+makes it the boot default. Both refuse outright when `/run/current-system/sw/bin/nixos-rebuild` is
+absent, because a reconfiguration that silently does nothing is worse than a refusal.
+
+`rollback` takes an optional generation number. With `--apply` it points the `system` profile at
+that generation with `nix-env --profile /nix/var/nix/profiles/system --set <link>` and then runs
+`nixos-rebuild switch` — because `nixos-rebuild --rollback` only steps back a single generation and
+cannot honour a named target (D-031).
+
+## What changed from the original sketch, and why
+
+- **No `rootKeyId`/`channel` per repository.** Trust is pinned by the CLI (`nexa repo add
+  --root-key`) and lives in Nexa's state, not in `configuration.nix`. Duplicating it in the
+  declaration would give two answers to "which key is trusted", which is exactly the disagreement
+  D-024 exists to prevent.
+- **No `confirm` flags.** A plan is the default and `--apply` is the consent. A second boolean that
+  essentially means the same thing is a chance for the two to disagree.
+- **No `nix flake check`, no `--flake` evaluation path.** There is no `flake.nix` in this tree
+  (D-024), and `plan` does not shell out to `nixos-rebuild dry-build`: it compares the declaration
+  against the verified repository copy, which is what Nexa actually knows.
+- **No systemd path check ("diagnostics interval").** A daily timer running as root to tell you
+  what changed is a privileged service the design does not need. `diagnostics` only installs the
+  CLI.
+- **`packages = [ "firefox" ]` became `systemPackages`**, matching the declaration field and the
+  Rust type, so the same vocabulary is used on both sides of the boundary.
+
+## Testing
+
+Three CI jobs, all against nixpkgs 24.11, all real:
+
+- `nix syntax` — every Nix file in the tree parses.
+- `nixos module evaluation` — 24 cases: 21 through `lib.evalModules` with stubbed NixOS options
+  (fast, no module list) and 3 through a full `nixpkgs.lib.nixosSystem`, so the assertions are the
+  ones a user would really hit. Each case reports `{ name, passed, detail }` as JSON, and a
+  separate step re-evaluates only the failures without `tryEval` so the trace survives.
+- `nixos VM test` — boots a machine and checks the declared package is in
+  `/run/current-system/sw/bin`, that `/etc/nexa/system.toml` has the expected keys and values, and
+  that no Nexa service runs.
+
+Two testing traps this RFC keeps as documentation of the failure: descriptors are resolved with
+`builtins.pathExists`, so a test must pass a **source path**, never an unrealised derivation's
+output (it does not exist at evaluation time); and a real NixOS system already contains packages of
+its own, so "the module added exactly one package" is the wrong assertion — membership is.
 
 ## Honest limits
 
-- System operations require root. Nexa will run them only when already root — it never escalates
-  with `sudo`, because a package manager that can prompt for a password is a social-engineering
-  target.
-- Flake and non-flake configurations are *not* both supported at first. `plan`/`rebuild`
-  evaluate via `nixos-rebuild build --flake`; a non-flake `configuration.nix` is detected and
-  reported as unsupported, rather than half-working.
-- Testing requires a NixOS VM. The module is validated with `nix eval` and `nix flake check` in
-  CI; the VM test (`tests/nixos-vm/`) covers generation creation and rollback and is marked as
-  skipped-not-passed when Nix is unavailable. A static check is never reported as a VM test.
+- No `pkgs.nexa` derivation exists, so `services.nexa.package` defaults to `null` and
+  `diagnostics = true` without it is a `throw` (D-030). The VM test asserts the CLI is absent.
+- A non-flake vs flake distinction does not arise: Nexa never evaluates a flake in the system path.
+- `systemPackages` are resolved at *evaluation* time from `<repositoryRoot>`, a local mirror. There
+  is no HTTPS fetch of descriptors during evaluation, and no per-package version pinning: the
+  descriptor is regenerated from the highest published version across channels (D-029).

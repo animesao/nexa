@@ -46,6 +46,11 @@ pub fn validate(manifest: &Manifest) -> Result<ValidationOutcome, ManifestError>
     validate_dependencies(manifest, &mut out);
     validate_build(manifest, &mut out);
     validate_metadata(manifest, &mut out);
+    // A schema-1 document has one implicit variant that is exactly its `[build]`, so this runs for
+    // both schemas and the cross-platform rules cannot drift from the build rules.
+    if crate::variants::needs_variants(manifest) {
+        out.extend(crate::variants::validate_variants(&manifest.to_v2()));
+    }
 
     if out.iter().any(Diagnostic::is_error) {
         return Err(ManifestError::Invalid { diagnostics: out });

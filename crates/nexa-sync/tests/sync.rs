@@ -51,15 +51,16 @@ impl Published {
         )
         .unwrap();
         for (version, channel) in [("1.0.0", Channel::Testing), ("1.1.0", Channel::Testing)] {
+            let text = manifest(version, channel.as_str());
+            let record = build_record(&text, channel);
             publish(
                 &keys,
                 &PublishRequest {
                     repository: &repository,
-                    manifest_text: &manifest(version, channel.as_str()),
+                    manifest_text: &text,
                     channel,
                     published_by: "test".into(),
-                    outputs: Vec::new(),
-                    derivation: None,
+                    build: &record,
                 },
                 &ExpiryPolicy::default(),
             )
@@ -90,6 +91,19 @@ impl Published {
         let signed: Signed<RootPayload> = serde_json::from_str(&text).unwrap();
         signed.signed
     }
+}
+
+/// A build record for `text`, as `nexa publish build` writes one.
+fn build_record(text: &str, channel: Channel) -> nexa_publish_core::BuildRecord {
+    let manifest = nexa_manifest::Manifest::from_toml_str(text).unwrap();
+    let mut record = nexa_publish_core::BuildRecord::for_manifest(&manifest, text);
+    record.channel = channel;
+    record.outputs = vec![nexa_publish_core::PublishedOutput {
+        store_path: "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-hello-1.0.0".into(),
+        nar_sha256: None,
+        size: Some(4_096),
+    }];
+    record
 }
 
 fn manifest(version: &str, channel: &str) -> String {
@@ -262,15 +276,16 @@ async fn a_second_sync_reuses_the_stored_root_of_trust() {
     sync(&req).await.unwrap();
 
     // Publish another version: the same root, newer targets/snapshot/timestamp.
+    let text = manifest("1.2.0", "testing");
+    let record = build_record(&text, Channel::Testing);
     publish(
         &published.keys,
         &PublishRequest {
             repository: &published.repository(),
-            manifest_text: &manifest("1.2.0", "testing"),
+            manifest_text: &text,
             channel: Channel::Testing,
             published_by: "test".into(),
-            outputs: Vec::new(),
-            derivation: None,
+            build: &record,
         },
         &ExpiryPolicy::default(),
     )

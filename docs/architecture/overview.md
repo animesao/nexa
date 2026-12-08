@@ -36,8 +36,12 @@ downward only: the CLI knows about everything, a backend knows about nothing abo
 | `nexa-security` | ed25519 signing, TUF roles, archive inspection, trust policy. | Fetching, storage, deciding what to install. |
 | `nexa-network` | HTTP client: retries, timeouts, caching headers, size limits. | Authentication, parsing. |
 | `nexa-repository` | Repository and channel index formats, verification, `LocalRegistry`, cached fetch. | Choosing a version for a user. |
-| `nexa-backend` | The `PackageBackend` trait, backend-neutral model, process runner, store-path validation. | Any Nix-specific detail. |
+| `nexa-platform` | Detecting the distribution, architecture, libc, init, privileges and installed managers; no assumptions, no writes, no root. | Running a package manager, deciding what to do. |
+| `nexa-backend` | The `PackageBackend` and `SystemBackend` traits, backend-neutral model, capabilities, process runner, store-path validation. | Any Nix-specific or manager-specific detail. |
+| `nexa-backend-native` | apt, dnf, pacman, zypper, apk, xbps, portage: argv, listing parsers, lock detection, privilege checks, the recovery journal. | Choosing between backends, reading manifests. |
+| `nexa-backend-apps` | Flatpak, Snap and AppImage as optional integrations. | Installing those tools; configuring a remote. |
 | `nexa-backend-nix` | The Nix adapter: argument vectors, output parsing, version pin. | Anything it can avoid knowing about Nix. |
+| `nexa-resolver` (variants) | Variant selection with typed rejection reasons. | Running anything. |
 | `nexa-resolver` | Channel/version selection, dependency ordering, conflict checks, reproducibility. | Building, installing. |
 | `nexa-transaction` | Ordering, build-before-apply, profile mutation, history recording. | Deciding *what* to install. |
 | `nexa-profiles` | Profile paths, status, generation bookkeeping, drift reporting. | Mutating profiles. |
@@ -47,6 +51,11 @@ downward only: the CLI knows about everything, a backend knows about nothing abo
 | `nexa-sync` | Verified synchronisation: first-use trust, update walk, staging swap, offline reads. | Deciding policy, signing, owning the schema. |
 | `nexa-system` | NixOS generations, the declarative `system.toml` model, and the plan for a rebuild. | Executing a rebuild; writing configuration. |
 | `nexa-cli` (`apps/nexa-cli`) | Argument parsing, configuration, output formatting, exit codes, command wiring. | Any decision a crate can make: it calls one library entry point per command. |
+
+Cross-distribution support adds a layer *below* the backend boundary rather than inside it:
+`nexa-platform` answers "what machine is this" (with no assumptions), and two backend families sit
+behind two different traits — `PackageBackend` for artifacts (Nix) and `SystemBackend` for a
+distribution's own manager. `docs/cross-distribution/architecture.md` covers that in full.
 
 ## The three layers that matter
 

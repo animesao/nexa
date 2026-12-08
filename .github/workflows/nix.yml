@@ -1,0 +1,165 @@
+# Nix checks: syntax, module evaluation, and (optionally) a VM boot.
+#
+# Why a separate workflow: `ci.yml` must stay fast (it runs on every push and is the gate for Rust
+# changes), while installing Nix and evaluating nixpkgs costs minutes. Splitting them means a Rust
+# change does not wait for, and a Nix change does not hide behind, the other.
+#
+# The jobs here are honest about what they check:
+#
+#   * `nix-syntax`     - the files parse and evaluate to functions/values. Seconds.
+#   * `module-eval`    - every option, assertion and the declaration file, through a real
+#                        `lib.evalModules` and a real NixOS configuration
+#                        (`nixos/modules/module-list.nix`). Minutes, no boot.
+#   * `vm-test`        - boots a NixOS machine and checks the packages are in its profile. Slow and
+#                        resource-hungry, so it runs on pushes that touch `nix/**` rather than on
+#                        every Rust change, and `workflow_dispatch` can run it on demand.
+#
+# nixpkgs comes from the `nix_path` each job sets (`nixos-24.11`). There is no `flake.nix` in this
+# tree on purpose (D-024), so nothing here pins nixpkgs by flake lock; the jobs state which channel
+# they evaluate against instead of implying a pin they do not have.
+name: Nix
+
+# The module is not in a released Nexa yet, so these are not release gates. They are still real
+# checks: the module is evaluated against a real nixpkgs on every Nix change, and a machine is
+# booted with it, and the results are reported where they can be read rather than implied.
+
+on:
+  push:
+    paths:
+      - "nix/**"
+      - ".github/workflows/nix.yml"
+  pull_request:
+    paths:
+      - "nix/**"
+      - ".github/workflows/nix.yml"
+  workflow_dispatch:
+    inputs:
+      vm:
+        description: "Also run the NixOS VM test (slow)"
+        type: boolean
+        default: false
+
+env:
+  NIX_CONFIG: |
+    experimental-features = nix-command flakes
+    accept-flake-config = false
+    always-allow-substitutes = false
+    max-jobs = auto
+
+jobs:
+  nix-syntax:
+    name: nix syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-24.11
+      - name: every file parses
+        run: |
+          set -o pipefail
+          # Tests and the example configuration are parsed too; only the example is exempt from
+          # being imported, because it names a path that exists only on a configured machine.
+          # Every error is logged and annotated: a parse failure that only says "exit code 1" is
+          # the reason this job took three attempts to become useful.
+          : > /tmp/parse.log
+          failed=0
+          for file in $(find nix -name '*.nix'); do
+            echo "parsing $file" | tee -a /tmp/parse.log
+            if ! nix-instantiate --parse "$file" > /dev/null 2>> /tmp/parse.log; then
+              echo "FAILED $file" | tee -a /tmp/parse.log
+              failed=1
+            fi
+          done
+          if [ "$failed" != "0" ]; then
+            bash .github/scripts/annotate.sh /tmp/parse.log "nix syntax"
+            exit 1
+          fi
+      - name: the module is a NixOS module, not a script
+        run: |
+          # A NixOS module is a function of `{ config, lib, pkgs, ... }`; `--parse` above proves
+          # the file parses, and this proves its shape. It is *not* an evaluation: that is the
+          # `module-eval` job, and conflating the two would be the exact mistake this split exists
+          # to avoid.
+          nix-instantiate --eval --strict -E \
+            'builtins.isFunction (import ./nix/modules/nexa.nix)'
+      - name: the test files parse
+        run: |
+          set -euo pipefail
+          for file in nix/tests/*.nix; do
+            echo "parsing $file"
+            nix-instantiate --parse "$file" > /dev/null
+          done
+
+  module-eval:
+    name: nixos module evaluation
+    runs-on: ubuntu-latest
+    needs: nix-syntax
+    # One full NixOS evaluation (system.build.toplevel) plus a dozen small ones.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-24.11
+      - name: evaluate the module against a real nixpkgs
+        run: |
+          set -o pipefail
+          nix-build nix/tests/module-evaluation.nix -A report \
+            --arg nixpkgs '<nixpkgs>' --no-out-link 2>&1 | tee /tmp/module-eval.log
+      - name: annotate module evaluation
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/module-eval.log "module evaluation"
+      - name: show the trace of each failing case
+        if: failure()
+        run: |
+          set -o pipefail
+          # The report gives one JSON line per case ("passed":false). The *trace* — which option
+          # or attribute raised, and from where — is only available when a case is evaluated
+          # without the `tryEval` that produced that line, so each failing case is re-evaluated
+          # here, one at a time.
+          : > /tmp/cases.log
+          # `-A results` is a plain attribute set of verdicts (no derivations, no IFD), so this
+          # does not re-run the file: it reads the same verdicts the report derivation wrote.
+          failed=$(nix-instantiate --eval --strict --json -A results \
+            ./nix/tests/module-evaluation.nix --arg nixpkgs '<nixpkgs>' \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(k for k,v in d.items() if not v["passed"]))')
+          echo "failing cases: $failed" >> /tmp/cases.log
+          for name in $failed; do
+            echo "evaluating case $name" >> /tmp/cases.log
+            nix-instantiate --eval --strict --json \
+              -A "caseVerdicts.$name" ./nix/tests/module-evaluation.nix \
+              --arg nixpkgs '<nixpkgs>' >> /tmp/cases.log 2>&1 || true
+          done
+          # Only the failing cases matter; the pass/fail split already came from the report.
+          tail -n 300 /tmp/cases.log
+          bash .github/scripts/annotate.sh /tmp/cases.log "failing case trace"
+
+  vm-test:
+    name: nixos VM test
+    runs-on: ubuntu-latest
+    needs: module-eval
+    timeout-minutes: 120
+    # Slow, and needs KVM. It runs on every change to the module, the VM test or this workflow —
+    # because "the test exists" and "the test has been run" are different claims, and only the
+    # second one is worth making. `workflow_dispatch` can also run it on demand with `vm: true`.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.vm)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-24.11
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: boot the machine
+        run: |
+          set -o pipefail
+          nix-build nix/tests/nexa-vm.nix --arg nixpkgs '<nixpkgs>' --no-out-link 2>&1 \
+            | tee /tmp/vm.log
+      - name: annotate vm test
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/vm.log "nixos VM test"

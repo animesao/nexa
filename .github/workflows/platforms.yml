@@ -1,0 +1,174 @@
+name: Platforms
+
+# A real machine per distribution, running the real `nexa platform` and `nexa backend doctor`.
+#
+# This is the evidence the support table cites, so nothing here mocks a manager: each job runs the
+# binary inside a container of the distribution in question and asks it what it found. Every
+# command is read-only (`platform`, `backend list`, `backend info`, `backend doctor`), so no package
+# is installed, no repository is changed and no lock is touched.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: never
+  # `-D warnings` is deliberately not set for these builds: failing the platform matrix because of
+  # a warning the crate's own lints allow would report a package-manager problem that does not
+  # exist. CI's `check-test-clippy` job owns warning strictness.
+  CARGO_INCREMENTAL: "0"
+
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: ${{ matrix.distro }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian-12
+            image: debian:12
+            backend: apt
+            install: apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates python3
+          - distro: ubuntu-24.04
+            image: ubuntu:24.04
+            backend: apt
+            install: apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates python3
+          - distro: fedora-40
+            image: fedora:40
+            backend: dnf
+            install: dnf install -y -q ca-certificates python3
+          - distro: arch
+            image: archlinux:base
+            backend: pacman
+            install: pacman -Sy --noconfirm --quiet ca-certificates python
+          - distro: opensuse-tumbleweed
+            image: opensuse/tumbleweed
+            backend: zypper
+            install: zypper --non-interactive --quiet install ca-certificates python3
+          - distro: alpine-3.20
+            image: alpine:3.20
+            backend: apk
+            install: apk add --no-cache --quiet ca-certificates python3
+          - distro: void
+            image: ghcr.io/void-linux/void-glibc-full
+            backend: xbps
+            install: xbps-install -Sy ca-certificates python3
+          - distro: gentoo-stage3
+            image: gentoo/stage3
+            backend: portage
+            # The stage3 image has Python; only ca-certificates is worth installing, and its
+            # absence must not fail the job.
+            install: (emerge --quiet --oneshot ca-certificates || true)
+    steps:
+      - uses: actions/checkout@v4
+      # A statically linked musl build, because a glibc build only runs on a machine whose glibc is
+      # at least as new as the runner's: `debian:12` and `void` are older, and Alpine has no glibc
+      # at all. The binary is built once here and mounted into each container.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: add the musl target
+        # Via `rustup target add` rather than the action's `targets:` input: the action installs
+        # the target for the toolchain it selects, and installing it separately is what makes the
+        # target's `core` findable by the subsequent build.
+        run: rustup target add x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: build static binary
+        # musl-gcc is the C compiler for the bundled SQLite and the TLS code; without it the build
+        # fails at the first C dependency rather than producing a binary that will not run.
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          AR_x86_64_unknown_linux_musl: ar
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends musl-tools file
+          cargo build -p nexa-cli --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/static.log
+          test "${PIPESTATUS[0]}" -eq 0
+          file target/x86_64-unknown-linux-musl/debug/nexa
+          # Static is the property the containers need: Alpine has no glibc, and Debian 12's is
+          # older than the runner's. `file` says "statically linked" or, for a static PIE,
+          # "static-pie linked"; either is fine, a dynamic interpreter is not.
+          file target/x86_64-unknown-linux-musl/debug/nexa | grep -Eq "statically linked|static-pie linked"
+          ! file target/x86_64-unknown-linux-musl/debug/nexa | grep -q "interpreter"
+      - name: annotate the static build
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/static.log "static build"
+      - name: probe inside ${{ matrix.distro }}
+        run: |
+          set -uo pipefail
+          docker run --rm \
+            --volume "$PWD/target/x86_64-unknown-linux-musl/debug/nexa:/usr/local/bin/nexa:ro" \
+            --volume "$PWD/.github/scripts/platform-assert.py:/usr/local/bin/platform-assert.py:ro" \
+            "${{ matrix.image }}" \
+            sh -ec '${{ matrix.install }}
+                    set -x
+                    nexa platform --json > /tmp/platform.json
+                    cat /tmp/platform.json
+                    nexa backend list --json > /tmp/backends.json
+                    nexa backend info ${{ matrix.backend }} --json | tee /tmp/info.json
+                    python3 /usr/local/bin/platform-assert.py ${{ matrix.distro }} ${{ matrix.backend }}
+                    nexa backend doctor ${{ matrix.backend }} --json | tee /tmp/doctor.json
+                    python3 -c "import json,sys; d=json.load(open(\"/tmp/doctor.json\")); sys.exit(0 if d and d[0][\"backend\"]==\"${{ matrix.backend }}\" else 1)"' \
+            2>&1 | tee /tmp/probe.log
+          status=${PIPESTATUS[0]}
+          tail -n 60 /tmp/probe.log
+          exit "$status"
+      - name: annotate the probe
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/probe.log "${{ matrix.distro }}"
+      - name: keep the reports
+        if: always()
+        run: |
+          mkdir -p reports
+          docker run --rm \
+            --volume "$PWD/target/x86_64-unknown-linux-musl/debug/nexa:/usr/local/bin/nexa:ro" \
+            "${{ matrix.image }}" \
+            sh -c 'nexa platform --json; nexa backend list --json' > "reports/${{ matrix.distro }}.txt" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: platform-report-${{ matrix.distro }}
+          path: reports/
+          if-no-files-found: warn
+
+  # The job that would run a package manager, kept in plan mode: `apt-get --simulate` needs no root
+  # and changes nothing. It drives the adapter through the fake-manager tests, which assert the
+  # exact argv and the exact exit-code handling, and then asks the real apt for its metadata to
+  # confirm the parser reads what this distribution actually prints.
+  apt:
+    name: apt (plan only, no changes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: fake-manager tests
+        run: |
+          set -o pipefail
+          cargo test -p nexa-backend-native 2>&1 | tee /tmp/managers.log
+      - name: annotate manager tests
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/managers.log "fake managers"
+      - name: read the real apt
+        run: |
+          set -euxo pipefail
+          {
+            apt-cache show bash > /tmp/bash.deb822
+            test -s /tmp/bash.deb822
+            grep -q '^Package: bash$' /tmp/bash.deb822
+            dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' > /tmp/dpkg.txt
+            test -s /tmp/dpkg.txt
+            head -3 /tmp/dpkg.txt
+            cargo run -p nexa-cli -- backend info apt --json > /tmp/apt.json
+            cat /tmp/apt.json
+            python3 .github/scripts/apt-assert.py
+          } 2>&1 | tee /tmp/apt.log
+          exit "${PIPESTATUS[0]}"
+      - name: annotate the apt probe
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/apt.log "apt probe"

@@ -21,6 +21,7 @@
 pub mod error;
 pub mod history;
 pub mod migrations;
+pub mod ownership;
 pub mod schema;
 pub mod store;
 
@@ -30,4 +31,5 @@ pub use history::{
     Scope, StoredOperation,
 };
 pub use migrations::{LATEST_SCHEMA, apply_migrations, schema_version};
+pub use ownership::{InstallRecord, Ownership, classify, classify_one};
 pub use store::StateStore;

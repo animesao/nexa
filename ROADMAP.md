@@ -59,12 +59,67 @@ TUF verification, `nexa-signing` (keys, chain assembly, rotation plans, atomic m
 fingerprints, and the archive and policy checks. Remaining: a key rotation *ceremony* runbook for
 operators, and delegated targets.
 
-## Phase 8 - NixOS integration · in progress
+## Phase 8 - NixOS integration · done
 `nix/modules/nexa.nix` with `services.nexa`, `nexa system status|plan|generations|rebuild|rollback`
-reading real NixOS generations. The module writes one declaration file and never edits
+reading real NixOS generations. The module writes one declaration file, never edits
 `configuration.nix`, never touches the bootloader, and requires `allowRebuild` plus `--apply` for a
-reconfiguration. Remaining: a NixOS VM test (`tests/nixos-vm`), and wiring `systemPackages` into
-`environment.systemPackages` — which D-025 currently refuses to do.
+reconfiguration.
+
+`systemPackages` reach `environment.systemPackages` through descriptors the publisher writes
+(`packages/<id>/nexa-package.nix`, D-029), which is resolution at evaluation time, not configuration
+generation — D-025 still holds. Checked in CI by 24 module-evaluation cases against nixpkgs 24.11
+(three of them through a full `nixosSystem`) and by a VM test that boots a machine and inspects the
+profile, the declaration file and the service list.
+
+## Phase 11 - Cross-distribution Linux support · done (0.2)
+
+Nexa is no longer a NixOS-only manager. The core is distribution-independent and each backend is an
+adapter:
+
+- **Detection** (`nexa-platform`): `/etc/os-release` read as a declaration, arch and libc from the
+  ELF interpreter, nine init systems plus none, root/`sudo`/`doas`, and every manager discovered by
+  probing its programs. An unknown distribution is a value, not an error; observed facts beat
+  `ID_LIKE`.
+- **A second contract** (`SystemBackend`): search, install, remove, upgrade, verify, and an honest
+  capability list. `PackageBackend` is unchanged.
+- **Seven native backends** (`nexa-backend-native`): apt+dpkg, dnf (and dnf5 by alias), pacman,
+  zypper, apk, xbps, portage — one adapter frame and one spec table, argv-only, lock files reported
+  and never removed, privilege checked before spawning, dry run only where a real flag exists, and a
+  recovery journal so an interrupted change is discoverable.
+- **Optional integrations** (`nexa-backend-apps`): Flatpak (from remotes you configured, never
+  `remote-add`), Snap (when snapd runs), AppImage (Nexa's own store, digest-verified).
+- **Manifest schema 2**: `[[variants]]` for nexa/nix/native/flatpak/snap/appimage sources with
+  constraints, plus a selector whose result explains every rejection. Schema 1 still reads.
+- **CLI**: `nexa platform [detect|backends|capabilities]`, `nexa backend list|info|doctor|forget`,
+  a richer `nexa doctor`, all with stable JSON.
+- **Evidence**: a container matrix that runs the real binary inside Debian 12, Ubuntu 24.04, Fedora
+  40, Arch, openSUSE Tumbleweed, Alpine 3.20, Void and Gentoo stage3, plus an apt job that parses
+  real `apt-cache`/`dpkg-query` output. Green in CI.
+
+Only apt is **Supported**; the other native backends are **Partial** because the matrix never
+installs a package. `docs/cross-distribution/platform-support.md` says what would upgrade each row,
+and `REPORT.md` records the gaps without softening them.
+
+### Package execution and backend routing (0.3, in progress)
+
+- **`nexa-router`**: the 9-rule selector behind a `Router` that returns a `Route` carrying the
+  backend, the identifier, the required capabilities, the privilege requirement, every rejected
+  variant with its reason, and warnings.
+- **`nexa-exec`**: `plan_for` (a printable, serialisable `Plan`), `execute` (ask the backend before
+  and after, conclude only from a transition), `record_outcome` / `record_failure`. Only a
+  confirmed change is a success (D-041).
+- **`nexa-state`**: `operation_items` carries `backend` and `source` (migration 5) and both
+  vocabularies admit `ambiguous` (migration 6); `Ownership::classify` answers who installed a
+  package from the ledger (D-042).
+- **`nexa-cli`**: `nexa install|upgrade|remove` route a managed package to its manager, print the
+  plan first, refuse without privilege rather than escalating, and record what the backend
+  confirmed; `--backend`, `--variant`, `--take-over`; `history --show` reports backend and source.
+  A package with only a `[build]` recipe keeps going to the transaction engine.
+- **`nexa-repository`**: `manifest_v2`, sharing the verified-bytes reader with `manifest`.
+
+Evidence: 19 execution tests against scripted backends, a ledger round-trip for `ambiguous`, and 9
+end-to-end CLI tests against a fake `flatpak` that keeps its own installed list. No live apt, dnf,
+pacman, Flatpak or snapd install is exercised yet.
 
 ## Phase 9 - Public ecosystem · planned
 `nexa-build` / `nexa-publish`, the official repository and channel contents, the community
@@ -74,14 +129,25 @@ build-workers,signing}`.
 ## Phase 10 - Nexa Center · not started
 Qt/QML GUI on top of the stable library API: browse, install, generations, doctor.
 
-## Known gaps that block a 0.1 release
+## Known gaps that block a 0.2 release
 
 1. Release packaging: nothing is versioned or published yet, and there is no Nix derivation that
-   builds the workspace (`pkgs.nexa` is referenced by the module but does not exist in this tree).
+   builds the workspace. `services.nexa.package` therefore has no default and `diagnostics = true`
+   without it is a `throw` (D-030).
 2. Resolving across several repositories at once. `search`/`info`/`install` read one source and say
    so when more than one verified copy exists; there is no merge policy yet.
-3. `nexa system rebuild --apply` depends on `nixos-rebuild` and is not exercised in CI: no NixOS
-   evaluation runs in the gate, so the module is reviewed rather than tested.
-4. `systemPackages` are planned and validated but not wired into `environment.systemPackages`, which
-   would require generating configuration (D-025).
+3. `nexa system rebuild --apply` and `rollback --apply` still need a real `nixos-rebuild` run: the
+   VM test boots a machine and checks the declaration and profile, but does not perform a switch
+   from inside the guest.
+4. `nexa system rebuild` remains an operation against the user's own `configuration.nix`; what the
+   module adds to `environment.systemPackages` is only what `configuration.nix` asks for.
 5. Delegated targets (per-maintainer signing) are absent: one targets key signs every package.
+6. **One package per command on the native path.** `nexa install --backend apt firefox` works, but a
+   plan spanning several backends is refused by design (`Plan::single_backend`), and `nexa remove`
+   takes one native package at a time; removing several in one command still goes through the
+   profile engine.
+7. **No native backend installs a package in CI.** The eight-distribution matrix is read-only by
+   design, which is why five distributions are `partial` rather than `supported`.
+8. **Flatpak, Snap and AppImage are tested against fakes**, not against a live Flatpak, snapd or a
+   real publisher's AppImage.
+9. **aarch64 is modelled but never executed.** No CI job runs on it.

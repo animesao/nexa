@@ -32,6 +32,18 @@ pub enum PublishError {
         channel: String,
     },
 
+    /// A publication was attempted without a build of the exact bytes being published.
+    #[error(
+        "`{id}` {version} has no build of these manifest bytes; run `nexa publish build` after the \
+         last edit, and publish what was built"
+    )]
+    BuildUnbound {
+        /// Package id.
+        id: String,
+        /// Version.
+        version: String,
+    },
+
     /// The package is not present where the operation needs it.
     #[error("`{id}` {version} is not published to `{channel}`")]
     NotPublished {
@@ -106,6 +118,7 @@ impl PublishError {
             Self::Manifest(_)
                 | Self::Refused { .. }
                 | Self::AlreadyPublished { .. }
+                | Self::BuildUnbound { .. }
                 | Self::NotPublished { .. }
                 | Self::Missing { .. }
         )

@@ -67,6 +67,8 @@ pub enum OperationKind {
     RepoRemove,
     /// Build without installing.
     Build,
+    /// Publish a package into a repository.
+    Publish,
 }
 
 impl OperationKind {
@@ -84,6 +86,7 @@ impl OperationKind {
             Self::RepoAdd => "repo-add",
             Self::RepoRemove => "repo-remove",
             Self::Build => "build",
+            Self::Publish => "publish",
         }
     }
 
@@ -101,6 +104,7 @@ impl OperationKind {
             "repo-add" => Self::RepoAdd,
             "repo-remove" => Self::RepoRemove,
             "build" => Self::Build,
+            "publish" => Self::Publish,
             _ => return None,
         })
     }
@@ -133,6 +137,13 @@ pub enum OperationStatus {
     Cancelled,
     /// Found unfinished at startup and reconciled with the backend.
     Recovered,
+    /// The backend ran but did not confirm the outcome.
+    ///
+    /// Distinct from [`Self::Failed`] on purpose: a manager that exited zero while the package it
+    /// was asked about never appeared in its own listing may or may not have installed something.
+    /// `nexa verify` is the command that settles it, and the ledger must not pre-empt it in either
+    /// direction.
+    Ambiguous,
 }
 
 impl OperationStatus {
@@ -145,6 +156,7 @@ impl OperationStatus {
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
             Self::Recovered => "recovered",
+            Self::Ambiguous => "ambiguous",
         }
     }
 
@@ -157,6 +169,7 @@ impl OperationStatus {
             "failed" => Self::Failed,
             "cancelled" => Self::Cancelled,
             "recovered" => Self::Recovered,
+            "ambiguous" => Self::Ambiguous,
             _ => return None,
         })
     }
@@ -235,6 +248,13 @@ pub struct OperationItem {
     pub status: String,
     /// Free-form detail (e.g. build error excerpt).
     pub detail: Option<String>,
+    /// Backend that performed the action (`nix`, `apt`, `flatpak`, …).
+    ///
+    /// `None` only for a row written before migration 5 learned the column; every new row has it.
+    /// `nexa remove` uses it, with `package_id`, to decide whether Nexa owns a package.
+    pub backend: Option<String>,
+    /// What kind of source it came from (`nexa`, `nix`, `native`, `flatpak`, …).
+    pub source: Option<String>,
 }
 
 /// A registered repository.

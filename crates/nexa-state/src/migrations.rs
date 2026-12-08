@@ -23,6 +23,18 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "0003_repository_trust",
         include_str!("../migrations/0003_repository_trust.sql"),
     ),
+    (
+        "0004_publish_operation",
+        include_str!("../migrations/0004_publish_operation.sql"),
+    ),
+    (
+        "0005_ownership",
+        include_str!("../migrations/0005_ownership.sql"),
+    ),
+    (
+        "0006_ambiguous_outcome",
+        include_str!("../migrations/0006_ambiguous_outcome.sql"),
+    ),
 ];
 
 /// Highest schema version this build understands.
@@ -59,6 +71,12 @@ pub fn apply_migrations(conn: &mut Connection, path: &std::path::Path) -> Result
             supported: LATEST_SCHEMA,
         });
     }
+    // `PRAGMA foreign_keys` is a no-op inside a transaction, and migrations 0002 and 0004
+    // rebuild tables that other tables reference (`operation_items`, `operations`). Enforcement
+    // is therefore switched off for the whole upgrade and switched back on afterwards, once the
+    // rebuilt tables are complete; every copied id is preserved, so no reference dangles.
+    conn.pragma_update(None, "foreign_keys", "OFF")
+        .map_err(|e| StateError::db(path, e))?;
     for (index, (name, sql)) in MIGRATIONS.iter().enumerate() {
         let version = index as i64 + 1;
         if version <= current {
@@ -80,6 +98,24 @@ pub fn apply_migrations(conn: &mut Connection, path: &std::path::Path) -> Result
         tx.commit().map_err(|e| StateError::db(path, e))?;
         tracing::debug!(version, name, "applied migration");
     }
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(|e| StateError::db(path, e))?;
+    // `PRAGMA foreign_key_check` reports violations as rows; a clean schema returns none. A
+    // rebuild with a typo in the copied columns would otherwise only fail much later, when some
+    // unrelated write tripped over the orphaned rows.
+    let mut check = conn
+        .prepare("PRAGMA foreign_key_check")
+        .map_err(|e| StateError::db(path, e))?;
+    let mut rows = check.query([]).map_err(|e| StateError::db(path, e))?;
+    if let Some(row) = rows.next().map_err(|e| StateError::db(path, e))? {
+        let table: String = row.get(0).unwrap_or_else(|_| "<unknown>".to_string());
+        return Err(StateError::Migration {
+            version: LATEST_SCHEMA,
+            detail: format!("migrations left a foreign key violation in table {table}"),
+        });
+    }
+    drop(rows);
+    drop(check);
     Ok(LATEST_SCHEMA)
 }
 
@@ -97,6 +133,53 @@ mod tests {
         assert_eq!(schema_version(&conn).unwrap(), LATEST_SCHEMA);
         // Idempotent.
         assert_eq!(apply_migrations(&mut conn, path).unwrap(), LATEST_SCHEMA);
+    }
+
+    #[test]
+    fn the_ownership_columns_appear_and_old_items_are_attributed_to_nix() {
+        // Migration 5 adds `backend` and `source` to items. An item written before it existed was
+        // written by a Nexa that only knew Nix, so the migration says so rather than leaving a
+        // NULL that would make every old install look like somebody else's.
+        let mut conn = Connection::open_in_memory().unwrap();
+        let path = std::path::Path::new("<memory>");
+        let initial = MIGRATIONS.first().expect("initial migration").1;
+        conn.execute_batch(initial).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (
+                 version    INTEGER PRIMARY KEY,
+                 applied_at TEXT NOT NULL
+             );",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (1, 'x')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO operations (kind, scope, status, started_at, plan_json)
+             VALUES ('install', 'user', 'succeeded', '2026-01-01T00:00:00Z', '{}')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO operation_items
+                (operation_id, position, package_id, action, status)
+             VALUES (1, 0, 'firefox', 'install', 'applied')",
+            [],
+        )
+        .unwrap();
+
+        apply_migrations(&mut conn, path).unwrap();
+        let (backend, source): (Option<String>, Option<String>) = conn
+            .query_row(
+                "SELECT backend, source FROM operation_items WHERE package_id='firefox'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(backend.as_deref(), Some("nix"));
+        assert_eq!(source.as_deref(), Some("nexa"));
     }
 
     #[test]
@@ -150,6 +233,48 @@ mod tests {
         assert!(
             conn.execute(
                 "UPDATE operation_items SET status='applied' WHERE package_id='firefox'",
+                []
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn publish_is_an_accepted_operation_kind() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply_migrations(&mut conn, std::path::Path::new("<memory>")).unwrap();
+        conn.execute(
+            "INSERT INTO operations (kind, scope, status, started_at, plan_json)
+             VALUES ('publish', 'user', 'succeeded', '2026-01-01T00:00:00Z', '{}')",
+            [],
+        )
+        .unwrap();
+        // The widened CHECK constraint is still a constraint.
+        assert!(
+            conn.execute(
+                "INSERT INTO operations (kind, scope, status, started_at, plan_json)
+                 VALUES ('bogus', 'user', 'succeeded', '2026-01-01T00:00:00Z', '{}')",
+                []
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn foreign_keys_are_enforced_after_the_rebuild() {
+        // 0004 rebuilds `operations`; the pragma has to be back on afterwards, or a dangling
+        // `operation_items.operation_id` would be accepted.
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply_migrations(&mut conn, std::path::Path::new("<memory>")).unwrap();
+        let enabled: i64 = conn
+            .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(enabled, 1);
+        assert!(
+            conn.execute(
+                "INSERT INTO operation_items
+                    (operation_id, position, package_id, action, status)
+                 VALUES (4242, 0, 'firefox', 'install', 'planned')",
                 []
             )
             .is_err()

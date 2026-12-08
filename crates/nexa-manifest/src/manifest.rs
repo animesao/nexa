@@ -378,3 +378,314 @@ impl Manifest {
         vec![self.build.attribute.as_str()]
     }
 }
+
+/// Which kind of thing a variant points at.
+///
+/// The variant is the unit of cross-distribution support: one package, several ways of getting
+/// it. A `native` variant is *not* a Nexa package translated into another format — it is an
+/// explicit statement that this backend, on this distribution, has a package with this name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourceKindV2 {
+    /// Built and published by Nexa (the schema-1 `[build]` path).
+    Nexa,
+    /// A pinned Nix flake attribute.
+    Nix,
+    /// A package the distribution itself provides, named in that manager's vocabulary.
+    Native,
+    /// A Flatpak application.
+    Flatpak,
+    /// A Snap package.
+    Snap,
+    /// An AppImage artifact.
+    Appimage,
+}
+
+impl SourceKindV2 {
+    /// Machine name.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Nexa => "nexa",
+            Self::Nix => "nix",
+            Self::Native => "native",
+            Self::Flatpak => "flatpak",
+            Self::Snap => "snap",
+            Self::Appimage => "appimage",
+        }
+    }
+
+    /// The backend that realises this kind of variant.
+    #[must_use]
+    pub fn backend(self) -> &'static str {
+        match self {
+            Self::Nexa | Self::Nix => "nix",
+            Self::Native => "native",
+            Self::Flatpak => "flatpak",
+            Self::Snap => "snap",
+            Self::Appimage => "appimage",
+        }
+    }
+
+    /// Whether the variant refers to something a *distribution* package manager can install.
+    #[must_use]
+    pub fn is_distribution(self) -> bool {
+        self == Self::Native
+    }
+}
+
+impl std::fmt::Display for SourceKindV2 {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Constraints a variant imposes on the machine.
+///
+/// Empty means "no constraint". Every field is checked in `nexa-backend`'s selector in this
+/// order: system, distribution, version, libc, backend.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariantConstraints {
+    /// `arch-os` strings, as in `compatibility.systems`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub systems: Vec<String>,
+    /// Distributions this variant is for, by `os-release` id (`debian`, `ubuntu`, `fedora`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub distributions: Vec<String>,
+    /// Minimum distribution version (compared as the manager reports it, not semantically).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_distro_version: Option<String>,
+    /// libc families: `glibc`, `musl`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub libc: Vec<String>,
+    /// Backends that can realise this variant: `apt`, `dnf`, `pacman`, `zypper`, `apk`, `xbps`,
+    /// `portage`, `nix`, `flatpak`, `snap`, `appimage`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub backends: Vec<String>,
+}
+
+impl VariantConstraints {
+    /// Whether nothing is constrained.
+    #[must_use]
+    pub fn is_unconstrained(&self) -> bool {
+        self.systems.is_empty()
+            && self.distributions.is_empty()
+            && self.min_distro_version.is_none()
+            && self.libc.is_empty()
+            && self.backends.is_empty()
+    }
+}
+
+/// Where a variant's package comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariantSource {
+    /// Kind of source.
+    pub kind: SourceKindV2,
+    /// The identifier *in the source's own vocabulary*:
+    ///
+    /// - `native`: the package name the distribution uses (`firefox-esr`, `firefox`)
+    /// - `nix`: the flake reference, with `attribute` naming the attribute
+    /// - `flatpak`: the application id (`org.mozilla.firefox`)
+    /// - `snap`: the snap name
+    /// - `appimage`: the artifact's canonical URL
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Package name in the backend's vocabulary, for `native`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+    /// Backend that owns `package`, for `native`. Required whenever `package` is set, because a
+    /// name means nothing without the manager that resolves it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend: Option<String>,
+    /// Flake reference, for `nix`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flake: Option<String>,
+    /// Attribute inside `flake`, for `nix`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attribute: Option<String>,
+    /// Where a `flatpak` application comes from (`flathub`), which is never assumed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
+    /// Artifact URL for `appimage`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// SRI digest of the artifact, mandatory for `appimage`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+}
+
+/// One way of providing a package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Variant {
+    /// Stable name for this variant, unique within the manifest (`debian-12`, `any-nix`).
+    pub name: String,
+    /// Preference when several variants fit: higher wins.
+    #[serde(default)]
+    pub priority: i32,
+    /// What this variant needs from the machine.
+    #[serde(default)]
+    pub requires: VariantConstraints,
+    /// Where the package comes from.
+    pub source: VariantSource,
+}
+
+/// A whole `package.toml` at schema 2.
+///
+/// Schema 1 remains valid and is read through [`Manifest`]. This type is the superset: it carries
+/// every schema-1 field plus `[[variants]]`, and [`Manifest::variants`] answers the same question
+/// for both (`[build]` becomes one implicit `nexa` variant). Reading a schema-1 file into this
+/// type is how the two are kept from drifting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManifestV2 {
+    /// Manifest schema version (1 or 2).
+    pub schema: SchemaVersion,
+    /// Program metadata.
+    pub package: Package,
+    /// Supported systems for the package as a whole.
+    pub compatibility: Compatibility,
+    /// Publication intent.
+    pub repository: RepositorySection,
+    /// Cross-platform variants; empty for a schema-1 manifest.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<Variant>,
+    /// Dependencies and conflicts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dependencies: Vec<Dependency>,
+    /// Build instructions for the `nexa` variant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<Build>,
+    /// Catalogue metadata.
+    pub metadata: Metadata,
+}
+
+impl Manifest {
+    /// The package's variants, whichever schema it was written in.
+    ///
+    /// A schema-1 manifest has exactly one implicit variant: its `[build]`, which is what schema 1
+    /// could express. A schema-2 manifest lists them explicitly. Callers never need to branch on
+    /// the schema, which is what keeps a repository of schema-1 packages working.
+    #[must_use]
+    pub fn variants(&self) -> Vec<Variant> {
+        vec![Variant {
+            name: "nexa".to_string(),
+            priority: 0,
+            requires: VariantConstraints {
+                systems: self.compatibility.systems.clone(),
+                ..VariantConstraints::default()
+            },
+            source: VariantSource {
+                kind: SourceKindV2::Nexa,
+                id: None,
+                package: None,
+                backend: Some("nix".to_string()),
+                flake: Some(self.build.flake.to_string()),
+                attribute: Some(self.build.attribute.clone()),
+                remote: None,
+                url: None,
+                hash: None,
+            },
+        }]
+    }
+
+    /// Read the same document as a schema-2 manifest, whatever its declared schema.
+    ///
+    /// # Errors
+    /// [`ManifestError::Schema`] for an unsupported version, and the TOML errors of
+    /// [`Manifest::from_toml_str`].
+    pub fn read_v2(text: &str) -> Result<ManifestV2, ManifestError> {
+        #[derive(Deserialize)]
+        struct Header {
+            schema: Option<u32>,
+        }
+        let header: Header = toml::from_str(text)?;
+        let version = header.schema.ok_or_else(|| {
+            ManifestError::Structure(
+                "missing required field `schema` (expected `schema = 1` at the top of the file)"
+                    .into(),
+            )
+        })?;
+        SchemaVersion(version).check()?;
+        let manifest: ManifestV2 =
+            toml::from_str(text).map_err(|err| ManifestError::Structure(err.to_string()))?;
+        // A schema-1 document read as v2 must still carry its build recipe, so the implicit
+        // variant can be produced and nothing silently loses the way it is built.
+        if manifest.schema.0 < crate::schema::VARIANTS_SCHEMA && manifest.build.is_none() {
+            return Err(ManifestError::Structure(
+                "a schema-1 manifest must have a `[build]` section".into(),
+            ));
+        }
+        if manifest.variants.is_empty() && manifest.build.is_none() {
+            return Err(ManifestError::Structure(
+                "a schema-2 manifest needs at least one `[[variants]]` entry (or a `[build]`)"
+                    .into(),
+            ));
+        }
+        Ok(manifest)
+    }
+
+    /// Convert to the schema-2 representation, keeping `[build]` as the `nexa` variant.
+    ///
+    /// Used by the migration tooling and by validation, so both schemas are checked by the same
+    /// rules.
+    #[must_use]
+    pub fn to_v2(&self) -> ManifestV2 {
+        ManifestV2 {
+            schema: SchemaVersion(crate::schema::VARIANTS_SCHEMA),
+            package: self.package.clone(),
+            compatibility: self.compatibility.clone(),
+            repository: self.repository.clone(),
+            variants: self.variants(),
+            dependencies: self.dependencies.clone(),
+            build: Some(self.build.clone()),
+            metadata: self.metadata.clone(),
+        }
+    }
+}
+
+impl ManifestV2 {
+    /// The variants, with `[build]` folded in when no explicit `nexa` variant was written.
+    ///
+    /// A schema-2 author may keep `[[variants]]` for the other backends and leave `[build]` as the
+    /// way the `nexa` variant is produced. That is the migration path that needs no edit.
+    #[must_use]
+    pub fn all_variants(&self) -> Vec<Variant> {
+        let mut variants = self.variants.clone();
+        if let Some(build) = &self.build
+            && !variants.iter().any(|v| v.source.kind == SourceKindV2::Nexa)
+        {
+            variants.insert(
+                0,
+                Variant {
+                    name: "nexa".to_string(),
+                    priority: 0,
+                    requires: VariantConstraints {
+                        systems: self.compatibility.systems.clone(),
+                        ..VariantConstraints::default()
+                    },
+                    source: VariantSource {
+                        kind: SourceKindV2::Nexa,
+                        id: None,
+                        package: None,
+                        backend: Some("nix".to_string()),
+                        flake: Some(build.flake.to_string()),
+                        attribute: Some(build.attribute.clone()),
+                        remote: None,
+                        url: None,
+                        hash: None,
+                    },
+                },
+            );
+        }
+        variants
+    }
+
+    /// Package metadata as the schema-1 type, for code that has not yet moved.
+    #[must_use]
+    pub fn package(&self) -> &Package {
+        &self.package
+    }
+}

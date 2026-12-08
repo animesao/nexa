@@ -87,6 +87,20 @@ pub trait PackageBackend: Send + Sync + std::fmt::Debug {
     /// Returns [`BackendError::NotFound`] when the target generation does not exist.
     async fn rollback(&self, request: &RollbackRequest) -> Result<u64>;
 
+    /// The locked inputs a flake resolves to, when the backend can report them.
+    ///
+    /// Publication records these next to the build so a published package can be audited against
+    /// the inputs it was built from. Backends without a lockfile concept return an empty map.
+    ///
+    /// # Errors
+    /// Whatever asking the backend failed with.
+    async fn locked_inputs(
+        &self,
+        _flake: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>> {
+        Ok(std::collections::BTreeMap::new())
+    }
+
     /// Verify the integrity of the given store paths.
     ///
     /// # Errors

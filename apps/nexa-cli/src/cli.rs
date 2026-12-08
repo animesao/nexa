@@ -10,10 +10,12 @@ use clap::{Args, Parser, Subcommand};
 #[command(
     name = "nexa",
     version,
-    about = "An independent package manager for Linux, powered by Nix",
+    about = "An independent package manager for Linux, across distributions",
     long_about = "Nexa installs software described by a declarative package format into user \
                   profiles, with generations, history and rollback. It reuses the Nix store and \
-                  binary caches, and never modifies your system configuration.",
+                  binary caches where Nix is available, and drives the distribution's own package \
+                  manager through capability-declaring adapters where it is not. It never \
+                  modifies your system configuration on its own.",
     // The version flag is not propagated: `info` uses `--version` for "this package version",
     // and `nexa --version` still prints the Nexa version.
     propagate_version = false
@@ -73,12 +75,22 @@ pub enum Command {
     },
 
     /// Install a package into the profile.
+    ///
+    /// A package whose manifest offers a `native`, `flatpak` or `snap` variant is installed by
+    /// that manager, after the plan is shown; anything else goes through the Nix path.
     Install {
         /// Package id.
         package: String,
         /// Show the plan without building or installing.
         #[arg(long)]
         dry_run: bool,
+        /// Use only this backend. A package that cannot be installed that way is refused, never
+        /// silently installed some other way.
+        #[arg(long, value_name = "BACKEND")]
+        backend: Option<String>,
+        /// Use only this variant, by name.
+        #[arg(long, value_name = "VARIANT")]
+        variant: Option<String>,
     },
 
     /// Remove packages from the profile.
@@ -89,6 +101,16 @@ pub enum Command {
         /// Show the plan without removing anything.
         #[arg(long)]
         dry_run: bool,
+        /// Use only this backend.
+        #[arg(long, value_name = "BACKEND")]
+        backend: Option<String>,
+        /// Use only this variant, by name.
+        #[arg(long, value_name = "VARIANT")]
+        variant: Option<String>,
+        /// Remove a package Nexa did not install. Without it, a package owned by the user's own
+        /// manager is left alone and the reason is printed.
+        #[arg(long)]
+        take_over: bool,
     },
 
     /// Upgrade a package, or everything installed.
@@ -98,6 +120,12 @@ pub enum Command {
         /// Show the plan without building or installing.
         #[arg(long)]
         dry_run: bool,
+        /// Use only this backend.
+        #[arg(long, value_name = "BACKEND")]
+        backend: Option<String>,
+        /// Use only this variant, by name.
+        #[arg(long, value_name = "VARIANT")]
+        variant: Option<String>,
     },
 
     /// List installed packages.
@@ -158,6 +186,13 @@ pub enum Command {
         allow_expired: bool,
     },
 
+    /// Validate, build, sign and publish a package into a repository.
+    Publish {
+        /// What to do.
+        #[command(subcommand)]
+        action: PublishCommand,
+    },
+
     /// Inspect and reconfigure the NixOS system this machine runs.
     System {
         /// What to do.
@@ -177,6 +212,31 @@ pub enum Command {
         #[command(subcommand)]
         action: ProfileCommand,
     },
+
+    /// Report the distribution, architecture, libc, init system and privileges of this machine.
+    Platform {
+        /// What to show; the default is the full report.
+        #[command(subcommand)]
+        action: Option<PlatformCommand>,
+    },
+
+    /// Inspect the package backends available on this machine.
+    Backend {
+        /// What to do.
+        #[command(subcommand)]
+        action: Option<BackendCommand>,
+    },
+}
+
+/// `nexa platform ...`.
+#[derive(Debug, Subcommand)]
+pub enum PlatformCommand {
+    /// The full platform report (the same as `nexa platform`).
+    Detect,
+    /// Package backends found, and whether each is usable.
+    Backends,
+    /// Capabilities of each usable backend.
+    Capabilities,
 }
 
 /// `nexa repo ...`.
@@ -214,6 +274,123 @@ pub enum RepoCommand {
     },
 }
 
+/// `nexa publish ...`.
+///
+/// The `publish` group is spelled `nexa publish <verb>`: the verb is required because "publish"
+/// names both the group and one of its steps, and a bare `nexa publish package.toml` would make it
+/// ambiguous which one was meant.
+///
+/// Every command names a manifest. The repository and the keys are given by flags (or their
+/// environment defaults), because a publisher is an operator with an explicit configuration, not
+/// a user following their personal `config.toml`.
+#[derive(Debug, Subcommand)]
+pub enum PublishCommand {
+    /// Check a manifest against the format and every publication requirement.
+    Validate {
+        /// `package.toml` to check.
+        manifest: std::path::PathBuf,
+    },
+    /// Show what a manifest describes, and whether it could be published right now.
+    Inspect {
+        /// `package.toml` to show.
+        manifest: std::path::PathBuf,
+        /// Repository tree to compare against.
+        #[arg(long, value_name = "DIR")]
+        repository: Option<std::path::PathBuf>,
+    },
+    /// Build the package with the configured backend and record what was built.
+    Build {
+        /// `package.toml` to build.
+        manifest: std::path::PathBuf,
+        /// Where to write the build record.
+        #[arg(long, value_name = "PATH")]
+        record: Option<std::path::PathBuf>,
+        /// Build without using binary caches (`--option substitute false`).
+        #[arg(long)]
+        no_substitute: bool,
+    },
+    /// Assemble the publication: the files that would be written, and their digests.
+    Package {
+        /// `package.toml` to package.
+        manifest: std::path::PathBuf,
+        /// Where the build record lives.
+        #[arg(long, value_name = "PATH")]
+        record: Option<std::path::PathBuf>,
+        /// Directory to write the assembled files into.
+        #[arg(long, value_name = "DIR")]
+        output: std::path::PathBuf,
+    },
+    /// Sign a repository's metadata with the keys provided.
+    Sign {
+        /// Repository tree whose `metadata/` should be signed.
+        #[arg(long, value_name = "DIR")]
+        repository: std::path::PathBuf,
+        /// Directory holding `root.key`, `targets.key`, `snapshot.key` and `timestamp.key`.
+        #[arg(long, value_name = "DIR")]
+        keys: std::path::PathBuf,
+    },
+    /// Publish a built package into a repository.
+    #[command(name = "publish")]
+    Publish {
+        /// `package.toml` to publish.
+        manifest: std::path::PathBuf,
+        /// Repository tree to write into.
+        #[arg(long, value_name = "DIR")]
+        repository: std::path::PathBuf,
+        /// Channel to publish to; defaults to the channel the manifest asks for.
+        #[arg(long, value_name = "CHANNEL")]
+        channel: Option<String>,
+        /// Directory holding the signing keys.
+        #[arg(long, value_name = "DIR")]
+        keys: std::path::PathBuf,
+        /// Where the build record lives.
+        #[arg(long, value_name = "PATH")]
+        record: Option<std::path::PathBuf>,
+        /// Show what would happen, and change nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Identifies the publisher in `publication.json`.
+        #[arg(long, value_name = "WHO", default_value = "nexa")]
+        published_by: String,
+    },
+    /// Report the publication state of a package version.
+    Status {
+        /// `package.toml` to look up.
+        manifest: std::path::PathBuf,
+        /// Repository tree to read.
+        #[arg(long, value_name = "DIR")]
+        repository: std::path::PathBuf,
+        /// Where the build record lives.
+        #[arg(long, value_name = "PATH")]
+        record: Option<std::path::PathBuf>,
+    },
+    /// Create an empty repository tree, ready for its first publication.
+    Init {
+        /// Directory to create the repository in.
+        #[arg(value_name = "DIR")]
+        repository: std::path::PathBuf,
+        /// Repository id.
+        #[arg(long, value_name = "ID")]
+        id: String,
+        /// Human name.
+        #[arg(long, value_name = "NAME")]
+        name: String,
+        /// official, community or local.
+        #[arg(long, default_value = "local")]
+        kind: String,
+        /// Base URL clients will fetch it from.
+        #[arg(long, value_name = "URL")]
+        base_url: String,
+        /// Channels to serve (repeatable).
+        #[arg(long = "channel", value_name = "CHANNEL")]
+        channels: Vec<String>,
+        /// Generate a key set in this directory, for a *test* repository. Real root keys belong
+        /// offline and are never generated by a command.
+        #[arg(long, value_name = "DIR")]
+        generate_test_keys: Option<std::path::PathBuf>,
+    },
+}
+
 /// `nexa system ...`.
 #[derive(Debug, Subcommand)]
 pub enum SystemCommand {
@@ -240,6 +417,33 @@ pub enum SystemCommand {
         /// Actually switch; without it, only describe what would happen.
         #[arg(long)]
         apply: bool,
+    },
+}
+
+/// `nexa backend ...`.
+#[derive(Debug, Subcommand)]
+pub enum BackendCommand {
+    /// Every backend Nexa knows, whether or not it is usable here.
+    List,
+    /// Details of one backend: tools, versions and capabilities.
+    Info {
+        /// Backend name (`apt`, `dnf`, `pacman`, `zypper`, `apk`, `xbps`, `portage`, `nix`,
+        /// `flatpak`, `snap`, `appimage`).
+        name: String,
+    },
+    /// Ask each usable backend's own health check.
+    Doctor {
+        /// One backend, or every usable one.
+        backend: Option<String>,
+    },
+    /// Discard the record of an interrupted operation, once its outcome has been checked.
+    ///
+    /// Nexa writes a note before it asks a package manager to change anything and removes it when
+    /// the manager exits. A note that is still there means the process died mid-change; delete it
+    /// with this command after `nexa verify` has told you what actually happened.
+    Forget {
+        /// The identifier `nexa doctor` printed.
+        id: String,
     },
 }
 

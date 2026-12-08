@@ -389,6 +389,10 @@ pub fn rebuild(ctx: &Context, apply: Apply, format: Format) -> Result<()> {
 /// different program depending on environment is not a reconfiguration a user can reason about.
 const NIXOS_REBUILD: &str = "/run/current-system/sw/bin/nixos-rebuild";
 
+/// `nix-env`, used only to point the `system` profile at an existing generation. Never configurable
+/// on purpose, for the same reason as [`NIXOS_REBUILD`].
+const NIX_ENV: &str = "/run/current-system/sw/bin/nix-env";
+
 /// `nexa system rollback`.
 ///
 /// # Errors
@@ -456,7 +460,16 @@ pub fn rollback(ctx: &Context, generation: Option<u64>, apply: bool, format: For
         );
     }
     if !Path::new(NIXOS_REBUILD).exists() {
-        bail!("{NIXOS_REBUILD} is not installed; use `nixos-rebuild switch --rollback` by hand");
+        bail!(
+            "{NIXOS_REBUILD} is not installed; a rollback goes through NixOS, so there is nothing \
+             Nexa can do on this machine by itself"
+        );
+    }
+    if !Path::new(NIX_ENV).exists() {
+        bail!(
+            "{NIX_ENV} is not installed; selecting generation {target} needs it (NixOS ships it at \
+             that path)"
+        );
     }
 
     let operation = ctx.state().begin_operation(
@@ -465,11 +478,37 @@ pub fn rollback(ctx: &Context, generation: Option<u64>, apply: bool, format: For
         &serde_json::json!({ "generation": target }).to_string(),
         false,
     )?;
-    // `--rollback` in `nixos-rebuild` rolls back one generation from the current one; targeting a
-    // specific generation is done by switching the profile to that generation and then running a
-    // plain switch, which is what the two commands below do.
+    // `nixos-rebuild --rollback` only ever goes back one generation, which is not what
+    // `--generation N` asks for. NixOS's own mechanism for a specific generation is to point the
+    // `system` profile at it and activate the result, and that is what the two commands below do:
+    // `nix-env --profile … --set <link>` rewrites the profile symlink, `nixos-rebuild switch` then
+    // builds and activates the store path that link names, through NixOS rather than beside it.
+    let link = profile_root().join(format!("system-{target}-link"));
+    if !link.exists() {
+        ctx.state().finish_operation(
+            operation,
+            nexa_state::OperationStatus::Failed,
+            Some("the generation link disappeared before the switch"),
+        )?;
+        bail!("generation {target} no longer exists at {}", link.display());
+    }
+    let set_profile = std::process::Command::new(NIX_ENV)
+        .args(["--profile", "/nix/var/nix/profiles/system", "--set"])
+        .arg(&link)
+        .output()
+        .with_context(|| format!("cannot run {NIX_ENV}"))?;
+    if !set_profile.status.success() {
+        let stderr = String::from_utf8_lossy(&set_profile.stderr).into_owned();
+        let detail: String = stderr.lines().rev().take(12).collect::<Vec<_>>().join("\n");
+        ctx.state().finish_operation(
+            operation,
+            nexa_state::OperationStatus::Failed,
+            Some(&detail),
+        )?;
+        bail!("cannot point the system profile at generation {target}:\n{detail}");
+    }
     let switch = std::process::Command::new(NIXOS_REBUILD)
-        .args(["--rollback", "switch"])
+        .arg("switch")
         .output()
         .with_context(|| format!("cannot run {NIXOS_REBUILD}"))?;
     if !switch.status.success() {
@@ -480,12 +519,12 @@ pub fn rollback(ctx: &Context, generation: Option<u64>, apply: bool, format: For
             nexa_state::OperationStatus::Failed,
             Some(&detail),
         )?;
-        bail!("nixos-rebuild --rollback switch failed:\n{detail}");
+        bail!("activating generation {target} failed:\n{detail}");
     }
     ctx.state().finish_operation(
         operation,
         nexa_state::OperationStatus::Succeeded,
-        Some("rolled back through nixos-rebuild"),
+        Some(&format!("activated generation {target}")),
     )?;
     if format.is_json() {
         return output::json(&serde_json::json!({
@@ -495,10 +534,10 @@ pub fn rollback(ctx: &Context, generation: Option<u64>, apply: bool, format: For
         }));
     }
     output::note(format!(
-        "rolled back one generation from {}; `nexa system generations` shows the result",
+        "activated generation {target} (previously {}); `nexa system generations` shows the result",
         state
             .current
-            .map_or_else(|| "the previous one".to_string(), |n| n.to_string())
+            .map_or_else(|| "none".to_string(), |n| n.to_string())
     ));
     Ok(())
 }

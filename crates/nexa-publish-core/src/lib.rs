@@ -13,14 +13,19 @@
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
+pub mod build;
+pub mod descriptor;
 pub mod error;
 pub mod pipeline;
 pub mod record;
 pub mod repo;
+pub mod staging;
 pub mod validate;
 
+pub use build::{BUILD_RECORD_FILE, BuildRecord};
 pub use error::PublishError;
 pub use pipeline::{PublicationOutcome, PublishRequest, describe, promote, publish, resign};
 pub use record::{Publication, PublishedOutput};
+pub use repo::PathSegment;
 pub use repo::Repository;
 pub use validate::{TARGET_SYSTEMS, Validated, validate};

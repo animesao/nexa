@@ -67,6 +67,15 @@ impl NullBackend {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// A deterministic derivation path for a build of `name`.
+    ///
+    /// Deliberately not a store path type: a `.drv` is a store object Nexa never opens, and
+    /// wrapping it in `StorePath` would suggest it is one it may walk.
+    pub fn fake_derivation(&self, name: &str) -> String {
+        let path = self.fake_store_path(&format!("{name}.drv"));
+        path.to_string()
+    }
+
     fn fake_store_path(&self, name: &str) -> StorePath {
         let mut hash = self
             .next_hash
@@ -175,6 +184,7 @@ impl PackageBackend for NullBackend {
             });
         }
         Ok(BuildOutput {
+            derivation: Some(self.fake_derivation(&request.spec.attribute)),
             outputs: vec![self.fake_store_path(&request.spec.attribute)],
             substituted: true,
             attestation: None,

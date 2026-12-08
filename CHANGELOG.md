@@ -11,6 +11,91 @@ list things that are implemented.
 
 ### Added
 
+- **Cross-distribution support (0.2).** Nexa now runs on ordinary Linux distributions and drives
+  their own package managers, without replacing or reconfiguring them.
+  - `nexa-platform`: `/etc/os-release` parsing, architecture and libc detection from the ELF
+    interpreter, nine init systems plus none, root/`sudo`/`doas`, and manager discovery by probing
+    each manager's programs and version. An unknown distribution is a value, not an error, and
+    observed facts take precedence over `ID_LIKE`.
+  - `nexa-backend`: a second contract, `SystemBackend`, for distribution package managers, plus a
+    twelve-value `Capability` vocabulary that is the documented JSON contract.
+  - `nexa-backend-native`: apt+dpkg, dnf (and dnf5 by alias), pacman, zypper, apk, xbps and portage,
+    as one adapter frame and one spec table. Argv only (no shell anywhere), lock files reported and
+    never removed, privilege checked before spawning, dry run only where a real flag exists, timeouts
+    and structured errors, and a recovery journal for interrupted changes.
+  - `nexa-backend-apps`: Flatpak (only from remotes the user configured; never `remote-add`), Snap
+    (reported unavailable when snapd is not running, which is normal), and AppImage (digest-verified,
+    stored in the user's own directory).
+  - Manifest schema 2 with `[[variants]]` for nexa/nix/native/flatpak/snap/appimage sources and
+    constraints (systems, distributions, minimum version, libc, backends). Schema 1 remains valid and
+    is read into the schema-2 type.
+  - Variant selection that explains every rejection, in a documented rule order, and names every
+    missing capability at once.
+  - `nexa platform [detect|backends|capabilities]`, `nexa backend list|info|doctor|forget`, and a
+    `nexa doctor` that reports interrupted changes. `--json` output is a documented, tested contract.
+  - A `Platforms` CI workflow that builds a static musl binary and runs it inside Debian 12, Ubuntu
+    24.04, Fedora 40, Arch, openSUSE Tumbleweed, Alpine 3.20, Void and Gentoo stage3, asserting
+    detection, discovery, version and capabilities; plus an apt job that parses real `apt-cache` and
+    `dpkg-query` output.
+  - `docs/cross-distribution/`: audit, architecture, platform support table, backend API, package
+    formats and variants, security, testing, installation, execution. RFC 011, decisions
+    D-032 … D-042.
+
+- **Package execution and backend routing.** `nexa install`, `nexa upgrade` and `nexa remove` now
+  perform a change through the manager that owns the package instead of always going through the
+  Nix transaction engine.
+  - `nexa-router`: `Router::route` turns a manifest's variants plus the machine's facts into a
+    `Route` — backend, identifier, capabilities, privilege, every rejection with a reason.
+  - `nexa-exec`: `plan_for` builds a printable `Plan`; `execute` asks the backend before and after
+    the change and records only what the machine corroborates; `record_outcome`/`record_failure`
+    write the ledger. `Confirmed`, `NotConfirmed`, `Ambiguous` and `Failed` are distinct outcomes
+    and only the first is success (D-041).
+  - `nexa-state`: migration 5 records `backend` and `source` per item, migration 6 adds the
+    `ambiguous` status to both vocabularies. `Ownership::classify` answers who installed a package
+    from the ledger and the listing (D-042).
+  - `nexa-cli`: `--backend` and `--variant` on `install`, `upgrade` and `remove`; `--take-over` on
+    `remove`; `history --show` reports `backend` and `source` per item. A package with only a
+    `[build]` recipe still goes to the transaction engine, unchanged.
+  - `nexa-repository`: `LocalRegistry::manifest_v2`, sharing one digest-verified reader with
+    `manifest`, so a manifest whose only variants are `native`/`flatpak`/`snap` can be read at all.
+  - `nexa list` reports packages installed through a manager alongside the profile, each with the
+    backend that owns it, and drops one after a confirmed removal.
+  - An interrupted native install or removal is reconciled with the backend on the next command:
+    `succeeded` / `failed` / `ambiguous` from what the manager actually lists, never a blanket
+    `recovered`.
+  - `nexa info` names the backend `nexa install` would route the package to, computed by the same
+    router, and reads the schema-2 view so a package with no `[build]` can be described at all.
+  - Tests: 19 execution tests against scripted backends, a ledger round-trip for `ambiguous`,
+    registry tests for the schema-2 reader and for a tampered native manifest, and 15 end-to-end CLI
+    tests against a fake `flatpak` that keeps its own installed list — including the manager that
+    exits zero and installs nothing.
+
+### Changed
+
+- `rollback` is no longer advertised for dnf and zypper. Both have an undo of their own, but
+  `SystemBackend` has no rollback method, so `nexa backend info --json` was promising something no
+  code path could perform (D-043).
+
+### Fixed
+
+- A missing *default* configuration file is no longer an error. Only a file named explicitly with
+  `--config` must exist, so `nexa platform` works on a machine that has never been configured.
+- `nexa platform`'s "no package backend" notice was unreachable because AppImage is always
+  available; the notice now asks about system managers specifically.
+- A manager's version is reported from whichever tool answered it (Void's `xbps-query`, not
+  `xbps-install`), rather than as "no version" for a working manager.
+- Architecture detection in the zypper/rpm listing parser is a closed list; a version like
+  `128.0-1.1` was being reported as an architecture because it contains a hyphen.
+- The selector names every missing capability rather than only the first.
+- `nexa info` failed on a schema-2 manifest (`unknown field \`variants\``) because it used the
+  schema-1 reader; it now reads the same view `install` does, and `flake`/`attribute` are optional
+  in its JSON.
+- Integration-test fakes are installed by rename, eliminating an `ETXTBSY` flake.
+- `ETXTBSY` from a tool another process was writing at exec time is retried in the apps backend, as
+  it already was in the native engine, rather than reported as a broken tool.
+
+## 0.1.0
+
 - Rust 2024 workspace with a pinned toolchain, workspace lints (`unsafe_code` forbidden) and a
   CI gate running `fmt`, `check`, `test` and `clippy` with `-D warnings`.
 - `DECISIONS.md`, `ROADMAP.md` and architecture RFCs 001-006.
@@ -61,6 +146,15 @@ list things that are implemented.
   `nexa system status|plan|generations|rebuild|rollback` reading real NixOS generations. A rebuild
   requires `services.nexa.allowRebuild = true` plus `--apply`/`--switch`; nothing edits
   `configuration.nix` or the bootloader.
+- `services.nexa.systemPackages` resolve to derivations through a per-package descriptor,
+  `packages/<id>/nexa-package.nix` (D-029), and are added with `lib.mkAfter` so adding Nexa never
+  removes a user package. A missing or invalid descriptor is a `throw` naming the package.
+- `nexa publish package` writes the descriptor and binds the publication to a build record (D-027);
+  one output per package, path-checked (D-028). `nexa system rollback --generation N --apply`
+  targets a named generation through `nix-env --set` plus `nixos-rebuild switch` (D-031).
+- Nix CI (`.github/workflows/nix.yml`): every Nix file is parsed, 24 module-evaluation cases run
+  against nixpkgs 24.11 (three of them through a full `nixosSystem`), and a VM test boots a machine
+  and checks the profile, the declaration file and the absence of a Nexa service.
 - Tests: 16 signing-chain, 13 publication-lifecycle (10 end-to-end + 3 unit), 16 synchronisation
   (13 unit + 3 end-to-end), 22 system unit tests, 11 CLI `system` and 5 CLI `sync` end-to-end
   tests, alongside the existing 20 CLI end-to-end tests.
@@ -73,8 +167,10 @@ list things that are implemented.
 
 ### Not yet implemented
 
-- `nexa sync` (remote repository fetching from inside the CLI), `nexa system` (system-scope
-  generations and rollback), `nexa-build` and `nexa-publish`.
-- The NixOS module in `nix/modules` and the VM tests.
+- `nexa-build`, and the builder tooling around it (`init`/`test`/`inspect`).
+- A `pkgs.nexa` derivation: `services.nexa.package` has no default and `diagnostics = true`
+  without it is a `throw` (D-030).
+- Delegated TUF targets, an HTTPS publish transport, and a merge policy across several
+  repositories.
 - Repository signing and publishing tooling in `infrastructure/`.
 - Nexa Center (Qt/QML).

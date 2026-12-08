@@ -154,8 +154,10 @@ impl<'a> Engine<'a> {
 
         match outcome {
             Ok(()) => {
-                self.state
-                    .record_items(operation, &stored_items(&execution.items))?;
+                self.state.record_items(
+                    operation,
+                    &stored_items(&execution.items, self.backend.name()),
+                )?;
                 self.state.finish_operation_with_generation(
                     operation,
                     OperationStatus::Succeeded,
@@ -176,9 +178,10 @@ impl<'a> Engine<'a> {
                         break;
                     }
                 }
-                let _ = self
-                    .state
-                    .record_items(operation, &stored_items(&execution.items));
+                let _ = self.state.record_items(
+                    operation,
+                    &stored_items(&execution.items, self.backend.name()),
+                );
                 self.state.finish_operation_with_generation(
                     operation,
                     OperationStatus::Failed,
@@ -449,7 +452,7 @@ fn placeholder_items(plan: &Plan, dry_run: bool) -> Vec<ItemOutcome> {
         .collect()
 }
 
-fn stored_items(items: &[ItemOutcome]) -> Vec<OperationItem> {
+fn stored_items(items: &[ItemOutcome], backend: &str) -> Vec<OperationItem> {
     items
         .iter()
         .map(|item| OperationItem {
@@ -459,6 +462,10 @@ fn stored_items(items: &[ItemOutcome]) -> Vec<OperationItem> {
             action: item.action.clone(),
             status: item.status.as_str().to_string(),
             detail: item.detail.clone(),
+            // The Nix path is the only writer of this engine, so both facts are constants here.
+            // A native install records its own items with its own backend.
+            backend: Some(backend.to_string()),
+            source: Some("nexa".to_string()),
         })
         .collect()
 }

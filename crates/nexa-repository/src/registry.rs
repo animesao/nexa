@@ -176,6 +176,76 @@ impl LocalRegistry {
     /// [`RepositoryError::ManifestMismatch`] if the bytes do not match the index digest,
     /// [`RepositoryError::Manifest`] if the manifest is invalid.
     pub fn manifest(&self, entry: &PackageEntry) -> Result<Manifest, RepositoryError> {
+        let text = self.verified_text(entry)?;
+        let manifest =
+            Manifest::from_toml_str(&text).map_err(|source| RepositoryError::Manifest {
+                id: entry.id.clone(),
+                source,
+            })?;
+        manifest
+            .validate()
+            .map_err(|source| RepositoryError::Manifest {
+                id: entry.id.clone(),
+                source,
+            })?;
+        Ok(manifest)
+    }
+
+    /// Load and verify a manifest as the schema-2 view, which is what cross-platform routing
+    /// needs.
+    ///
+    /// [`Self::manifest`] answers a schema-1 question (`[build]`, one `nexa` variant) and cannot
+    /// read a document whose only variants are `native`, `flatpak` or `snap`. This one applies the
+    /// same digest check and then the schema-2 rules, so a schema-1 document still reads — it
+    /// simply gains its implicit `nexa` variant.
+    ///
+    /// # Errors
+    /// [`RepositoryError::ManifestMismatch`] if the bytes do not match the index digest,
+    /// [`RepositoryError::Manifest`] if the manifest is invalid.
+    pub fn manifest_v2(
+        &self,
+        entry: &PackageEntry,
+    ) -> Result<nexa_manifest::ManifestV2, RepositoryError> {
+        let text = self.verified_text(entry)?;
+        let manifest = Manifest::read_v2(&text).map_err(|source| RepositoryError::Manifest {
+            id: entry.id.clone(),
+            source,
+        })?;
+        // The package-level rules are written against the schema-1 type, so they run whenever the
+        // document also reads as schema 1 — which is every document that has a `[build]`. A
+        // schema-2 document with only `native`/`flatpak`/`snap` variants has no schema-1 spelling
+        // at all, and then the variant rules below are the ones that apply. This is a real gap in
+        // the validator, not an intended exemption: such a document gets fewer checks than one
+        // with a build recipe.
+        if let Ok(schema_1) = Manifest::from_toml_str(&text) {
+            schema_1
+                .validate()
+                .map_err(|source| RepositoryError::Manifest {
+                    id: entry.id.clone(),
+                    source,
+                })?;
+        }
+        let diagnostics = nexa_manifest::validate_variants(&manifest);
+        let errors: Vec<String> = diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.is_error())
+            .map(ToString::to_string)
+            .collect();
+        if !errors.is_empty() {
+            return Err(RepositoryError::InvalidIndex {
+                path: self.root.join(&entry.manifest_path),
+                detail: format!("variant rules: {}", errors.join("; ")),
+            });
+        }
+        Ok(manifest)
+    }
+
+    /// The manifest text for `entry`, after checking that it lives inside the registry and
+    /// matches the digest the index recorded.
+    ///
+    /// This is the trust check both readers share. Reading the bytes twice and verifying twice
+    /// would be two implementations of one rule, and the second would eventually be weaker.
+    fn verified_text(&self, entry: &PackageEntry) -> Result<String, RepositoryError> {
         let path = self.root.join(&entry.manifest_path);
         // Defence in depth: the index validator already rejects traversal, but the joined
         // path must also stay inside the registry root.
@@ -207,22 +277,10 @@ impl LocalRegistry {
             }
         })?;
 
-        let text = String::from_utf8(bytes).map_err(|_| RepositoryError::InvalidIndex {
-            path: canonical.clone(),
+        String::from_utf8(bytes).map_err(|_| RepositoryError::InvalidIndex {
+            path: canonical,
             detail: "manifest is not valid UTF-8".into(),
-        })?;
-        let manifest =
-            Manifest::from_toml_str(&text).map_err(|source| RepositoryError::Manifest {
-                id: entry.id.clone(),
-                source,
-            })?;
-        manifest
-            .validate()
-            .map_err(|source| RepositoryError::Manifest {
-                id: entry.id.clone(),
-                source,
-            })?;
-        Ok(manifest)
+        })
     }
 
     /// All entries for one package id across channels.
@@ -299,6 +357,91 @@ mod tests {
             .unwrap();
         let manifest = registry.manifest(entry).unwrap();
         assert_eq!(manifest.package.id.as_str(), "firefox");
+    }
+
+    #[test]
+    fn a_native_only_manifest_reads_as_v2_and_not_as_schema_1() {
+        let repo = FixtureRepo::new();
+        let text = r#"schema = 2
+
+[package]
+id = "nativehello"
+name = "Native Hello"
+version = "1.0.0"
+description = "Greets people through the distribution's manager."
+license = "MIT"
+
+[compatibility]
+systems = ["x86_64-linux"]
+
+[repository]
+channel = "stable"
+
+[[variants]]
+name = "distro"
+source = { kind = "native", package = "hello", backend = "apt" }
+
+[metadata]
+maintainer = "Nexa Test"
+"#;
+        let relative = "stable/nativehello/1.0.0/package.toml";
+        let path = repo.file(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        repo.append_entry(
+            Channel::Stable,
+            PackageEntry {
+                id: "nativehello".into(),
+                version: "1.0.0".parse().unwrap(),
+                systems: vec!["x86_64-linux".into()],
+                manifest_sha256: Digest::sha256(text.as_bytes()).to_string(),
+                manifest_path: relative.into(),
+                artefact_path: None,
+                artefact_sha256: None,
+                artefact_size: None,
+                summary: None,
+                extra: BTreeMap::new(),
+                published_at: None,
+            },
+        );
+
+        let registry = LocalRegistry::open(repo.path()).unwrap();
+        let entry = registry
+            .resolve("nativehello", Channel::Stable, "x86_64-linux", false)
+            .unwrap()
+            .1
+            .clone();
+        // Schema 1 has no way to say "apt installs `hello`", so the schema-1 reader refuses it…
+        assert!(registry.manifest(&entry).is_err());
+        // …and the schema-2 reader, which the router uses, does not.
+        let manifest = registry.manifest_v2(&entry).unwrap();
+        let variants = manifest.all_variants();
+        assert_eq!(variants.len(), 1);
+        assert_eq!(
+            variants.first().unwrap().source.kind,
+            nexa_manifest::SourceKindV2::Native
+        );
+        assert_eq!(
+            variants.first().unwrap().source.package.as_deref(),
+            Some("hello")
+        );
+    }
+
+    #[test]
+    fn a_tampered_native_manifest_is_still_refused() {
+        let repo = FixtureRepo::new();
+        let registry = LocalRegistry::open(repo.path()).unwrap();
+        let entry = registry
+            .resolve("firefox", Channel::Stable, "x86_64-linux", false)
+            .unwrap()
+            .1
+            .clone();
+        let path = repo.path().join(&entry.manifest_path);
+        std::fs::write(&path, "schema = 2\n").unwrap();
+        assert!(matches!(
+            registry.manifest_v2(&entry).unwrap_err(),
+            RepositoryError::ManifestMismatch { .. }
+        ));
     }
 
     #[test]

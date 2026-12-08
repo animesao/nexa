@@ -359,3 +359,276 @@ cache and a stale copy. Reporting stays available because knowing what *was* ins
 security decision.
 **Consequences.** A long-offline machine must sync (or be told about `--allow-expired`) before it can
 install anything new.
+
+## D-027 - A publication is bound to a build record, not to whatever is on disk
+
+**Decision.** `nexa publish package` refuses to publish unless it can name the build record the
+output came from. The record's digest is written into `publication.json`, and the signature covers
+the record, not just the manifest.
+**Problem.** A manifest and an artifact that are each correct can still describe different builds.
+**Options.** (a) Trust the working directory; (b) hash whatever `nix-build` last produced;
+(c) require a build record and bind the publication to it.
+**Chosen.** (c).
+**Rationale.** Rebuilding the same inputs twice on two machines is the only way a repository can
+claim reproducibility; without a recorded build, a publish step can only claim "this worked here".
+**Consequences.** Publishing from a tree with no recorded build fails with a message naming the
+missing record. A rebuild produces a new record and therefore a new publication.
+
+## D-028 - One output per package, and it must be inside the package root
+
+**Decision.** A package declares exactly one output path, and `require_inside()` refuses any output
+that is not a descendant of the package's build root.
+**Problem.** `nix-build` can produce several outputs, and a manifest that points outside its own
+build root can ship arbitrary store paths.
+**Options.** (a) Support multiple outputs; (b) one output, path-checked; (c) no check, trust the
+publisher.
+**Chosen.** (b).
+**Rationale.** A repository that can serve any store path is a store path server with extra steps.
+The check is cheap and the restriction is one attribute in the descriptor.
+**Consequences.** Packages that genuinely need split outputs are not supported yet; this is a
+stated limit, not a silent truncation.
+
+## D-029 - `packages/<id>/nexa-package.nix` is a signed TUF target
+
+**Decision.** The per-package descriptor is itself a signed target (`custom.kind =
+"nix-descriptor"`), regenerated from the highest published version across all channels whenever a
+publication happens.
+**Problem.** The NixOS module must resolve a package id to a derivation, and a descriptor fetched
+outside the signed metadata could name any derivation.
+**Options.** (a) Generate descriptors at sync time on the client; (b) keep them out of the
+repository and hand-maintain them; (c) sign them like any other target.
+**Chosen.** (c).
+**Rationale.** The descriptor is exactly as security-sensitive as the artifact it points at, so it
+gets the same treatment: one signature format, one expiry, one rollback rule.
+**Consequences.** A descriptor is a single current file per package id, not a history. Old
+versions stay reachable through their manifests; the descriptor always names the newest across
+channels.
+
+## D-030 - `services.nexa.package` has no default, and `diagnostics` without it throws
+
+**Decision.** The module's `package` option defaults to `null`. Setting `diagnostics = true` while
+it is `null` raises a `throw` that says what to set.
+**Problem.** This tree builds no `pkgs.nexa`, and a module that installed *something* under the
+name `nexa` would be worse than one that asks.
+**Options.** (a) Default to a nixpkgs attribute that may not exist; (b) silently skip the install;
+(c) throw, with a message that names the fix.
+**Chosen.** (c).
+**Rationale.** A silently missing CLI turns "diagnostics is on" into a claim that is not true. The
+throw only fires when the option is actually used, so a declaration-only machine is unaffected.
+**Consequences.** The VM test asserts the CLI is absent, which is the honest state of this tree;
+the assertion is also the tripwire for the day a `pkgs.nexa` exists.
+
+## D-031 - Rollback targets a named generation through `nix-env --set`
+
+**Decision.** `nexa system rollback --generation N --apply` points
+`/nix/var/nix/profiles/system` at `system-N-link` with `nix-env --profile … --set`, then runs
+`nixos-rebuild switch`.
+**Problem.** `nixos-rebuild --rollback` only ever steps back one generation, so it cannot honour a
+named target, and a rollback that silently goes to the wrong generation is a data-loss class bug.
+**Options.** (a) `nixos-rebuild --rollback` and refuse anything but the previous generation;
+(b) rewrite the profile symlink directly; (c) `nix-env --set` then `nixos-rebuild switch`.
+**Chosen.** (c).
+**Rationale.** `nix-env --set` is the supported way to make a profile point at an existing
+generation, and letting `nixos-rebuild switch` perform the activation keeps NixOS the only thing
+that switches a system. Writing the symlink by hand would be (b): private knowledge of the
+profile layout, in a second place.
+**Consequences.** Rollback needs both binaries and refuses, naming the missing one, if either is
+absent. `allowRebuild = true` gates it exactly like `rebuild`, because switching to an old
+generation changes the running system just as much.
+
+## D-032 - A second trait for system package managers, not a widened `PackageBackend`
+
+**Decision.** `nexa-backend` defines `SystemBackend` (search, install, remove, upgrade, verify,
+capabilities, health) alongside the unchanged `PackageBackend` (build, realise, profile,
+generation).
+**Problem.** `PackageBackend` is Nix-shaped: derivations, store paths, generations. apt cannot
+implement it without lying, and a trait a backend cannot honestly implement is the wrong trait.
+**Options.** (a) widen `PackageBackend` with `Option`-returning methods; (b) one trait per manager;
+(c) a second, smaller trait.
+**Chosen.** (c).
+**Rationale.** (a) moves the failure from compile time to run time, which is precisely what the
+existing design tries to avoid. (b) duplicates the safety frame seven times.
+**Consequences.** Nix implements the artifact contract and reports through the system contract's
+capability vocabulary; Flatpak, Snap and AppImage implement only the system contract. No caller has
+to ask which kind of backend it has.
+
+## D-033 - Platforms are detected from evidence, and "unknown" is a value
+
+**Decision.** `/etc/os-release` is read as a declaration; `ID_LIKE` is a fallback only. A manager is
+available only when its program exists *and* its version probe succeeds. An unrecognised
+distribution is `Distribution::unknown()`, never an error and never "unsupported".
+**Problem.** `ID_LIKE=debian` on a machine without apt, a dangling symlink, or a half-removed
+package all produce a confident wrong answer if the declaration is trusted.
+**Options.** (a) trust `os-release` and `ID_LIKE`; (b) probe only; (c) declaration first, probes as
+the authority on availability.
+**Chosen.** (c).
+**Rationale.** A distribution's name is genuinely useful for naming a variant; its claims about its
+family are not evidence about what is installed.
+**Consequences.** Detection runs a `--version` per candidate manager. That is a handful of
+read-only spawns, and it is what makes `nexa backend list` trustworthy.
+
+## D-034 - Seven managers share one adapter frame driven by a spec table
+
+**Decision.** apt, dnf, pacman, zypper, apk, xbps and portage are the same type (`ManagerBackend`)
+driven by a `ManagerSpec` containing argv, dry-run flags, lock files, listing dialect and
+capabilities. The safety code lives in `Engine`, once.
+**Problem.** Each manager needs the same nine safety properties, and seven independent
+implementations is seven places for the sixth copy to get them wrong.
+**Options.** (a) one module per manager; (b) a spec table with a shared frame; (c) a trait object per
+manager with shared base methods.
+**Chosen.** (b).
+**Rationale.** What differs is data, and data can be asserted in a table-driven test — every program
+a command runs must be declared required, no argument may look like shell syntax, dry run and
+rollback are claimed only where they exist. Those tests cover all seven at once.
+**Consequences.** Adding an eighth manager is one table entry, and a manager that genuinely needs
+different behaviour becomes its own type without disturbing the rest.
+
+## D-035 - Locks are reported, never removed, and a plan never runs anything
+
+**Decision.** `Engine::ensure_unlocked` refuses with `BackendError::Busy` naming the lock file. No
+code path deletes, waits on, or bypasses a lock. `PlanOnly` maps to the manager's own dry-run flag,
+and is refused where no flag Nexa trusts exists.
+**Problem.** Deleting `/var/lib/dpkg/lock-frontend` under a running dpkg corrupts the package
+database; inventing a dry run for xbps would report a plan that was never computed.
+**Options.** (a) remove stale locks; (b) wait with a timeout; (c) refuse and explain.
+**Chosen.** (c).
+**Consequences.** A busy manager means the user waits or cancels, which is the only correct action.
+xbps does not claim `DryRun`, and `nexa backend info` shows the absence.
+
+## D-036 - A journal, written before the change and removed after it
+
+**Decision.** Before a changing command runs, `nexa-backend-native` writes
+`<state dir>/journal/<id>.json` recording the program, argv, packages and time; it removes the note
+when the manager exits, whatever the exit status. `nexa doctor` reports surviving notes;
+`nexa backend forget <id>` discards one.
+**Problem.** A package manager cannot be asked afterwards whether a killed change completed. Debian's
+dpkg records it, dnf and zypper have histories; that is a per-manager accident, not a contract.
+**Options.** (a) read each manager's own history where it exists; (b) guess from installed state;
+(c) record the intent before acting.
+**Chosen.** (c), with (a) left as a future enhancement.
+**Rationale.** (b) cannot distinguish "installed before" from "installed by the interrupted run",
+and asserting an outcome Nexa did not observe is the exact dishonesty this milestone is removing.
+**Consequences.** The note records intent only, and `nexa verify` remains the way to learn the
+outcome. Writing the note can never fail a change: a bookkeeping failure must not block an install
+the user asked for, which is a deliberate trade documented in the module and tested.
+
+## D-037 - Schema 2 variants, with schema 1 read into the schema-2 type
+
+**Decision.** `[[variants]]` describes nexa, nix, native (with a mandatory backend), flatpak, snap
+and appimage sources with constraints. Schema 1 remains valid and is read into `ManifestV2`, gaining
+one implicit `nexa` variant from `[build]`.
+**Problem.** A package is often available several ways on different machines, and the previous
+format could only say "Nexa builds it".
+**Options.** (a) a new top-level `[sources]` map; (b) variants inside the existing document;
+(c) a separate per-distribution manifest file.
+**Chosen.** (b).
+**Rationale.** One document means one signature and one validation pass, and a variant is exactly
+"another way to provide this package" — the same object the resolver already reasons about.
+**Consequences.** Selection is a first-class value with rejection reasons. No CLI command calls it
+yet; that is the remaining gap.
+
+## D-038 - Selection explains every rejection, in a documented order
+
+**Decision.** `select()` returns the chosen variant plus every rejected candidate with a typed
+reason and the joined explanation, applying platform → distribution/version → backend availability →
+capability → source presence → user preference → priority → name.
+**Problem.** "No variant fits" is useless. A user needs to know that their backend is missing, not
+that the package is unsupported.
+**Options.** (a) return the first failure; (b) return a summary string; (c) return every rejection
+with structure.
+**Chosen.** (c).
+**Rationale.** The name tie-break also makes selection deterministic, so the same machine and the
+same manifest always produce the same answer — which is what makes the explanation reproducible.
+**Consequences.** `MissingCapability` names *all* absent capabilities at once, so a user does not fix
+one and discover the next.
+
+## D-039 - Nexa never configures a repository or remote on the user's behalf
+
+**Decision.** Flatpak installs only from remotes the user has; with none, the operation is
+`Unsupported` with a message saying Nexa will not add Flathub. No command in this milestone adds,
+enables or refreshes an apt/dnf/pacman source either.
+**Problem.** Silently enabling a third-party remote changes who the user trusts, which is the one
+decision a package manager must not make for them.
+**Options.** (a) add Flathub automatically on first use; (b) prompt; (c) refuse and explain.
+**Chosen.** (c).
+**Rationale.** A prompt inside an automated path becomes a default; the honest answer is to make the
+user configure the remote with Flatpak's own tools.
+**Consequences.** Two tests assert that no `remote-add` argv is ever constructed and that the error
+mentions Flathub.
+
+## D-040 - Support statuses are claims about tests, and the matrix is read-only
+
+**Decision.** A status is `Supported` only when a test exercised the real thing. The eight-
+distribution container matrix runs the real binary read-only (`platform`, `backend list|info|doctor`)
+and asserts detection, discovery, version and capabilities; it installs nothing. Five distributions
+are therefore `Partial`.
+**Problem.** A CI job that only checks that a program exists proves almost nothing, and a job that
+installs packages in eight containers is slow, root-dependent and flaky.
+**Options.** (a) call them all Supported once detection passes; (b) read-only matrix; (c) full
+install-and-undo on every distribution.
+**Chosen.** (b) now, (c) later for the managers that matter.
+**Rationale.** (a) is the failure mode the brief names explicitly: no status without tests that
+earned it.
+**Consequences.** `docs/cross-distribution/platform-support.md` and `nexa backend info --json`'s
+`status` field state the same thing, and the document says what would upgrade each row.
+
+## D-041 - A change is confirmed by re-asking the manager, before and after
+
+**Decision.** `nexa_exec::execute` asks the backend what it has immediately before the change and
+again immediately after. Only a transition counts as confirmation: nothing → present for an install,
+present → nothing for a removal. A manager that exits zero and leaves the machine as it was is
+`NotConfirmed`, not success. A manager that exits non-zero but whose change is visible is
+`Ambiguous`, not failure.
+**Problem.** Package managers exit zero on "already the newest version" and on "nothing to do",
+and they print prose rather than structured results. Treating an exit code as an outcome produces a
+ledger that claims installs that never happened, which is the failure the brief names explicitly.
+**Options.** (a) trust the exit code; (b) ask once, after the change; (c) ask before and after.
+**Chosen.** (c).
+**Rationale.** (b) cannot distinguish "it appeared because of this run" from "it was already
+there", and an install of an already-present package would be recorded as a fresh install —
+inventing an event in the audit trail. (a) records the manager's opinion as fact.
+**Consequences.** Two extra listing calls per change (one before, one after, one per step). A
+manager that cannot be asked at all yields `ambiguous`, never `succeeded`. `ambiguous` exists as a
+value in both the operation and the item vocabularies (migration 6) and is what `nexa history`
+shows for an outcome the machine did not corroborate.
+
+## D-042 - Ownership comes from the ledger, and `--take-over` is the only way past it
+
+**Decision.** `nexa remove` may remove a package silently only when a *succeeded, non-dry-run*
+install operation recorded that same identifier through that same backend. Everything else is
+`external`, `previously-installed-now-absent` or `unknown`, and each is refused with its own
+sentence until the user passes `--take-over`.
+**Problem.** A package manager cannot say who asked for a package. Removing something the user
+installed with their own tools undoes a decision Nexa did not make, and guessing from installation
+time or origin would be a guess presented as a fact.
+**Options.** (a) remove anything the manager lists; (b) remove only Nexa packages and never allow
+otherwise; (c) classify from the ledger and require an explicit flag for the rest.
+**Chosen.** (c).
+**Rationale.** (a) is destructive and silent; (b) leaves a user who removed a package behind Nexa's
+back with no way to clean up. An explicit flag is a decision the user makes, once, with the reason
+in front of them.
+**Consequences.** The ledger is now load-bearing: `operation_items` carries `backend` and `source`
+(migration 5), and a row without a backend (written before that migration) can never establish
+ownership. Refusals are recorded, so `nexa history` shows what was refused and why.
+
+## D-043 - A capability is claimed only when a code path can reach it
+
+**Decision.** `Capability::Rollback` is withdrawn from dnf and zypper in `ManagerSpec::capabilities_for`.
+It is now claimed by `nix` alone. The container matrix asserts that no distribution manager claims it.
+**Problem.** The audit recorded that `rollback` was advertised by dnf and zypper while
+`SystemBackend` had no rollback method and no spec had a history-listing or undo command. `nexa
+backend info --json` therefore promised an undo that no code in Nexa could perform — a capability
+claim that was a statement about the managers rather than about Nexa.
+**Options.** (a) leave the claim, on the grounds that dnf and zypper *can* do it; (b) implement
+rollback for both now; (c) withdraw the claim until the method and its tests exist.
+**Chosen.** (c) now, with (b) as the way back.
+**Rationale.** The capability table is documented as a claim about what Nexa can do on this machine
+(`docs/cross-distribution/backend-api.md`), and it drives decisions — the router refuses an operation
+whose capability is missing. A claim nothing can reach is worse than an absent one, because a caller
+plans around it. (b) is a real feature with its own failure modes (partial undo, a history id that no
+longer exists, a rollback that touches packages Nexa never managed) and deserves its own design
+rather than being written to justify a table entry.
+**Consequences.** `nexa backend info --json` no longer lists `rollback` for dnf or zypper; the
+support table and the testing document say why; `.github/scripts/platform-assert.py` asserts the
+absence for every manager; three crate-level tests pin the exact list. The capability returns, with
+tests, when an adapter can actually drive `dnf history undo` / `zypper rollback`.

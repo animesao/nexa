@@ -77,6 +77,26 @@ pub enum BackendError {
     #[error("inconsistent backend state: {0}")]
     Inconsistent(String),
 
+    /// A native package reference names a backend that is not in use for the requested package.
+    #[error("package `{package}` has no variant for backend `{backend}`")]
+    NoVariant {
+        /// Nexa package id.
+        package: String,
+        /// Backend that was asked for.
+        backend: String,
+    },
+
+    /// The platform is not one any variant of the package can run on.
+    #[error("package `{package}` supports none of {available}: {explanation}")]
+    PlatformMismatch {
+        /// Nexa package id.
+        package: String,
+        /// What this machine can run, e.g. `x86_64-linux/glibc/debian`.
+        available: String,
+        /// Which check failed, in the order the selection ran.
+        explanation: String,
+    },
+
     /// A filesystem or I/O error around the backend.
     #[error("i/o error at {path}: {source}")]
     Io {
@@ -92,8 +112,35 @@ pub enum BackendError {
     Unsupported {
         /// Backend name.
         backend: &'static str,
-        /// Operation description.
+        /// Operation description, including every missing capability.
         operation: &'static str,
+    },
+
+    /// An operation needs capabilities the backend does not have on this machine.
+    #[error("backend `{backend}` is missing capabilities: {missing}")]
+    MissingCapabilities {
+        /// Backend name.
+        backend: &'static str,
+        /// Comma-separated capability names, in the documented order.
+        missing: String,
+    },
+
+    /// The package manager's own database is locked or otherwise busy.
+    #[error("`{backend}` is busy: {detail}")]
+    Busy {
+        /// Backend name.
+        backend: &'static str,
+        /// What the manager said, or what its lock file indicates.
+        detail: String,
+    },
+
+    /// The process lacks the privilege the operation needs.
+    #[error("{operation} needs root on this machine: {detail}")]
+    PermissionDenied {
+        /// Operation that was refused.
+        operation: &'static str,
+        /// Why, and what to do instead.
+        detail: String,
     },
 }
 
@@ -109,6 +156,9 @@ impl BackendError {
     /// Whether retrying the operation might succeed.
     #[must_use]
     pub fn is_transient(&self) -> bool {
-        matches!(self, Self::Timeout { .. } | Self::Io { .. })
+        matches!(
+            self,
+            Self::Timeout { .. } | Self::Io { .. } | Self::Busy { .. }
+        )
     }
 }

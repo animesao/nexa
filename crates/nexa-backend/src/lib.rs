@@ -14,14 +14,18 @@
 #![deny(missing_docs)]
 
 pub mod behaviour;
+pub mod capability;
 pub mod error;
 pub mod model;
 pub mod process;
+pub mod select;
+pub mod system;
 
 #[doc(hidden)]
 pub mod testing;
 
 pub use behaviour::PackageBackend;
+pub use capability::{Capabilities, Capability};
 pub use error::{BackendError, Result};
 pub use model::{
     AppliedChange, AttributeCandidate, AttributeQuery, BackendIdentity, BuildOutput, BuildRequest,
@@ -30,3 +34,10 @@ pub use model::{
     StoreVerification,
 };
 pub use process::{CommandOutcome, ProcessRunner};
+pub use select::{
+    BackendFacts, Candidate, Evaluation, Preferences, RejectedCandidate, Rejection, Selection,
+    Target, evaluate, ordered, select,
+};
+pub use system::{
+    Confirmation, HealthReport, SystemBackend, SystemOutcome, SystemPackage, SystemRequest,
+};

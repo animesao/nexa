@@ -37,6 +37,46 @@ pub struct Check {
 pub struct Report {
     /// Individual checks, in a fixed order.
     pub checks: Vec<Check>,
+    /// The platform summary, so the rest of the report can be read in context.
+    pub platform: PlatformSummary,
+    /// Every backend and what this machine can use it for.
+    pub backends: Vec<BackendSummary>,
+}
+
+/// The machine, reduced to the facts a diagnosis needs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlatformSummary {
+    /// `PRETTY_NAME`, or "unknown".
+    pub distribution: String,
+    /// `os-release` id.
+    pub distribution_id: Option<String>,
+    /// `VERSION_ID`.
+    pub distribution_version: Option<String>,
+    /// `arch-os`.
+    pub system: String,
+    /// `glibc`, `musl`, `other`, `unknown`.
+    pub libc: String,
+    /// Init system name.
+    pub init: String,
+    /// Whether the process is root.
+    pub root: bool,
+    /// `sudo` or `doas`, when one is on `PATH`.
+    pub elevator: Option<String>,
+    /// What kind of environment this is.
+    pub container: String,
+}
+
+/// One backend as `doctor` reports it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BackendSummary {
+    /// Backend name.
+    pub backend: &'static str,
+    /// Whether it can be used here.
+    pub available: bool,
+    /// Version, when known.
+    pub version: Option<String>,
+    /// Why not, when it cannot.
+    pub reason: Option<String>,
 }
 
 impl Report {
@@ -47,6 +87,16 @@ impl Report {
     }
 }
 
+/// Where the package-manager journal lives: beside the state Nexa already keeps.
+///
+/// Not a new directory: a journal entry is a record of an operation, and operations live in the
+/// state directory. Putting it under `$XDG_STATE_HOME` is what makes it survive a reboot, which is
+/// the whole point of a recovery note.
+#[must_use]
+pub fn nexa_journal_dir(ctx: &Context) -> std::path::PathBuf {
+    ctx.paths().state_dir.join("journal")
+}
+
 /// Run the command.
 ///
 /// # Errors
@@ -54,6 +104,129 @@ impl Report {
 /// failures are reported as checks, because a doctor that aborts on the first problem is useless.
 pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Report> {
     let mut checks = Vec::new();
+
+    // 0. The machine itself. This runs first because every later check is only interpretable with
+    //    it: "apt is missing" means something different on Debian and on Alpine.
+    let platform = nexa_platform::Detector::live().detect();
+    let summary = PlatformSummary {
+        distribution: platform.platform.distribution.summary(),
+        distribution_id: platform.platform.distribution.id.clone(),
+        distribution_version: platform.platform.distribution.version_id.clone(),
+        system: platform.platform.system(),
+        libc: platform.platform.libc.family.to_string(),
+        init: platform.platform.init.to_string(),
+        root: platform.platform.privilege.is_root,
+        elevator: platform
+            .platform
+            .privilege
+            .elevator
+            .map(|elevator| elevator.program().to_string()),
+        container: format!("{:?}", platform.platform.container),
+    };
+    checks.push(Check {
+        name: "platform".into(),
+        level: Level::Ok,
+        detail: format!(
+            "{} ({}) on {} with {}, init {}",
+            summary.distribution,
+            summary.distribution_id.as_deref().unwrap_or("no id"),
+            summary.system,
+            summary.libc,
+            summary.init
+        ),
+    });
+    checks.push(Check {
+        name: "nixos".into(),
+        // Not an error either way: NixOS makes the system-generation commands available, and its
+        // absence is the normal case everywhere else.
+        level: Level::Ok,
+        detail: if platform.platform.is_nixos() {
+            "this is NixOS; `nexa system` manages NixOS generations".to_string()
+        } else {
+            "this is not NixOS; `nexa system` reports that instead of pretending".to_string()
+        },
+    });
+    for notice in &platform.notices {
+        checks.push(Check {
+            name: "platform-note".into(),
+            level: Level::Warn,
+            detail: notice.clone(),
+        });
+    }
+
+    // 0b. Backends. Every one is listed, so "not available" is a fact the user can see rather than
+    //     an absence they have to infer.
+    let backends: Vec<BackendSummary> = platform
+        .platform
+        .managers
+        .iter()
+        .map(|manager| BackendSummary {
+            backend: manager.backend.as_str(),
+            available: manager.available(),
+            version: manager.version().map(ToString::to_string),
+            reason: manager.unavailable.clone(),
+        })
+        .collect();
+    let usable: Vec<&str> = backends
+        .iter()
+        .filter(|backend| backend.available)
+        .map(|backend| backend.backend)
+        .collect();
+    checks.push(Check {
+        name: "backends".into(),
+        level: if usable.is_empty() {
+            Level::Warn
+        } else {
+            Level::Ok
+        },
+        detail: if usable.is_empty() {
+            "no package backend is usable on this machine".to_string()
+        } else {
+            format!("{} usable: {}", usable.len(), usable.join(", "))
+        },
+    });
+    if !summary.root && summary.elevator.is_none() {
+        checks.push(Check {
+            name: "privilege".into(),
+            level: Level::Warn,
+            detail: "not root and neither sudo nor doas was found, so system changes cannot be \
+                     performed at all"
+                .to_string(),
+        });
+    }
+
+    // 0c. The package-manager journal. An entry left behind means a change was started and the
+    //     process died before the manager reported back. That is a fact about this machine, and a
+    //     diagnosis that omitted it would be describing a machine that is tidier than reality.
+    //     Whether the change actually happened is a question for `nexa verify`; the journal never
+    //     claims an outcome it did not observe.
+    let journal = nexa_backend_native::Journal::at(nexa_journal_dir(ctx));
+    let (pending, problems) = journal.pending();
+    for problem in problems {
+        checks.push(Check {
+            name: "journal".into(),
+            level: Level::Warn,
+            detail: problem,
+        });
+    }
+    if pending.is_empty() && journal.dir().exists() {
+        checks.push(Check {
+            name: "journal".into(),
+            level: Level::Ok,
+            detail: "no interrupted package-manager operation is recorded".to_string(),
+        });
+    }
+    for entry in &pending {
+        checks.push(Check {
+            name: "journal".into(),
+            level: Level::Warn,
+            detail: format!(
+                "{}; run `nexa verify`, then `nexa backend forget {}` once you have checked",
+                entry.describe(),
+                entry.id
+            ),
+        });
+    }
 
     // 1. Backend identity and version.
     let backend_ok = match ctx.backend().identify().await {
@@ -244,7 +417,11 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<Re
         ),
     });
 
-    let report = Report { checks };
+    let report = Report {
+        checks,
+        platform: summary,
+        backends,
+    };
     if format.is_json() {
         output::json(&report)?;
         if report.has_errors() {

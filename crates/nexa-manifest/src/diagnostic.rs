@@ -81,6 +81,22 @@ pub enum DiagnosticCode {
     CategoryUnknown,
     /// No build backend was declared.
     BuildBackendIncomplete,
+    /// A schema-2 manifest has no variants at all.
+    NoVariants,
+    /// A variant is missing a field its source kind requires.
+    VariantIncomplete,
+    /// A `native` variant does not name the package or the backend that resolves it.
+    NativeVariantIncomplete,
+    /// A `native` variant names a backend Nexa cannot drive.
+    NativeBackendUnknown,
+    /// A variant requires a backend that contradicts its own source.
+    VariantBackendMismatch,
+    /// Two variants share a name.
+    VariantDuplicateName,
+    /// Two variants resolve to the same package.
+    VariantDuplicate,
+    /// A variant sets a field its source kind ignores.
+    VariantRedundantField,
 }
 
 impl fmt::Display for DiagnosticCode {
@@ -153,6 +169,18 @@ impl Diagnostic {
     #[must_use]
     pub fn is_error(&self) -> bool {
         self.severity == Severity::Error
+    }
+
+    /// The stable machine-readable code.
+    #[must_use]
+    pub fn code(&self) -> DiagnosticCode {
+        self.code
+    }
+
+    /// The human-readable explanation.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
     }
 }
 

@@ -65,6 +65,7 @@ impl TransactionError {
                 error,
                 BackendError::NotInstalled { .. }
                     | BackendError::UnsupportedVersion { .. }
+                    | BackendError::MissingCapabilities { .. }
                     | BackendError::NotFound { .. }
                     | BackendError::Cancelled
             ),

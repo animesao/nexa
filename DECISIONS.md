@@ -658,3 +658,33 @@ because there is no transaction spanning two managers and pretending there is wo
 partial success. Sources it deliberately does not refresh (Nix flake inputs, a Flatpak remote,
 snapd) are printed as rows with the reason, so "update" never reads as "everything is current". A
 `--backend <name>` that Nexa does not know is refused rather than silently refreshing nothing.
+
+## D-045 - Lock contention is judged by what the manager says, not by a file existing
+
+**Decision.** A manager declares the lock files that exist *while it runs*; a file's presence is
+contention only for such a manager. apt declares **none**, and judges contention from its own stderr
+(`Could not get lock`, `Unable to acquire the dpkg frontend lock`), because dpkg keeps both of its
+lock files permanently on an idle Debian machine and guards them with `flock`. Read-only operations —
+`list`, `search`, `info`, `verify` — never consult the lock gate at all and are never refused by a
+lock a changing operation holds.
+**Problem.** The live apt job reported a real install whose outcome was `unknown`, and the cause was
+not apt: `/var/lib/dpkg/lock-frontend` exists on an idle `debian:12`, Nexa read its presence as a
+running operation, refused to ask apt what it had, and confirmed nothing. A false `Busy` is worse than
+a missed one, because it makes the tool refuse work on a healthy machine.
+**Options.** (a) keep presence and accept false positives; (b) probe the lock with a kernel `flock`
+to see whether anyone holds it; (c) ask the manager, and drop presence-based detection where it is
+meaningless.
+**Chosen.** (c).
+**Rationale.** (b) is the right *mechanism* and was rejected only on a hard constraint: `File::lock`
+and `try_lock_exclusive` are Rust 1.89 and this workspace's MSRV is 1.85, so the probe cannot be
+written without raising the MSRV for a lock check. (c) is what the manager's own error message is
+for, and every manager that matters prints one. pacman's `db.lck` stays a presence check because
+pacman creates it while it runs and removes it after; the distinction is per-manager and lives in
+`ManagerSpec::lock_in_stderr`.
+**Consequences.** `ManagerSpec` gained `lock_in_stderr` (true only for apt); `Engine::run_read` exists
+so reads take a different path from changes; the test that asserted "every manager declares lock
+files" now asserts that apt declares none and every other manager declares absolute ones, and a new
+fake-manager test (`apts_permanent_lock_files_do_not_stop_a_real_install`) writes the real dpkg lock
+files and requires the install to proceed. When the
+MSRV rises to 1.89, the `flock` probe can be added *in addition* to the stderr check — it is strictly
+better evidence — and this decision's rationale for (c) disappears while the rule does not.

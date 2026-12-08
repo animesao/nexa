@@ -493,12 +493,12 @@ let
 
   # Every case is evaluated inside `tryEval`, so a case that *throws* (a missing option, a type
   # error, an unexpected `throw`) is recorded as failed instead of aborting the whole report and
-  # hiding the verdicts that would have passed. A case that fails its assertion is just `false`.
+  # hiding the verdicts that would have passed.
   #
-  # The forcing is spelled out step by step on purpose: `outcome.value` is only in the value when
-  # the evaluation succeeded, and NixOS option values are full of `throw`ing thunks, so each read
-  # is guarded rather than hoped for. For the same reason the *report* is a JSON string and not an
-  # attribute set: the derivation below must not walk a NixOS configuration to build its message.
+  # The forcing is step by step on purpose: `outcome.value` only exists when the evaluation
+  # succeeded, and NixOS option values are full of `throw`ing thunks, so each read is guarded
+  # rather than hoped for. For the same reason the *report* is a JSON string, not an attribute
+  # set: the derivation below must not walk a NixOS configuration to build its message.
   results = lib.mapAttrs
     (name: case:
       let
@@ -509,22 +509,37 @@ let
         # is what makes a red job explain itself without a rebuild and a `nix log`.
         verdict = builtins.tryEval (
           if !outcome.success then
-            { passed = false; detail = "the case itself threw instead of returning a verdict"; }
+            {
+              passed = false;
+              detail = "the case itself threw instead of returning a verdict";
+            }
           else if outcome.value == true then
-            { passed = true; detail = ""; }
+            {
+              passed = true;
+              detail = "";
+            }
           else if builtins.isBool outcome.value then
-            { passed = false; detail = "the assertion did not hold"; }
+            {
+              passed = false;
+              detail = "the assertion did not hold";
+            }
           else
-            { passed = false; detail = outcome.value; }
+            {
+              passed = false;
+              detail = outcome.value;
+            }
         );
         passed = verdict.success && verdict.value.passed;
         detail = if verdict.success then verdict.value.detail else "the verdict could not be forced";
       in
-      { inherit name passed detail; })
+      {
+        inherit
+          name
+          passed
+          detail
+          ;
+      })
     (buildCases // systemCases);
-
-  failed = lib.filterAttrs (_: result: !result.passed) results;
-  report = builtins.toJSON results;
 
   # Every case's verdict, without `tryEval`: selecting one of these *throws* with the real
   # evaluation trace, which is the only way to learn which attribute raised inside a case.
@@ -532,30 +547,6 @@ let
   # names, and only then evaluates those entries here.
   caseVerdicts = lib.mapAttrs
     (name: case: if case ? config then case.expect case.config else case.expect case.attempt)
-    (buildCases // systemCases);
-
-  results = lib.mapAttrs
-    (name: case:
-      let
-        outcome = builtins.tryEval (
-          if case ? config then case.expect case.config else case.expect case.attempt
-        );
-        # A case passes when it returns `true`; anything else is a reason, and is reported. That
-        # is what makes a red job explain itself without a rebuild and a `nix log`.
-        verdict = builtins.tryEval (
-          if !outcome.success then
-            { passed = false; detail = "the case itself threw instead of returning a verdict"; }
-          else if outcome.value == true then
-            { passed = true; detail = ""; }
-          else if builtins.isBool outcome.value then
-            { passed = false; detail = "the assertion did not hold"; }
-          else
-            { passed = false; detail = outcome.value; }
-        );
-        passed = verdict.success && verdict.value.passed;
-        detail = if verdict.success then verdict.value.detail else "the verdict could not be forced";
-      in
-      { inherit name passed detail; })
     (buildCases // systemCases);
 
   failed = lib.filterAttrs (_: result: !result.passed) results;
@@ -570,7 +561,7 @@ in
     cp "$reportPath" "$out"
     if [ '${builtins.toJSON (lib.length (lib.attrNames failed))}' != "0" ]; then
       echo "failed module evaluation cases: ${builtins.toJSON (lib.attrNames failed)}" >&2
-      echo "each one has its own trace: nix-instantiate --eval --strict nix/tests/module-evaluation.nix -A caseVerdicts.<name>" >&2
+      echo "one case's trace: nix-instantiate --eval --strict nix/tests/module-evaluation.nix -A caseVerdicts.<name>" >&2
       cat "$out" >&2
       exit 1
     fi
@@ -581,6 +572,4 @@ in
 
   # `nix-instantiate --eval --strict -A caseVerdicts.<name>` re-evaluates one case with its trace.
   inherit caseVerdicts;
-
-
 }

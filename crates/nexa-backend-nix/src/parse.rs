@@ -198,14 +198,6 @@ pub fn build_result(json: &str) -> Result<BuildResult, BackendError> {
     })
 }
 
-/// The outputs alone, for callers that do not record the derivation.
-///
-/// # Errors
-/// As [`build_result`].
-pub fn build_outputs(json: &str) -> Result<Vec<StorePath>, BackendError> {
-    build_result(json).map(|result| result.outputs)
-}
-
 /// Parse `nix flake metadata --json` into `{input: revision}`.
 ///
 /// # Errors
@@ -392,10 +384,10 @@ mod tests {
         let json = format!(
             r#"[{{"drvPath": "/nix/store/x.drv", "outputs": {{"out": "{STORE}-firefox", "dev": "{STORE}-firefox-dev"}}}}]"#
         );
-        let outputs = build_outputs(&json).unwrap();
+        let outputs = build_result(&json).unwrap().outputs;
         assert_eq!(outputs.len(), 2);
         assert!(outputs[0].name().ends_with("firefox"));
-        assert!(build_outputs("[]").is_err());
+        assert!(build_result("[]").is_err());
     }
 
     #[test]

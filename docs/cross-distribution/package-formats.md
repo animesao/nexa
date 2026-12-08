@@ -143,7 +143,11 @@ one vague failure.
 
 ## What is not implemented
 
-The variant model and the selector are implemented, validated, unit-tested and explained. **No CLI
-command calls `select` yet.** `nexa install` still resolves through the Nix backend and the
-repository, so a user cannot yet say "install firefox, whichever way this machine supports". That is
-the remaining gap in this area, and it is recorded as such rather than papered over.
+The variant model and the selector are implemented, validated, unit-tested and explained, and
+`nexa install`, `nexa upgrade` and `nexa remove` now route through them: a package whose manifest
+offers a `native`, `flatpak` or `snap` variant is planned, printed, executed through that manager and
+confirmed by re-asking it. See `execution.md`. A package whose only variant is a `[build]` keeps
+going to the transaction engine, so the two paths do not overlap.
+
+What is still missing: no live install through a distribution manager is exercised by a test (the
+container matrix is read-only, D-040), so the support table's statuses do not change.

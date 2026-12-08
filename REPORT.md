@@ -223,7 +223,10 @@ native adapters and three optional integrations sharing one safety-checked frame
 compatible variant model with a selector that explains itself, a recovery journal for interrupted
 changes, and a support table whose every row points at a test. `CI` and `Platforms` are green.
 
-It is **not** "NEXA 0.2 READY": a user cannot yet install a native package through `nexa install`,
-because no command calls the variant selector, and only apt's install path is endorsed by a real-
-manager test. Calling that "supported" would be precisely the half-done work the brief forbids
-disguising as support.
+It is **not** "NEXA 0.2 READY", and one part of this verdict has since changed: `nexa install`,
+`nexa upgrade` and `nexa remove` now route through the variant selector and perform the change
+through the manager, with the plan printed first and the outcome confirmed by re-asking the backend
+(see `REPORT-EXECUTION.md`, D-041, D-042). What has *not* changed is the evidence behind the support
+table: no CI job installs a package with a live distribution manager, so the statuses stand as they
+are. Calling that "supported" would be precisely the half-done work the brief forbids disguising as
+support.

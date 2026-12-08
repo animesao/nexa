@@ -85,7 +85,12 @@ fn generations_are_listed_newest_first_with_the_active_one_marked() {
                 .find(|token| token.starts_with("24.11."))
         })
         .collect();
-    assert_eq!(releases, vec!["24.11.4", "24.11.2", "24.11.1"], "{}", list.stdout);
+    assert_eq!(
+        releases,
+        vec!["24.11.4", "24.11.2", "24.11.1"],
+        "{}",
+        list.stdout
+    );
     assert!(
         list.stdout.contains("* 2 "),
         "the active generation is marked: {}",

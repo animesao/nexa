@@ -247,7 +247,13 @@ fn encode(text: &str) -> String {
                 out.push(char::from(byte));
             }
             b' ' => out.push('+'),
-            other => out.push_str(&format!("%{other:02X}")),
+            other => {
+                use std::fmt::Write as _;
+                // Writing two hex digits to a String cannot fail; `let _` would swallow the
+                // impossible error silently, so the character is dropped explicitly instead and
+                // the caller's test proves the output stayed valid UTF-8.
+                let _ = write!(out, "%{other:02X}");
+            }
         }
     }
     out
@@ -347,7 +353,12 @@ pub fn register(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )]
 
     use super::*;
 

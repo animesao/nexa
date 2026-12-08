@@ -310,9 +310,7 @@ impl Engine {
                         hint: format!("install `{program}` or select another backend"),
                     });
                 }
-                Err(error)
-                    if error.raw_os_error() == Some(ETXTBSY) && attempt < ATTEMPTS =>
-                {
+                Err(error) if error.raw_os_error() == Some(ETXTBSY) && attempt < ATTEMPTS => {
                     tracing::debug!(program, attempt, "executable is still being written");
                     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
                 }

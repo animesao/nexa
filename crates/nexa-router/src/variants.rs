@@ -12,7 +12,7 @@
 //! "not in source" at install time.
 
 use nexa_backend::Candidate;
-use nexa_manifest::{Manifest, ManifestV2, SourceKindV2, Variant};
+use nexa_manifest::{ManifestV2, SourceKindV2, Variant};
 
 /// Why a variant could not become a candidate.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +32,7 @@ impl std::fmt::Display for Unrepresentable {
 /// Every variant of a manifest, as candidates plus the ones that could not be represented.
 ///
 /// Takes the schema-2 view because that is the only type that can *carry* variants: a schema-1
-/// document is read into it by [`Manifest::read_v2`] and gains its implicit `nexa` variant, so
+/// document is read into it by `Manifest::read_v2` and gains its implicit `nexa` variant, so
 /// both schemas arrive here as one list.
 ///
 /// The second half of the pair is returned rather than dropped: a manifest with one broken variant

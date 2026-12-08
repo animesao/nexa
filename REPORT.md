@@ -1,6 +1,7 @@
 # Nexa 0.2 — cross-distribution Linux support: work report
 
-Branch `arena/dbef1378-nexa`, 342 commits on top of `ea59259` (`main`, PR #1 already merged).
+Branch `arena/dbef1378-nexa`, 172 commits on top of `425f1c6` (`main`; PR #1, the 0.1 checkpoint,
+is already merged).
 This report replaces the earlier 0.1 checkpoint report; the phase-by-phase evidence for 0.1 lives in
 the git history and in `docs/rfcs/001`–`010`.
 

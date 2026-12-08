@@ -31,7 +31,7 @@ as it is.
 | `nexa-exec` (new) | complete, 19 tests | `plan_for` → `Plan` (printable, serialisable, with `explain()` and `single_backend()`); `execute` (asks the backend before and after, concludes from the transition); `record_outcome` / `record_failure`; `OutcomeStatus::{Confirmed, NotConfirmed, Ambiguous, Failed, Planned}`. |
 | `nexa-state` (extended) | migrations 5 and 6, tests | `operation_items` gained `backend` and `source`; both status vocabularies admit `ambiguous`; `Ownership::{InstalledByNexa, External, PreviouslyInstalledNowAbsent, Unknown}`, `classify` and `classify_one`. |
 | `nexa-repository` (extended) | 3 new tests | `manifest_v2`, sharing one digest-verified reader with `manifest`. |
-| `nexa-cli` (extended) | 15 new end-to-end tests | `native.rs`: route → plan → print → privilege → execute → record, for install, upgrade and remove; `--backend`, `--variant`, `--take-over`; `history --show` reports `backend`, `source`, `dry_run`; `list` reports native installs; `info` reports the routed backend. |
+| `nexa-cli` (extended) | 14 new end-to-end tests | `native.rs`: route → plan → print → privilege → execute → record, for install, upgrade and remove; `--backend`, `--variant`, `--take-over`; `history --show` reports `backend`, `source`, `dry_run`; `list` reports native installs; `info` reports the routed backend. |
 | `nexa-backend-native` (corrected) | capability table + tests | `rollback` withdrawn from dnf and zypper: no code path could drive one (D-043). |
 | `nexa-backend-apps` (fixed) | exec retry | `ETXTBSY` is retried instead of being reported as a broken tool. |
 

@@ -185,7 +185,7 @@ let
       # from: this is the half `nexa system plan` will parse with the Rust TOML reader.
       expect = config:
         let
-          text = builtins.readFile config._nexa.declarationFile;
+          text = config._nexa.declarationText;
         in
         assert lib.hasInfix "format = 1" text;
         assert lib.hasInfix ''channel = "edge"'' text;
@@ -207,8 +207,7 @@ let
         };
       };
       expect = config:
-        assert lib.hasInfix ''cache = "https://cache.example.org/"''
-          (builtins.readFile config._nexa.declarationFile);
+        assert lib.hasInfix ''cache = "https://cache.example.org/"'' config._nexa.declarationText;
         true;
     };
 
@@ -488,12 +487,19 @@ let
           repositoryRoot = fakeRepository;
         };
       };
-      # The real `environment.systemPackages` has type `listOf package`; a name would not typecheck
-      # here, so reaching this assertion means the module produced an actual derivation.
+      # The real `environment.systemPackages` has type `listOf package`; a plain name would not
+      # typecheck here, so reaching this assertion means the module produced an actual derivation.
+      # The comparison is on store paths: `lib.elem` would compare derivations structurally, and
+      # two attribute sets that differ only in their `builder` functions cannot be compared.
       expect = config:
-        assert lib.length config.environment.systemPackages == 1;
-        assert !(lib.elem "hello" config.environment.systemPackages);
-        true;
+        let
+          paths = map toString config.environment.systemPackages;
+        in
+        assert builtins.length paths == 1;
+        if lib.hasPrefix "/nix/store/" (builtins.head paths) then
+          true
+        else
+          builtins.toJSON paths;
     };
   };
 

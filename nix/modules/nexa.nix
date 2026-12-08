@@ -124,7 +124,8 @@ let
     else
       descriptor.package;
 
-  declarationFile = pkgs.writeText "nexa-system.toml" (renderDeclaration declaration);
+  declarationText = renderDeclaration declaration;
+  declarationFile = pkgs.writeText "nexa-system.toml" declarationText;
 
 in
 {
@@ -321,7 +322,9 @@ in
         _nexa = {
           systemPackages = map resolvePackage cfg.systemPackages;
           declarationFile = "${declarationFile}";
-          inherit declaration;
+          # The text the file contains. Exposed so a test can check the format without reading a
+          # store path, which would be an import-from-derivation at evaluation time.
+          inherit declaration declarationText;
         };
 
         warnings = lib.optional (cfg.allowRebuild && !cfg.diagnostics)

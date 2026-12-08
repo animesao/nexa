@@ -57,23 +57,16 @@ fn parse_tab_line(line: &str) -> Option<SystemPackage> {
     })
 }
 
+/// Whether a field is an architecture name.
+///
+/// A closed list on purpose. `128.0-1.1` contains a hyphen and would pass any structural guess, and
+/// guessing by shape is how a version gets reported as an architecture.
 fn looks_like_architecture(field: &str) -> bool {
-    matches!(
-        field,
-        "amd64"
-            | "arm64"
-            | "i386"
-            | "armhf"
-            | "armel"
-            | "ppc64el"
-            | "s390x"
-            | "riscv64"
-            | "x86_64"
-            | "aarch64"
-            | "noarch"
-            | "all"
-            | "any"
-    ) || (field.contains('-') && !field.contains(' '))
+    const KNOWN: [&str; 18] = [
+        "amd64", "arm64", "i386", "i686", "armhf", "armel", "armv7", "ppc64el", "ppc64le", "s390x",
+        "riscv64", "x86_64", "aarch64", "x86", "noarch", "all", "any", "source",
+    ];
+    KNOWN.contains(&field)
 }
 
 /// One `name-version` per line, as `apk info -v` and `apk search` produce it.

@@ -256,11 +256,22 @@ why six rows of `platform-support.md` say Partial.
 
 ### Phase 8 — rollback per backend
 
-`Capability::Rollback` is claimed by `nix`, `dnf` and `zypper` and by nothing else, and a test
-asserts that. **No adapter implements a rollback.** `SystemBackend` has no `rollback` method at
-all; `ManagerSpec` has no undo command. So the capability is currently a *modelling* claim with no
-code behind it — the brief's instruction to "re-check the already-claimed dnf/zypper capabilities"
-is therefore not optional. `nexa rollback` is Nix generations only.
+`Capability::Rollback` was claimed by `nix`, `dnf` and `zypper`. **No adapter implemented a
+rollback:** `SystemBackend` had no `rollback` method and `ManagerSpec` had no undo command, so the
+claim had no code behind it. The brief's instruction to "re-check the already-claimed dnf/zypper
+capabilities" was therefore not optional.
+
+**Resolved (D-043).** The claim is withdrawn for both managers rather than implemented:
+`Capability::Rollback` is now claimed by `nix` alone, which is the only backend with an operation
+behind it (`nexa rollback`, Nix generations). Research settled the two cases differently from what
+the claim implied — dnf has `dnf history undo <id>` and `dnf history rollback <id>`, but zypper has
+no rollback command at all: undoing a zypper transaction means restoring a btrfs snapshot through
+snapper, which is not what `Capability::Rollback` means ("undo a change"). A capability the router
+can gate on must be something the adapter can perform, so the honest state is: no distribution
+manager claims it, three tests and the container matrix pin that, and the capability returns with
+an adapter method, a recorded history/undo argv and tests that prove it — a real feature with its
+own failure modes (a history id that no longer exists, an undo that removes packages Nexa never
+managed), not a table entry written to justify itself.
 
 ### Phase 9 — aarch64
 

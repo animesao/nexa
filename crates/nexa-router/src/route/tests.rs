@@ -11,7 +11,7 @@
 )]
 
 use nexa_backend::{BackendFacts, Capabilities, Capability, Rejection, Target};
-use nexa_manifest::Manifest;
+use nexa_manifest::{Manifest, ManifestV2};
 
 use super::*;
 use crate::error::RouteError;
@@ -131,8 +131,8 @@ backend = "apt"
 maintainer = "Test Maintainer"
 "#;
 
-fn manifest(text: &str) -> Manifest {
-    Manifest::from_toml_str(text).expect("fixture manifest parses")
+fn manifest(text: &str) -> ManifestV2 {
+    Manifest::read_v2(text).expect("fixture manifest parses")
 }
 
 fn target() -> Target {
@@ -177,7 +177,7 @@ fn router(facts: BackendFacts) -> Router {
     Router::from_parts(target(), facts)
 }
 
-fn request<'a>(manifest: &'a Manifest) -> Request<'a> {
+fn request<'a>(manifest: &'a ManifestV2) -> Request<'a> {
     Request {
         package: "firefox",
         manifest,

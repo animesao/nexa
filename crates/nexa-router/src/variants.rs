@@ -12,7 +12,7 @@
 //! "not in source" at install time.
 
 use nexa_backend::Candidate;
-use nexa_manifest::{Manifest, SourceKindV2, Variant};
+use nexa_manifest::{Manifest, ManifestV2, SourceKindV2, Variant};
 
 /// Why a variant could not become a candidate.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,12 +31,16 @@ impl std::fmt::Display for Unrepresentable {
 
 /// Every variant of a manifest, as candidates plus the ones that could not be represented.
 ///
+/// Takes the schema-2 view because that is the only type that can *carry* variants: a schema-1
+/// document is read into it by [`Manifest::read_v2`] and gains its implicit `nexa` variant, so
+/// both schemas arrive here as one list.
+///
 /// The second half of the pair is returned rather than dropped: a manifest with one broken variant
 /// and one working one must still install, and the user must be able to see the broken one named
 /// in `nexa info` rather than wonder why it never appears.
 #[must_use]
-pub fn candidates(manifest: &Manifest) -> (Vec<Candidate>, Vec<Unrepresentable>) {
-    let variants = manifest.variants();
+pub fn candidates(manifest: &ManifestV2) -> (Vec<Candidate>, Vec<Unrepresentable>) {
+    let variants = manifest.all_variants();
     let mut out = Vec::new();
     let mut broken = Vec::new();
     for variant in &variants {
@@ -199,7 +203,7 @@ maintainer = "Test Maintainer"
 
     #[test]
     fn a_schema_one_manifest_becomes_one_nix_candidate() {
-        let manifest = Manifest::from_toml_str(SCHEMA_ONE).unwrap();
+        let manifest = Manifest::read_v2(SCHEMA_ONE).unwrap();
         let (candidates, broken) = candidates(&manifest);
         assert!(broken.is_empty(), "{broken:?}");
         assert_eq!(candidates.len(), 1);
@@ -216,7 +220,7 @@ maintainer = "Test Maintainer"
 
     #[test]
     fn every_schema_two_variant_becomes_a_candidate_with_its_own_backend() {
-        let manifest = Manifest::from_toml_str(SCHEMA_TWO).unwrap();
+        let manifest = Manifest::read_v2(SCHEMA_TWO).unwrap();
         let (candidates, broken) = candidates(&manifest);
         assert!(broken.is_empty(), "{broken:?}");
         let by_name: Vec<(&str, &str, Option<&str>)> = candidates
@@ -269,9 +273,7 @@ maintainer = "Test Maintainer"
 
     #[test]
     fn a_flatpak_variant_without_an_id_is_refused() {
-        let manifest =
-            Manifest::from_toml_str(&SCHEMA_TWO.replace("id = \"org.mozilla.firefox\"\n", ""))
-                .unwrap();
+        let manifest = Manifest::read_v2(&SCHEMA_TWO.replace("id = \"org.mozilla.firefox\"\n", "")).unwrap();
         let (_, broken) = candidates(&manifest);
         assert_eq!(broken.len(), 1);
         assert!(broken[0].reason.contains("needs an `id`"), "{broken:?}");

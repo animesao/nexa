@@ -6,7 +6,7 @@ use nexa_backend::{
     BackendFacts, Candidate, Capabilities, Capability, Preferences, Rejection, Target, evaluate,
     ordered,
 };
-use nexa_manifest::{Manifest, Variant};
+use nexa_manifest::{ManifestV2, Variant};
 use nexa_platform::BackendId;
 use serde::Serialize;
 
@@ -188,7 +188,7 @@ pub struct Request<'a> {
     /// Package id, for messages.
     pub package: &'a str,
     /// The manifest, as read through the trust-checked repository path.
-    pub manifest: &'a Manifest,
+    pub manifest: &'a ManifestV2,
     /// What the user is doing.
     pub operation: Operation,
     /// How the flags bind.
@@ -433,7 +433,7 @@ impl Router {
     /// the manifest does not offer.
     pub fn route(&self, request: &Request<'_>) -> Result<Route, RouteError> {
         let mut warnings = Warnings::default();
-        let variants = request.manifest.variants();
+        let variants = request.manifest.all_variants();
         if variants.is_empty() {
             return Err(RouteError::NoVariants {
                 package: request.package.to_string(),
@@ -669,7 +669,7 @@ impl Router {
     /// them; the rest follow with the check they failed, in manifest order.
     #[must_use]
     pub fn alternatives(&self, request: &Request<'_>) -> Vec<RejectionRow> {
-        let variants = request.manifest.variants();
+        let variants = request.manifest.all_variants();
         let needed = self.required(request.operation);
         let mut viable: Vec<(String, Candidate)> = Vec::new();
         let mut refused: Vec<RejectionRow> = Vec::new();

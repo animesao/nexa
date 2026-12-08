@@ -1,157 +1,229 @@
-# Nexa — work report
+# Nexa 0.2 — cross-distribution Linux support: work report
 
-Branch `arena/dbef1378-nexa`, HEAD `b1a141e`, 296 commits on top of `ea59259` (`main`).
-PR #1 was merged earlier; this branch continues past that merge.
+Branch `arena/dbef1378-nexa`, 342 commits on top of `ea59259` (`main`, PR #1 already merged).
+This report replaces the earlier 0.1 checkpoint report; the phase-by-phase evidence for 0.1 lives in
+the git history and in `docs/rfcs/001`–`010`.
 
-## 1. What was verified, and by what
+There is no Rust or Nix toolchain in the development sandbox, so **CI is the only authority for every
+claim below**. Where something is verified, the run is named. Where it is not, the section says so.
 
-Nothing in this report is a local claim: there is no Rust or Nix toolchain in the sandbox, so CI is
-the only authority. The state at `b1a141e`:
+---
+
+## 1. Scope, as given
+
+Turn Nexa from a Nix/NixOS-oriented manager into a cross-distribution Linux package manager with a
+distribution-independent core and modular backend adapters — without breaking or replacing each
+distribution's native package management. Twelve phases: audit; portable core; platform detection;
+native backends; Nix on ordinary distros; manifest variants; optional integrations; a portable CLI;
+safety and transactions; UX; testing; documentation; and this release-readiness verdict.
+
+The priority order in the brief was explicit, and it is the order the work was done in: portable
+core → platform detection → Nix on ordinary distributions → APT → DNF → Pacman → Zypper → APK →
+XBPS → Portage → Flatpak → Snap → AppImage.
+
+## 2. What exists now, by crate
+
+| Crate | State | Lines |
+| --- | --- | --- |
+| `nexa-platform` (new, member) | detection: `os_release`, `distro`, `arch`, `libc`, `init`, `privilege`, `discover`, `command`, `detect`, `platform` | ~1 300 |
+| `nexa-backend` (extended) | `SystemBackend`, `Capability`/`Capabilities`, `SystemPackage`, `SystemRequest`, `SystemOutcome`, `HealthReport`, the rejection vocabulary in `select.rs` | +~1 400 |
+| `nexa-backend-native` (new, member) | apt, dnf, pacman, zypper, apk, xbps, portage: `engine`, `manager`, `adapters`, `output`, `journal` | ~2 200 |
+| `nexa-backend-apps` (new, member) | Flatpak, Snap, AppImage: `run`, `flatpak`, `snap`, `appimage` | ~1 100 |
+| `nexa-manifest` (extended) | schema 2 `[[variants]]`, `variants.rs` validation, schema 1 → 2 migration | +~700 |
+| `nexa-resolver` (extended) | variant selection with typed rejections and explanations | +~700 |
+| `nexa-cli` (extended) | `nexa platform`, `nexa backend list|info|doctor|forget`, richer `nexa doctor`, journal wiring | +~900 |
+
+The workspace is now 17 library crates plus the CLI, 547 tests, ~40 700 lines of Rust.
+
+The audit that preceded the work (`docs/cross-distribution/audit.md`) is unchanged: it is the record
+of what the tree looked like at `b059a3e` and what each Nix assumption cost, and it is the input to
+the design rather than a description of the result.
+
+## 3. Verification status
 
 | Workflow | Run | Result |
 | --- | --- | --- |
-| `CI` (fmt, check, test, clippy `-D warnings`) | `47989344529` | **success** |
-| `Nix` — `nix syntax` | `47988682493` | **success** |
-| `Nix` — `nixos module evaluation` | `47988682493` | **success**, 24/24 cases |
-| `Nix` — `nixos VM test` | `47988682493` | **success**, machine booted |
+| `CI` — fmt, check, test, clippy `-D warnings` | `48015699582` | **success** |
+| `Platforms` — 8 distributions + apt job | `48015699576` | **success** |
+| `Nix` — syntax, module evaluation (24 cases), VM test | `47988682493` | **success** |
 
-The last `Nix` run before the docs commit was green in all three jobs; the docs commit
-(`b1a141e`) touched only Markdown, so the Nix workflow did not re-run for it, and `CI` for that
-commit is green.
+`Platforms` is the new workflow, and it went green for the first time at `ecc1048`; the run above is
+the latest. `Nix` is path-filtered to `nix/**`, and nothing in this stretch touched that directory,
+so its last run stands.
 
-## 2. The starting point of this stretch
+Every job in `Platforms` passed individually: Debian 12, Ubuntu 24.04, Fedora 40, Arch,
+openSUSE Tumbleweed, Alpine 3.20, Void, Gentoo stage3, and `apt (plan only, no changes)`.
 
-Rust was already green. The Nix `module-eval` job was red at 20/24 cases, and two earlier attempts
-to fix it had failed for reasons that turned out to be about *how the failures were reported*, not
-about the module.
+## 4. Phase 0 — audit
 
-## 3. Why the module evaluation was red, in order
+`docs/cross-distribution/audit.md`, written against `b059a3e`. It enumerates every dependency on
+Nix/NixOS, systemd, root, bash, a particular filesystem layout and a particular CPU, and what each
+one costs. Nothing was removed from it when the code changed; it is a historical input, and it says so
+in its own first paragraph.
 
-1. **A missing `};`** in one case body — pure syntax, found by rewriting the workflow's parse step to
-   write a log and annotate it instead of failing silently.
-2. **Four expectation bugs**, all in the test file, not the module: an enabled repository needs
-   *two* separate assertion failures to be fully checked; the plain-attrset descriptor has to be
-   compared as strings; the declaration is rendered with `[ "a", "b" ]` spacing; and — the one that
-   mattered — `!(hasInfix "cache = " text)` also matched `use_cache = true`, so a correct
-   declaration failed its own test.
-3. **Two cases threw instead of returning a verdict**, and the JSON report only said "the case
-   itself threw". The fix was to expose a second, un-`tryEval`'d attribute and have CI re-evaluate
-   *only the failing cases* through it, so the trace survives. That turned a one-line verdict into
-   `assertion '(! ((lib).hasInfix "cache = " text))' failed` and
-   `an integer with value '124' is not equal to an integer with value '1'` — both real bugs in the
-   test, immediately fixable.
-4. **`an integer with value '124'`** is the interesting one: a real NixOS system already has 124
-   packages in `environment.systemPackages`. "The module added exactly one package" can never be
-   true there; the correct assertion is membership of the module's own resolved path.
+## 5. Phase 1 — a portable core
 
-## 4. The structural fix behind (2)
+Three new crates and two extended ones, with no empty crates and no stubs:
 
-The tests resolved package descriptors out of a `pkgs.runCommand` output. That cannot work: the
-module uses `builtins.pathExists`, and an unrealised derivation's output does not exist during
-evaluation. Every system-package case therefore failed for a reason unrelated to the module.
+- `nexa-platform` — everything that answers "what machine is this".
+- `nexa-backend-native` — the seven native managers.
+- `nexa-backend-apps` — Flatpak, Snap, AppImage.
+- `nexa-backend` gained the second trait and the capability vocabulary; the existing
+  `PackageBackend` was **not** touched.
+- `nexa-installer` in the brief corresponds to `nexa-transaction` + `nexa-profiles`, which already
+  existed; they were adapted (nothing to do in this stretch) rather than duplicated, and the brief's
+  "adapted to existing crate naming" instruction is why no `nexa-installer` crate exists.
 
-The repository now ships fixture directories in the tree — `nix/tests/fixtures/repository/` with
-`hello`, `other`, `plain` (a plain attribute set) and `broken` (no `package` attribute) — and
-`nix/tests/fixtures/vm-repository/packages/greeting/`. Nix copies a source path into the store
-itself, so the tests exercise the exact code path a real mirror takes, without an import-from-
-derivation.
+The dependency rule still holds: the CLI knows about everything, a backend knows about nothing above
+itself. `nexa-platform` is a leaf and has no dependency on any backend.
 
-## 5. The module's contract, as it now is
+## 6. Phase 2 — platform detection
 
-- **Options:** `enable`, `channel` (`stable|testing|edge`), `repositories` (id → URL),
-  `enabledRepositories`, `systemPackages`, `repositoryRoot`, `cache`, `useCache`, `allowRebuild`,
-  `systems`, `package` (no default), `diagnostics`.
-- **One file written:** `/etc/nexa/system.toml`. No service, no timer, nothing running as root.
-- **Descriptor forms:** `{ }: …`, `{ pkgs }: …` (arity read via `builtins.functionArgs`), or a plain
-  attribute set. Missing file or missing `package` is a `throw` naming the package id.
-- **Additive only:** `environment.systemPackages` and `nix.settings.substituters` are both extended
-  with `lib.mkAfter`, so enabling Nexa can never remove a user's package or substituter.
-- **Deliberately absent:** a `trusted-public-keys` entry for `cache`. A key that arrives with the
-  thing it authenticates authenticates nothing.
-- **TOML:** hand-written for the module's fixed flat field set, because `lib.generators.toTOML` does
-  not exist in nixpkgs 24.11.
+Implemented and tested. The two rules are stated in the crate's module documentation and enforced in
+code:
 
-## 6. The VM test
+1. **Observed facts beat declared ones.** `/etc/os-release` is a declaration; `ID_LIKE` is a
+   fallback. A manager is available only when its program exists *and* its version probe succeeds.
+2. **Unknown is a value, not an error.** `Distribution::unknown()` exists; an unrecognised
+   distribution is reported, with its discovered managers, and any of them can be driven.
 
-It had three faults, all of which would have been invisible without running it:
+Covered by `FakeSys` unit tests for: no `/etc/os-release`; Debian with a musl userland; a container; a
+chroot; WSL; no init; no system manager; non-root without `sudo`; and Nix installed on Ubuntu (Nix
+present, NixOS absent, and the notice says so). Covered on real machines by the eight-distribution
+container matrix.
 
-1. It passed an unrealised derivation as `repositoryRoot` (same `pathExists` problem as the
-   evaluation tests).
-2. It used `inherit (if cli == null then { } else { … }) package diagnostics;` — `inherit` cannot
-   destructure a conditional.
-3. It interpolated `testScript` with `${if … then ''"machine.succeed(…)"'' …}`, which quoted Python
-   code *as a string literal*. The type checker caught it: `testScriptWithTypes:79: invalid syntax`.
+## 7. Phase 3 — native backends
 
-And one wrong assertion: it expected `/nix/var/nix/profiles/system` to be a generation link, which a
-harness-booted test node does not have (no `nixos-rebuild switch` ever ran). It now asserts on
-`/run/current-system`, the system the machine actually booted. The VM job now runs on every push
-that touches `nix/**` rather than `workflow_dispatch` only, because "the test exists" and "the test
-has been run" are different claims.
+Seven managers, one adapter frame, one spec table. The safety properties are stated and tested once
+rather than per manager: argv-only spawning (a test fails if anything looks like shell syntax), lock
+files reported as `Busy` and never removed (a test asserts the lock still exists), privilege checked
+before spawning, dry run only where a real flag exists (xbps does not claim one), timeouts,
+`LC_ALL=C`, stdin from `/dev/null`, and structured errors.
 
-## 7. What the VM test proves
+Per-manager argv and exit-code behaviour is asserted against real `/bin/sh` fakes in
+`crates/nexa-backend-native/tests/fake_manager.rs`.
 
-A machine configured with `services.nexa` boots with:
-- the declared package present and executable at `/run/current-system/sw/bin/nexa-greeting`;
-- `/etc/nexa/system.toml` containing `system_packages`, `greeting`, `enabled_repositories` and
-  `allow_rebuild = false`;
-- `/run/current-system` pointing into the store, with `sw/bin` present;
-- **no** Nexa service or unit anywhere in `systemctl list-units --all`;
-- no `nexa` binary on `PATH`, because this tree builds none (that assertion is the tripwire for the
-  day `pkgs.nexa` exists).
+**Status: apt `supported`.** The other six are `partial`: the container matrix runs them for real but
+installs nothing, so the install argv is asserted by a fake rather than executed. That distinction is
+the whole reason the support table exists.
 
-## 8. Documentation brought in line with the code
+## 8. Phase 4 — Nix on ordinary Linux
 
-- `docs/rfcs/010-nixos-integration.md` — rewritten from "accepted, partially implemented" to
-  accepted and implemented. It now documents the shipped option set and, explicitly, what the
-  original sketch proposed and why each piece was dropped (per-repository `rootKeyId`, `confirm`
-  flags, `--flake` evaluation, a systemd diagnostics timer).
-- `docs/architecture/nixos-integration.md` — the `lib.generators.toTOML` claim is gone (replaced by
-  the true reason for the hand-written writer), `--rollback switch` is corrected to
-  `nix-env --set` + `nixos-rebuild switch`, and the "not evaluated in CI" section is replaced by a
-  description of the three real jobs.
-- `DECISIONS.md` — **D-027 … D-031** added: build-record-bound publication; one output per package
-  with `require_inside()`; descriptors as signed TUF targets; `package` with no default plus the
-  `diagnostics` throw; rollback through `nix-env --set`.
-- `README.md`, `ROADMAP.md` (Phase 8 now done), `CHANGELOG.md` — the "not evaluated in CI" claim is
-  removed everywhere it appeared, and the known-gaps list was rewritten so it names gaps that are
-  still real.
+The Nix backend was already independent of NixOS; what was missing was *detection* that says so.
+`nexa platform` on Ubuntu with Nix installed reports Nix as an available manager, `is_nixos()` false,
+and the notice "this is not NixOS; Nix, when installed here, is used as an ordinary package manager
+and is not required". Multi-user and single-user installations are distinguished by what the backend
+can do, not by a separate code path. `nix/modules/nexa.nix` remains separate and optional.
 
-## 9. Things that are still not done
+Nix's `rollback` (profile generations) and dnf's/zypper's `rollback` (transaction history) are two
+different capabilities that happen to share a name; a test asserts that exactly `nix`, `dnf` and
+`zypper` claim the capability, and `nexa backend info` prints them per backend. They are never
+presented as one mechanism.
 
-- No `pkgs.nexa` derivation. `services.nexa.package` has no default; `diagnostics = true` without it
-  throws (D-030).
-- `nexa system rebuild --apply` and `rollback --apply` are exercised at the unit and CLI level, but
-  no CI run performs an actual `nixos-rebuild switch`; the VM boots and inspects, it does not switch.
-- No multi-repository merge policy, no delegated TUF targets, no HTTPS publish transport.
-- `nexa-build` and the builder tooling do not exist.
-- The Nix workflow has no nixpkgs lock file (no flake, by D-024); it sets `nix_path` to
-  `nixos-24.11` and says so rather than implying a pin.
+## 9. Phase 5 — manifest variants
 
-## 10. Mistakes worth recording
+Schema 2 adds `[[variants]]` with `nexa`, `nix`, `native`, `flatpak`, `snap` and `appimage` sources,
+and constraints on systems, distributions, minimum distribution version, libc and backends. Schema 1
+is unchanged and is read into the schema-2 type, so existing manifests keep working, and a schema-2
+manifest whose only variants are not `nexa` cannot be silently downgraded.
 
-- **Editing a Nix file with repeated `str.replace` produced a file with a duplicated block** (two
-  `results =` keys, and later two `failed =` bindings). The syntax job caught it as
-  `attribute 'results' already defined`. Lesson applied: after a structural edit the tail of the
-  file was rewritten wholesale rather than patched further.
-- **The first "give each failing case a trace" attempt used one derivation per case.** That cannot
-  work: an evaluation trace is produced *during evaluation*, and a derivation only runs after
-  evaluation succeeded. The working design re-evaluates the failing case in a separate
-  `nix-instantiate --eval` call.
-- Mangled `''`/`"` quoting inside Nix strings repeatedly produced literal `\"` or Python string
-  literals. Both were caught by `nix-instantiate --parse` / the test type checker, never by
-  inspection.
+Selection (`nexa_resolver::select`) applies a documented rule order and returns **every** rejected
+candidate with a typed reason; `Selection::explain()` renders it. `MissingCapability` names all absent
+capabilities at once.
 
-## 11. Numbers
+**Gap, stated plainly:** no CLI command calls the selector. `nexa install` still resolves through the
+Nix backend and the repository.
 
-- 24 module-evaluation cases: 21 via `lib.evalModules` with stubbed NixOS options, 3 via a full
-  `nixpkgs.lib.nixosSystem`.
-- 5 fixture descriptors in the tree (`hello`, `other`, `plain`, `broken`, `greeting`).
-- 31 decisions recorded (D-001 … D-031), 10 RFCs.
-- Rust tests unchanged from the green baseline: signing 16, publish-core 13, sync 16, system 22,
-  CLI `cli.rs` 20 / `sync.rs` 5 / `system.rs` 14 / `publish.rs` 14.
+## 10. Phase 6 — optional integrations
 
-## 12. Final state
+Flatpak, Snap and AppImage in `nexa-backend-apps`, none of them required, all of them reporting
+unavailability as a fact rather than an error. The enforced rule is that **Nexa never configures a
+third party on the user's behalf**: with no Flatpak remote the operation fails with a message saying
+Nexa will not add Flathub, and two tests assert that no `remote-add` argv is ever constructed. Snap
+without snapd is "unavailable, not broken". AppImage requires an HTTPS URL and an SRI digest at
+validation time.
 
-Both workflows green at `b1a141e`. The NixOS integration is no longer "written and reviewed"; it is
-evaluated against real nixpkgs 24.11 in 24 cases and booted in a real VM, and the documentation says
-what the code does — including where it stops.
+All three are tested against `/bin/sh` fakes; none has been driven against a live installation.
+
+## 11. Phase 7 — portable CLI
+
+`nexa platform [detect|backends|capabilities]` and `nexa backend list|info|doctor|forget`, all with
+`--json`, are new; every pre-existing command is unchanged, including its exit codes. The CLI honours
+XDG directories, separates state from cache, works without root, names `sudo` or `doas` without ever
+escalating, and assumes no systemd, bash, shell, desktop environment, session bus or NetworkManager.
+A real bug was found and fixed here: a *missing default* config file was treated as an explicit one,
+so `nexa platform` failed on a machine that had never been configured.
+
+`x86_64` is what every job runs. `aarch64` is modelled in `arch.rs` and is marked **planned**; there
+is no universal-binary claim anywhere.
+
+## 12. Phase 8 — safety, transactions and recovery
+
+- No shell interpolation anywhere in the native or apps crates, enforced by a test.
+- Lock files are detected and reported, never removed or bypassed.
+- Repositories and remotes are never mutated: Flatpak never gets `remote-add`, and no command in
+  this milestone adds or refreshes an apt/dnf/pacman source.
+- No backend switch mid-transaction: a `SystemRequest` names one backend's packages and one adapter
+  executes it.
+- System installs require `Confirmation::Confirmed`; `PlanOnly` maps to a real dry run or is refused.
+- **Interruption handling and a recovery journal (new this stretch).** `journal.rs` writes what a
+  change is about to run before it runs and removes the note when the manager exits, whatever the
+  exit status. A surviving note means the process died mid-change; `nexa doctor` reports it with what
+  was started, `nexa verify` establishes what actually happened, and `nexa backend forget <id>`
+  discards the note. The entry never claims an outcome, the write is atomic (temp file + rename), the
+  `forget` argument cannot be a path, and a journal that cannot be written never fails a change.
+- Artifact integrity and the TUF model are untouched; AppImage digests are mandatory.
+- Native references from remote manifests are distrusted in two ways: the backend must be one of the
+  seven known ones, and the package name is used verbatim in that manager's vocabulary with no
+  second indirection and no path or flag shapes.
+- Nexa distinguishes what it installed from what a manager installed, and never claims control it
+  lacks — the table in `docs/cross-distribution/security.md` states each case.
+
+## 13. Phases 9–12 — UX, testing, documentation, verdict
+
+**UX (phase 9).** Existing commands unchanged; three new command groups; `nexa backend info` prints
+`status` using the same five-word vocabulary as the support table, so the CLI cannot claim more than
+the document does. The JSON contracts are covered by integration tests and parsed by the container
+matrix on eight distributions. No breaking CLI contract was introduced, and none needed a migration.
+
+**Testing (phase 10).** 547 tests across five levels: unit, fake-executable integration, CLI end to
+end through the real binary, the eight-distribution container matrix with a statically linked musl
+binary, and the NixOS VM. The matrix asserts exact values (the expected backend is available, reports
+a version, claims the three capabilities it must, and does not claim `rollback`) rather than mere
+presence. Everything unverified is marked `partial`, `experimental`, `planned` or "unverified" in
+`docs/cross-distribution/platform-support.md`; nothing is called Supported on the strength of a test
+that only checked argument vectors.
+
+**Documentation (phase 11).** `docs/cross-distribution/`: `audit.md`, `architecture.md`,
+`platform-support.md`, `backend-api.md`, `package-formats.md`, `security.md`, `testing.md`,
+`installation.md`. Plus RFC 011, decisions D-032 … D-040, and updates to `README.md`, `ROADMAP.md`,
+`CHANGELOG.md`, `apps/nexa-cli/README.md`, `docs/architecture/overview.md`,
+`docs/development/workflow.md`, the RFC index, and per-crate READMEs for the three new crates.
+
+### The gaps, without softening
+
+1. **No CLI command selects a variant.** The selector is implemented, tested and explains itself;
+   `nexa install` does not call it. A user still cannot say "install firefox, however this machine
+   can".
+2. **No native backend installs a package in CI.** That is why five distributions are `partial`.
+3. **Flatpak, Snap and AppImage are tested against fakes**, not live installations.
+4. **aarch64 is never executed.**
+5. **`rollback` is advertised for dnf and zypper but no CLI path drives it.**
+6. **Release packaging still does not exist**: no `pkgs.nexa`, nothing published.
+7. Pre-existing 0.1 gaps are unchanged: no multi-repository merge, no HTTPS publish flow, no real
+   `nixos-rebuild switch` inside the VM test, no delegated targets.
+
+## Verdict
+
+**CROSS-DISTRO FOUNDATION READY.**
+
+The foundation the brief asked for exists and is verified: a distribution-independent core, honest
+platform detection on eight real distributions, two backend families behind two contracts, seven
+native adapters and three optional integrations sharing one safety-checked frame, a backwards-
+compatible variant model with a selector that explains itself, a recovery journal for interrupted
+changes, and a support table whose every row points at a test. `CI` and `Platforms` are green.
+
+It is **not** "NEXA 0.2 READY": a user cannot yet install a native package through `nexa install`,
+because no command calls the variant selector, and only apt's install path is endorsed by a real-
+manager test. Calling that "supported" would be precisely the half-done work the brief forbids
+disguising as support.

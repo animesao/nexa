@@ -36,10 +36,9 @@ Nexa is pre-1.0 and incomplete. This table is the honest state of the tree, not 
 | `nexa-manifest` - `package.toml` model, validation, JSON Schema | implemented, tested |
 | `nexa-security` - ed25519 signatures, TUF metadata, archive safety | implemented, tested |
 | `nexa-repository` - signed indexes, local registry, cached fetching | implemented, tested |
-| `nexa-backend` - backend trait, process runner, store-path validation | implemented, tested |
+| `nexa-backend` - the `PackageBackend` and `SystemBackend` contracts, capabilities, process runner | implemented, tested |
 | `nexa-backend-nix` - Nix adapter over documented CLIs | implemented, tested against a scripted `nix` |
 | `nexa-platform` - os-release/arch/libc/init/privilege detection, manager discovery | implemented, tested against fake machines and eight real containers |
-| `nexa-backend` - the `SystemBackend` contract, capabilities, errors | implemented, tested |
 | `nexa-backend-native` - apt, dnf, pacman, zypper, apk, xbps, portage adapters | implemented; apt `supported`, the rest `partial` (see the support table) |
 | `nexa-backend-apps` - Flatpak, Snap, AppImage | implemented; Flatpak/AppImage `partial`, Snap `experimental` |
 | `nexa platform`, `nexa backend list\|info\|doctor\|forget` | implemented, tested end to end; asserted inside eight distribution containers in CI |

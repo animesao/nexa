@@ -477,7 +477,11 @@ mod tests {
     fn every_manager_can_upgrade_everything_without_a_package_list() {
         for spec in ALL {
             assert!(
-                !spec.upgrade_all.args.iter().any(|arg| arg.contains('@') && *arg != "@world"),
+                !spec
+                    .upgrade_all
+                    .args
+                    .iter()
+                    .any(|arg| arg.contains('@') && *arg != "@world"),
                 "{}: upgrade-all looks like it needs a name",
                 spec.id
             );

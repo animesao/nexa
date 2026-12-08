@@ -168,7 +168,7 @@ pub fn build_result(json: &str) -> Result<BuildResult, BackendError> {
     let mut derivation: Option<String> = None;
     for result in results {
         if derivation.is_none() {
-            derivation = result.drv_path.clone();
+            derivation.clone_from(&result.drv_path);
         }
         // `out` first, then anything else deterministically.
         let mut outputs: Vec<(String, String)> = result.outputs.into_iter().collect();

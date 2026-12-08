@@ -77,13 +77,15 @@ fn generations_are_listed_newest_first_with_the_active_one_marked() {
     let env = env(&fixture, DECLARATION, &[1, 2, 4], 2);
     let list = fixture.run_env(&["system", "generations"], &env_refs(&env));
     list.ok();
-    let numbers: Vec<&str> = list
+    let releases: Vec<&str> = list
         .stdout
         .lines()
-        .filter(|line| line.contains("24.11."))
-        .map(|line| line.split_whitespace().nth(1).unwrap_or(""))
+        .filter_map(|line| {
+            line.split_whitespace()
+                .find(|token| token.starts_with("24.11."))
+        })
         .collect();
-    assert_eq!(numbers, vec!["4", "2", "1"], "{}", list.stdout);
+    assert_eq!(releases, vec!["24.11.4", "24.11.2", "24.11.1"], "{}", list.stdout);
     assert!(
         list.stdout.contains("* 2 "),
         "the active generation is marked: {}",

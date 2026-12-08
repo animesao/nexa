@@ -163,7 +163,7 @@ async fn listing_reads_the_managers_output_and_drops_removed_packages() {
         fake.argv_of("dpkg-query"),
         vec![
             "-W",
-            "-f=${binary:Package}\\t${Version}\\t${Architecture}\\t${db:Status-Status}\\n"
+            "-f=${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n"
         ]
     );
 }

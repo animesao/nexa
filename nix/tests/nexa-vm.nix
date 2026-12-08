@@ -90,13 +90,13 @@ pkgs.testers.nixosTest {
         machine.succeed("systemctl list-units --all --no-legend | grep -vq nexa")
 
     with subtest("the CLI is on PATH when diagnostics was enabled"):
-        ${if cli == null
-          then ''"machine.succeed("test ! -e /run/current-system/sw/bin/nexa")"''
-          else ''
-            machine.succeed("test -x /run/current-system/sw/bin/nexa")
-            machine.succeed("nexa system status | grep -q 'present, enabled'")
-            machine.succeed("nexa system generations | grep -q 'generation'")
-            machine.succeed("nexa system plan | grep -q 'greeting'")
-          ''}
+${if cli == null then ''
+        machine.succeed("test ! -e /run/current-system/sw/bin/nexa")
+'' else ''
+        machine.succeed("test -x /run/current-system/sw/bin/nexa")
+        machine.succeed("nexa system status | grep -q 'present, enabled'")
+        machine.succeed("nexa system generations | grep -q 'generation'")
+        machine.succeed("nexa system plan | grep -q 'greeting'")
+''}
   '';
 }

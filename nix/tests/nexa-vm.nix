@@ -12,14 +12,10 @@
 {
   # Same shape as `module-evaluation.nix`: `<nixpkgs>` unless the caller passes one.
   nixpkgs ? <nixpkgs>,
-  # The Nexa CLI derivation, when this tree can build one. Kept a parameter so the VM test does
-  # not need a `pkgs.nexa` that does not exist yet.
-  nexaLibrary ? null,
 }:
 
 let
   pkgs = import nixpkgs { };
-  inherit (pkgs) lib;
 
   # A repository tree shaped like a real mirror: `nexa publish package` writes
   # `packages/<id>/nexa-package.nix`, and the module imports it.
@@ -29,10 +25,6 @@ let
   # The descriptor itself builds the package the test asserts on.
   repository = ./fixtures/vm-repository;
 
-  # The CLI, when this tree can build one. Without it the test still checks the declarative half;
-  # with it, it also checks that `nexa system status` agrees with what Nix evaluated, and that the
-  # module installs it under the name it promises.
-  cli = nexaLibrary;
 in
 pkgs.testers.nixosTest {
   name = "nexa-system-packages";
@@ -40,22 +32,15 @@ pkgs.testers.nixosTest {
   nodes.machine = { ... }: {
     imports = [ ./../modules/nexa.nix ];
 
-    services.nexa =
-      {
-        enable = true;
-        channel = "stable";
-        repositories.local = "file:///var/lib/nexa/repository";
-        enabledRepositories = [ "local" ];
-        systemPackages = [ "greeting" ];
-        repositoryRoot = repository;
-        allowRebuild = false;
-      }
-      # The CLI is not packaged in this tree; the test checks the declarative half. A release that
-      # ships `pkgs.nexa` can pass `nexaLibrary` and the CLI assertions below run too.
-      // lib.optionalAttrs (cli != null) {
-        package = cli;
-        diagnostics = true;
-      };
+    services.nexa = {
+      enable = true;
+      channel = "stable";
+      repositories.local = "file:///var/lib/nexa/repository";
+      enabledRepositories = [ "local" ];
+      systemPackages = [ "greeting" ];
+      repositoryRoot = repository;
+      allowRebuild = false;
+    };
 
     # A minimal system: no bootloader, no hardware, nothing the test does not need.
     boot.loader.grub.enable = false;
@@ -89,14 +74,10 @@ pkgs.testers.nixosTest {
     with subtest("no Nexa service or timer runs as root"):
         machine.succeed("systemctl list-units --all --no-legend | grep -vq nexa")
 
-    with subtest("the CLI is on PATH when diagnostics was enabled"):
-${if cli == null then ''
+    with subtest("no CLI is installed, because this tree builds none"):
+        # `services.nexa.package` is unset, so nothing should appear on PATH. When a release ships
+        # `pkgs.nexa`, this subtest becomes the one that checks `nexa system status` on a real
+        # machine — the assertion exists so that the day it changes, CI says so.
         machine.succeed("test ! -e /run/current-system/sw/bin/nexa")
-'' else ''
-        machine.succeed("test -x /run/current-system/sw/bin/nexa")
-        machine.succeed("nexa system status | grep -q 'present, enabled'")
-        machine.succeed("nexa system generations | grep -q 'generation'")
-        machine.succeed("nexa system plan | grep -q 'greeting'")
-''}
   '';
 }

@@ -468,7 +468,8 @@ mod tests {
         // parser understands the report (D-046).
         for spec in ALL {
             assert!(
-                !spec.capabilities_for(true)
+                !spec
+                    .capabilities_for(true)
                     .has(Capability::PackageVerification),
                 "{} still claims package_verification",
                 spec.id.as_str()

@@ -903,7 +903,11 @@ mod tests {
             )
             .unwrap();
         store
-            .finish_operation(id, OperationStatus::Ambiguous, Some("manager and system disagree"))
+            .finish_operation(
+                id,
+                OperationStatus::Ambiguous,
+                Some("manager and system disagree"),
+            )
             .unwrap();
 
         let operation = store.operation(id).unwrap();

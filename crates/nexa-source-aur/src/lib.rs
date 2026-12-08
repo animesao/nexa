@@ -30,7 +30,9 @@ use nexa_source::{
     SourceCapability, SourceDescriptor, SourceError, SourceKind, Transport, TrustLevel,
 };
 
-pub use review::{AurEntry, Review, ReviewKind, ReviewLine, RpcError, parse_search, review_pkgbuild};
+pub use review::{
+    AurEntry, Review, ReviewKind, ReviewLine, RpcError, parse_search, review_pkgbuild,
+};
 
 /// Where the RPC lives. Overridable so a test or a mirror can be used.
 pub const DEFAULT_RPC: &str = "https://aur.archlinux.org/rpc/v5";
@@ -95,26 +97,31 @@ impl AurSource {
     }
 
     async fn rpc(&self, query: &str) -> Result<Vec<AurEntry>, SourceError> {
-        let url = Url::parse(&format!("{}/search/{query}", self.config.rpc_base)).map_err(|error| {
-            SourceError::Invalid {
-                origin: "aur".into(),
-                detail: format!("the RPC URL could not be built: {error}"),
-            }
-        })?;
-        let response = self.fetcher.get(&url, None).await.map_err(|error| match error {
-            NetworkError::Status { status: 429, .. } => SourceError::RateLimited {
-                origin: "aur".into(),
-                detail: "the AUR RPC asked for slower requests".into(),
-            },
-            NetworkError::Status { status, .. } => SourceError::Transport {
-                origin: "aur".into(),
-                detail: format!("the AUR RPC answered HTTP {status}"),
-            },
-            other => SourceError::Transport {
-                origin: "aur".into(),
-                detail: other.to_string(),
-            },
-        })?;
+        let url =
+            Url::parse(&format!("{}/search/{query}", self.config.rpc_base)).map_err(|error| {
+                SourceError::Invalid {
+                    origin: "aur".into(),
+                    detail: format!("the RPC URL could not be built: {error}"),
+                }
+            })?;
+        let response = self
+            .fetcher
+            .get(&url, None)
+            .await
+            .map_err(|error| match error {
+                NetworkError::Status { status: 429, .. } => SourceError::RateLimited {
+                    origin: "aur".into(),
+                    detail: "the AUR RPC asked for slower requests".into(),
+                },
+                NetworkError::Status { status, .. } => SourceError::Transport {
+                    origin: "aur".into(),
+                    detail: format!("the AUR RPC answered HTTP {status}"),
+                },
+                other => SourceError::Transport {
+                    origin: "aur".into(),
+                    detail: other.to_string(),
+                },
+            })?;
         let text = String::from_utf8_lossy(&response.body);
         parse_search(&text).map_err(|error| match error {
             RpcError::Api(message) => SourceError::Transport {
@@ -131,9 +138,7 @@ impl AurSource {
     fn candidate(&self, entry: AurEntry, id: PackageIdentifier) -> Candidate {
         let mut warnings = Vec::new();
         if entry.out_of_date {
-            warnings.push(
-                "the maintainer has flagged this package as out of date".to_string(),
-            );
+            warnings.push("the maintainer has flagged this package as out of date".to_string());
         }
         warnings.push(
             "the AUR is not a binary repository: this will be built on this machine from a \
@@ -178,7 +183,9 @@ impl Adapter for AurSource {
         let limit = query.limit.max(1);
         // `by=name-desc` is what the AUR's own web search does; plain `search` matches names only
         // and would hide most of what a user means.
-        let entries = self.rpc(&format!("{}?by=name-desc&type=search", encode(text))).await?;
+        let entries = self
+            .rpc(&format!("{}?by=name-desc&type=search", encode(text)))
+            .await?;
         let mut candidates: Vec<Candidate> = entries
             .into_iter()
             .filter_map(|entry| {
@@ -203,11 +210,16 @@ impl Adapter for AurSource {
                 id: id.to_string(),
             });
         }
-        let entries = self.rpc(&format!("{}?type=info", encode(id.name()))).await?;
-        let entry = entries.into_iter().next().ok_or_else(|| SourceError::NotFound {
-            origin: "aur".into(),
-            id: id.to_string(),
-        })?;
+        let entries = self
+            .rpc(&format!("{}?type=info", encode(id.name())))
+            .await?;
+        let entry = entries
+            .into_iter()
+            .next()
+            .ok_or_else(|| SourceError::NotFound {
+                origin: "aur".into(),
+                id: id.to_string(),
+            })?;
         // Ask for the name the RPC returned, not the name that was typed: the AUR is
         // case-insensitive, and the canonical spelling is the one that clones.
         let canonical = PackageIdentifier::simple(SourceKind::Aur, entry.name.clone())
@@ -325,7 +337,11 @@ impl BuildPlan {
 }
 
 /// Register the adapter.
-pub fn register(registry: &mut nexa_source::Registry, fetcher: Arc<dyn Fetcher>, config: AurConfig) {
+pub fn register(
+    registry: &mut nexa_source::Registry,
+    fetcher: Arc<dyn Fetcher>,
+    config: AurConfig,
+) {
     registry.register(Box::new(AurSource::new(fetcher, config)), 60);
 }
 

@@ -52,8 +52,8 @@ pub enum RpcError {
 /// # Errors
 /// [`RpcError`] with the shape it found, never an empty list for a malformed answer.
 pub fn parse_search(text: &str) -> Result<Vec<AurEntry>, RpcError> {
-    let value: Value = serde_json::from_str(text)
-        .map_err(|error| RpcError::NotJson(format!("{error}")))?;
+    let value: Value =
+        serde_json::from_str(text).map_err(|error| RpcError::NotJson(format!("{error}")))?;
     if let Some(kind) = value.get("type").and_then(Value::as_str) {
         if kind == "error" {
             let message = value
@@ -329,8 +329,9 @@ mod tests {
 
     #[test]
     fn an_api_error_is_surfaced() {
-        let error = parse_search(r#"{"type": "error", "error": "Incorrect request type specified."}"#)
-            .unwrap_err();
+        let error =
+            parse_search(r#"{"type": "error", "error": "Incorrect request type specified."}"#)
+                .unwrap_err();
         assert!(matches!(error, RpcError::Api(_)));
         assert!(error.to_string().contains("Incorrect request type"));
     }
@@ -361,15 +362,16 @@ mod tests {
 
     #[test]
     fn a_source_without_a_checksum_is_flagged() {
-        let review = review_pkgbuild(
-            "pkgname=thing\nsource=(\"https://example.org/thing-1.0.tar.gz\")\n",
-        );
+        let review =
+            review_pkgbuild("pkgname=thing\nsource=(\"https://example.org/thing-1.0.tar.gz\")\n");
         assert!(review.has_unverified_source);
         assert!(review.headline().contains("without a checksum"));
-        assert!(review
-            .lines
-            .iter()
-            .any(|line| line.kind == ReviewKind::UnverifiedSource));
+        assert!(
+            review
+                .lines
+                .iter()
+                .any(|line| line.kind == ReviewKind::UnverifiedSource)
+        );
     }
 
     #[test]
@@ -396,23 +398,26 @@ mod tests {
     fn an_install_script_is_reported() {
         let review = review_pkgbuild("pkgname=thing\ninstall=thing.install\n");
         assert!(review.has_install_script);
-        assert!(review
-            .lines
-            .iter()
-            .any(|line| line.kind == ReviewKind::InstallScript));
+        assert!(
+            review
+                .lines
+                .iter()
+                .any(|line| line.kind == ReviewKind::InstallScript)
+        );
         // An install script alone is not grounds for refusal; it is grounds for telling the user.
         assert!(!review.needs_attention() || !review.has_unverified_source);
     }
 
     #[test]
     fn a_network_call_outside_source_is_visible() {
-        let review = review_pkgbuild(
-            "pkgname=thing\nbuild() {\n  curl -L https://example.org/x -o x\n}\n",
+        let review =
+            review_pkgbuild("pkgname=thing\nbuild() {\n  curl -L https://example.org/x -o x\n}\n");
+        assert!(
+            review
+                .lines
+                .iter()
+                .any(|line| line.kind == ReviewKind::Notable && line.text.contains("curl"))
         );
-        assert!(review
-            .lines
-            .iter()
-            .any(|line| line.kind == ReviewKind::Notable && line.text.contains("curl")));
     }
 
     #[test]

@@ -12,3 +12,5 @@ result
 
 # Test key material, if anyone ever points a key set here.
 target/test-keys/
+__pycache__/
+*.pyc

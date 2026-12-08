@@ -456,10 +456,10 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             Some(BackendCommand::Forget { id }) => commands::backend::forget(&ctx, &id, format),
         },
         Command::Source { action } => match action {
-            None | Some(SourceCommand::List) => commands::source::list(&ctx.config, format),
-            Some(SourceCommand::Info { id }) => commands::source::info(&ctx.config, &id, format),
+            None | Some(SourceCommand::List) => commands::source::list(ctx.config(), format),
+            Some(SourceCommand::Info { id }) => commands::source::info(ctx.config(), &id, format),
             Some(SourceCommand::Search { query }) => {
-                commands::source::search(&ctx.config, &query, format)
+                commands::source::search(ctx.config(), &query, format)
             }
         },
         Command::Deps { package } => commands::deps::run(&ctx, &package, format),

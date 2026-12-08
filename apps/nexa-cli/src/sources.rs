@@ -13,9 +13,9 @@ use std::sync::Arc;
 
 use nexa_network::{FetchPolicy, HttpFetcher};
 use nexa_source::Registry;
-use nexa_source_aur::{AurConfig, AurSource};
-use nexa_source_github::{GithubConfig, GithubSource, Machine, NexaToken};
-use nexa_source_nix::{NixSourceConfig, NixpkgsSource};
+use nexa_source_aur::AurConfig;
+use nexa_source_github::{GithubConfig, Machine, NexaToken};
+use nexa_source_nix::NixSourceConfig;
 
 use crate::config::Config;
 

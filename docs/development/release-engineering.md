@@ -115,6 +115,14 @@ band, following `docs/security/key-management.md`.
 The `publish` input exists as a visible, deliberate refusal rather than as an unimplemented flag. If
 it is set, the job fails with the sentence explaining that publication is out of band.
 
+**The part that has not been proven, stated plainly.** The manifest script has been run against fake
+binaries: it rejects a version mismatch, a short commit, a missing artifact and a dynamically linked
+binary, and it writes `version_output: null` for an artifact this machine cannot execute. The
+workflow file itself has **not** been executed by GitHub Actions yet — `.github/workflows/release.yml`
+is committed on the development branch, and this pipeline registers workflows from the default
+branch. Until a run of it is named here, treat the *pipeline* as unproven and the *script* as tested;
+the first line of the verdict in `REPORT-LIVE.md` says which is which.
+
 ## 7. Install, upgrade and uninstall
 
 The artifact is a single static binary. There is no installer to trust and no post-install script.

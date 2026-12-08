@@ -23,6 +23,11 @@ list things that are implemented.
 - **`nexa update`**, which refreshes package metadata (Nexa's verified repositories and each native
   manager's own sources) and changes no installed package. One row per source, a non-zero exit when
   any source is not current, and no transaction across managers (D-044).
+- **Release engineering.** `docs/development/release-engineering.md`, a `Release` workflow that
+  builds both musl targets with `--locked` and a pinned `SOURCE_DATE_EPOCH`, and
+  `.github/scripts/release-manifest.py`, which writes a digest manifest (per artifact: SHA-256, size,
+  `file` verdict, the artifact's own `--version`) and a CycloneDX SBOM from the lock file. Nothing
+  is signed and nothing is published from CI, by design.
 - **aarch64 is executed**, not merely modelled: `Platforms` builds and tests natively on
   `ubuntu-24.04-arm` and runs the static ARM binary inside two containers.
 

@@ -435,3 +435,139 @@ profile layout, in a second place.
 **Consequences.** Rollback needs both binaries and refuses, naming the missing one, if either is
 absent. `allowRebuild = true` gates it exactly like `rebuild`, because switching to an old
 generation changes the running system just as much.
+
+## D-032 - A second trait for system package managers, not a widened `PackageBackend`
+
+**Decision.** `nexa-backend` defines `SystemBackend` (search, install, remove, upgrade, verify,
+capabilities, health) alongside the unchanged `PackageBackend` (build, realise, profile,
+generation).
+**Problem.** `PackageBackend` is Nix-shaped: derivations, store paths, generations. apt cannot
+implement it without lying, and a trait a backend cannot honestly implement is the wrong trait.
+**Options.** (a) widen `PackageBackend` with `Option`-returning methods; (b) one trait per manager;
+(c) a second, smaller trait.
+**Chosen.** (c).
+**Rationale.** (a) moves the failure from compile time to run time, which is precisely what the
+existing design tries to avoid. (b) duplicates the safety frame seven times.
+**Consequences.** Nix implements the artifact contract and reports through the system contract's
+capability vocabulary; Flatpak, Snap and AppImage implement only the system contract. No caller has
+to ask which kind of backend it has.
+
+## D-033 - Platforms are detected from evidence, and "unknown" is a value
+
+**Decision.** `/etc/os-release` is read as a declaration; `ID_LIKE` is a fallback only. A manager is
+available only when its program exists *and* its version probe succeeds. An unrecognised
+distribution is `Distribution::unknown()`, never an error and never "unsupported".
+**Problem.** `ID_LIKE=debian` on a machine without apt, a dangling symlink, or a half-removed
+package all produce a confident wrong answer if the declaration is trusted.
+**Options.** (a) trust `os-release` and `ID_LIKE`; (b) probe only; (c) declaration first, probes as
+the authority on availability.
+**Chosen.** (c).
+**Rationale.** A distribution's name is genuinely useful for naming a variant; its claims about its
+family are not evidence about what is installed.
+**Consequences.** Detection runs a `--version` per candidate manager. That is a handful of
+read-only spawns, and it is what makes `nexa backend list` trustworthy.
+
+## D-034 - Seven managers share one adapter frame driven by a spec table
+
+**Decision.** apt, dnf, pacman, zypper, apk, xbps and portage are the same type (`ManagerBackend`)
+driven by a `ManagerSpec` containing argv, dry-run flags, lock files, listing dialect and
+capabilities. The safety code lives in `Engine`, once.
+**Problem.** Each manager needs the same nine safety properties, and seven independent
+implementations is seven places for the sixth copy to get them wrong.
+**Options.** (a) one module per manager; (b) a spec table with a shared frame; (c) a trait object per
+manager with shared base methods.
+**Chosen.** (b).
+**Rationale.** What differs is data, and data can be asserted in a table-driven test — every program
+a command runs must be declared required, no argument may look like shell syntax, dry run and
+rollback are claimed only where they exist. Those tests cover all seven at once.
+**Consequences.** Adding an eighth manager is one table entry, and a manager that genuinely needs
+different behaviour becomes its own type without disturbing the rest.
+
+## D-035 - Locks are reported, never removed, and a plan never runs anything
+
+**Decision.** `Engine::ensure_unlocked` refuses with `BackendError::Busy` naming the lock file. No
+code path deletes, waits on, or bypasses a lock. `PlanOnly` maps to the manager's own dry-run flag,
+and is refused where no flag Nexa trusts exists.
+**Problem.** Deleting `/var/lib/dpkg/lock-frontend` under a running dpkg corrupts the package
+database; inventing a dry run for xbps would report a plan that was never computed.
+**Options.** (a) remove stale locks; (b) wait with a timeout; (c) refuse and explain.
+**Chosen.** (c).
+**Consequences.** A busy manager means the user waits or cancels, which is the only correct action.
+xbps does not claim `DryRun`, and `nexa backend info` shows the absence.
+
+## D-036 - A journal, written before the change and removed after it
+
+**Decision.** Before a changing command runs, `nexa-backend-native` writes
+`<state dir>/journal/<id>.json` recording the program, argv, packages and time; it removes the note
+when the manager exits, whatever the exit status. `nexa doctor` reports surviving notes;
+`nexa backend forget <id>` discards one.
+**Problem.** A package manager cannot be asked afterwards whether a killed change completed. Debian's
+dpkg records it, dnf and zypper have histories; that is a per-manager accident, not a contract.
+**Options.** (a) read each manager's own history where it exists; (b) guess from installed state;
+(c) record the intent before acting.
+**Chosen.** (c), with (a) left as a future enhancement.
+**Rationale.** (b) cannot distinguish "installed before" from "installed by the interrupted run",
+and asserting an outcome Nexa did not observe is the exact dishonesty this milestone is removing.
+**Consequences.** The note records intent only, and `nexa verify` remains the way to learn the
+outcome. Writing the note can never fail a change: a bookkeeping failure must not block an install
+the user asked for, which is a deliberate trade documented in the module and tested.
+
+## D-037 - Schema 2 variants, with schema 1 read into the schema-2 type
+
+**Decision.** `[[variants]]` describes nexa, nix, native (with a mandatory backend), flatpak, snap
+and appimage sources with constraints. Schema 1 remains valid and is read into `ManifestV2`, gaining
+one implicit `nexa` variant from `[build]`.
+**Problem.** A package is often available several ways on different machines, and the previous
+format could only say "Nexa builds it".
+**Options.** (a) a new top-level `[sources]` map; (b) variants inside the existing document;
+(c) a separate per-distribution manifest file.
+**Chosen.** (b).
+**Rationale.** One document means one signature and one validation pass, and a variant is exactly
+"another way to provide this package" — the same object the resolver already reasons about.
+**Consequences.** Selection is a first-class value with rejection reasons. No CLI command calls it
+yet; that is the remaining gap.
+
+## D-038 - Selection explains every rejection, in a documented order
+
+**Decision.** `select()` returns the chosen variant plus every rejected candidate with a typed
+reason and the joined explanation, applying platform → distribution/version → backend availability →
+capability → source presence → user preference → priority → name.
+**Problem.** "No variant fits" is useless. A user needs to know that their backend is missing, not
+that the package is unsupported.
+**Options.** (a) return the first failure; (b) return a summary string; (c) return every rejection
+with structure.
+**Chosen.** (c).
+**Rationale.** The name tie-break also makes selection deterministic, so the same machine and the
+same manifest always produce the same answer — which is what makes the explanation reproducible.
+**Consequences.** `MissingCapability` names *all* absent capabilities at once, so a user does not fix
+one and discover the next.
+
+## D-039 - Nexa never configures a repository or remote on the user's behalf
+
+**Decision.** Flatpak installs only from remotes the user has; with none, the operation is
+`Unsupported` with a message saying Nexa will not add Flathub. No command in this milestone adds,
+enables or refreshes an apt/dnf/pacman source either.
+**Problem.** Silently enabling a third-party remote changes who the user trusts, which is the one
+decision a package manager must not make for them.
+**Options.** (a) add Flathub automatically on first use; (b) prompt; (c) refuse and explain.
+**Chosen.** (c).
+**Rationale.** A prompt inside an automated path becomes a default; the honest answer is to make the
+user configure the remote with Flatpak's own tools.
+**Consequences.** Two tests assert that no `remote-add` argv is ever constructed and that the error
+mentions Flathub.
+
+## D-040 - Support statuses are claims about tests, and the matrix is read-only
+
+**Decision.** A status is `Supported` only when a test exercised the real thing. The eight-
+distribution container matrix runs the real binary read-only (`platform`, `backend list|info|doctor`)
+and asserts detection, discovery, version and capabilities; it installs nothing. Five distributions
+are therefore `Partial`.
+**Problem.** A CI job that only checks that a program exists proves almost nothing, and a job that
+installs packages in eight containers is slow, root-dependent and flaky.
+**Options.** (a) call them all Supported once detection passes; (b) read-only matrix; (c) full
+install-and-undo on every distribution.
+**Chosen.** (b) now, (c) later for the managers that matter.
+**Rationale.** (a) is the failure mode the brief names explicitly: no status without tests that
+earned it.
+**Consequences.** `docs/cross-distribution/platform-support.md` and `nexa backend info --json`'s
+`status` field state the same thing, and the document says what would upgrade each row.

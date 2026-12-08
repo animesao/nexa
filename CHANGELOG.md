@@ -11,6 +11,49 @@ list things that are implemented.
 
 ### Added
 
+- **Cross-distribution support (0.2).** Nexa now runs on ordinary Linux distributions and drives
+  their own package managers, without replacing or reconfiguring them.
+  - `nexa-platform`: `/etc/os-release` parsing, architecture and libc detection from the ELF
+    interpreter, nine init systems plus none, root/`sudo`/`doas`, and manager discovery by probing
+    each manager's programs and version. An unknown distribution is a value, not an error, and
+    observed facts take precedence over `ID_LIKE`.
+  - `nexa-backend`: a second contract, `SystemBackend`, for distribution package managers, plus a
+    twelve-value `Capability` vocabulary that is the documented JSON contract.
+  - `nexa-backend-native`: apt+dpkg, dnf (and dnf5 by alias), pacman, zypper, apk, xbps and portage,
+    as one adapter frame and one spec table. Argv only (no shell anywhere), lock files reported and
+    never removed, privilege checked before spawning, dry run only where a real flag exists, timeouts
+    and structured errors, and a recovery journal for interrupted changes.
+  - `nexa-backend-apps`: Flatpak (only from remotes the user configured; never `remote-add`), Snap
+    (reported unavailable when snapd is not running, which is normal), and AppImage (digest-verified,
+    stored in the user's own directory).
+  - Manifest schema 2 with `[[variants]]` for nexa/nix/native/flatpak/snap/appimage sources and
+    constraints (systems, distributions, minimum version, libc, backends). Schema 1 remains valid and
+    is read into the schema-2 type.
+  - Variant selection that explains every rejection, in a documented rule order, and names every
+    missing capability at once.
+  - `nexa platform [detect|backends|capabilities]`, `nexa backend list|info|doctor|forget`, and a
+    `nexa doctor` that reports interrupted changes. `--json` output is a documented, tested contract.
+  - A `Platforms` CI workflow that builds a static musl binary and runs it inside Debian 12, Ubuntu
+    24.04, Fedora 40, Arch, openSUSE Tumbleweed, Alpine 3.20, Void and Gentoo stage3, asserting
+    detection, discovery, version and capabilities; plus an apt job that parses real `apt-cache` and
+    `dpkg-query` output.
+  - `docs/cross-distribution/`: audit, architecture, platform support table, backend API, package
+    formats and variants, security, testing, installation. RFC 011, decisions D-032 … D-040.
+
+### Fixed
+
+- A missing *default* configuration file is no longer an error. Only a file named explicitly with
+  `--config` must exist, so `nexa platform` works on a machine that has never been configured.
+- `nexa platform`'s "no package backend" notice was unreachable because AppImage is always
+  available; the notice now asks about system managers specifically.
+- A manager's version is reported from whichever tool answered it (Void's `xbps-query`, not
+  `xbps-install`), rather than as "no version" for a working manager.
+- Architecture detection in the zypper/rpm listing parser is a closed list; a version like
+  `128.0-1.1` was being reported as an architecture because it contains a hyphen.
+- The selector names every missing capability rather than only the first.
+- Integration-test fakes are installed by rename, eliminating an `ETXTBSY` flake.
+
+
 - Rust 2024 workspace with a pinned toolchain, workspace lints (`unsafe_code` forbidden) and a
   CI gate running `fmt`, `check`, `test` and `clippy` with `-D warnings`.
 - `DECISIONS.md`, `ROADMAP.md` and architecture RFCs 001-006.

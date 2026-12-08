@@ -1,6 +1,17 @@
 # Nexa Package System
 
-Nexa is an independent package manager for Linux. Its first backend is Nix: Nexa reuses the
+Nexa is an independent package manager for Linux distributions. It has two backend families: a Nix
+backend that reuses the Nix store, NAR archives and binary caches, and a set of native backends that
+drive the package manager your distribution already ships (apt, dnf, pacman, zypper, apk, xbps,
+portage), plus optional Flatpak, Snap and AppImage integration.
+
+Nexa does not replace your distribution's package manager, and it does not need Nix. On a Debian
+machine it can use apt; on a NixOS machine it uses Nix; the core is distribution-independent and
+each backend is an adapter behind one trait.
+
+## The Nix path
+
+Nexa reuses the
 Nix store, NAR archives and binary caches instead of reinventing content-addressed storage,
 and adds its own layer above them - a declarative `package.toml` manifest, signed repository
 channels, a resolver, transactional profile changes, generations with rollback, and a CLI
@@ -8,7 +19,7 @@ that treats the user's profile as a first-class object.
 
 It is *not* a wrapper around `nix-env`. Nexa has its own package format, its own repositories,
 its own resolution rules and its own safety model. Nix is an implementation detail kept behind
-one trait, so a second backend (or a future native builder) does not require rewriting Nexa.
+one trait — which is exactly why the native backends could be added without rewriting the rest.
 
 ```
 package.toml  ──►  repository index  ──►  resolver  ──►  plan  ──►  transaction  ──►  profile
@@ -27,6 +38,12 @@ Nexa is pre-1.0 and incomplete. This table is the honest state of the tree, not 
 | `nexa-repository` - signed indexes, local registry, cached fetching | implemented, tested |
 | `nexa-backend` - backend trait, process runner, store-path validation | implemented, tested |
 | `nexa-backend-nix` - Nix adapter over documented CLIs | implemented, tested against a scripted `nix` |
+| `nexa-platform` - os-release/arch/libc/init/privilege detection, manager discovery | implemented, tested against fake machines and eight real containers |
+| `nexa-backend` - the `SystemBackend` contract, capabilities, errors | implemented, tested |
+| `nexa-backend-native` - apt, dnf, pacman, zypper, apk, xbps, portage adapters | implemented; apt `supported`, the rest `partial` (see the support table) |
+| `nexa-backend-apps` - Flatpak, Snap, AppImage | implemented; Flatpak/AppImage `partial`, Snap `experimental` |
+| `nexa platform`, `nexa backend list\|info\|doctor\|forget` | implemented, tested end to end; asserted inside eight distribution containers in CI |
+| Schema-2 `[[variants]]` and variant selection with explanations | implemented and tested; **no command calls the selector yet** |
 | `nexa-state` - SQLite history, migrations | implemented, tested |
 | `nexa-resolver` - versions, dependency order, conflicts, reproducibility | implemented, tested |
 | `nexa-profiles` - profile layout, status, drift reporting | implemented, tested |
@@ -42,6 +59,11 @@ Nexa is pre-1.0 and incomplete. This table is the honest state of the tree, not 
 | `nexa-build`, builder tooling (`init`/`test`/`inspect`) | **not implemented yet** |
 | Release packaging, `pkgs.nexa` derivation | **not implemented yet** |
 | Nexa Center (Qt/QML GUI) | **not started**, by design (needs a stable API first) |
+
+Cross-distribution support has its own documents: `docs/cross-distribution/` — architecture, the
+platform support table (with the evidence behind each status), the backend API, package formats and
+variants, security, testing, and installation. The audit that preceded the work is
+`docs/cross-distribution/audit.md`.
 
 Nothing in this repository is published, and no command that is advertised in the roadmap
 exists in a stub form: a command appears when it works. See `ROADMAP.md` for the phase plan

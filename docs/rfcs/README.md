@@ -17,3 +17,4 @@ alternatives and the migration path. Accepted RFCs are implemented in the code t
 | [008](008-remote-synchronisation.md) | Remote repository synchronisation | accepted |
 | [009](009-publishing-pipeline.md) | Package publishing pipeline | accepted |
 | [010](010-nixos-integration.md) | NixOS integration and `nexa system` | accepted and implemented |
+| [011](011-cross-distribution.md) | Cross-distribution support: detection, native backends, variants | accepted and implemented |

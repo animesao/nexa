@@ -71,6 +71,35 @@ generation — D-025 still holds. Checked in CI by 24 module-evaluation cases ag
 (three of them through a full `nixosSystem`) and by a VM test that boots a machine and inspects the
 profile, the declaration file and the service list.
 
+## Phase 11 - Cross-distribution Linux support · done (0.2)
+
+Nexa is no longer a NixOS-only manager. The core is distribution-independent and each backend is an
+adapter:
+
+- **Detection** (`nexa-platform`): `/etc/os-release` read as a declaration, arch and libc from the
+  ELF interpreter, nine init systems plus none, root/`sudo`/`doas`, and every manager discovered by
+  probing its programs. An unknown distribution is a value, not an error; observed facts beat
+  `ID_LIKE`.
+- **A second contract** (`SystemBackend`): search, install, remove, upgrade, verify, and an honest
+  capability list. `PackageBackend` is unchanged.
+- **Seven native backends** (`nexa-backend-native`): apt+dpkg, dnf (and dnf5 by alias), pacman,
+  zypper, apk, xbps, portage — one adapter frame and one spec table, argv-only, lock files reported
+  and never removed, privilege checked before spawning, dry run only where a real flag exists, and a
+  recovery journal so an interrupted change is discoverable.
+- **Optional integrations** (`nexa-backend-apps`): Flatpak (from remotes you configured, never
+  `remote-add`), Snap (when snapd runs), AppImage (Nexa's own store, digest-verified).
+- **Manifest schema 2**: `[[variants]]` for nexa/nix/native/flatpak/snap/appimage sources with
+  constraints, plus a selector whose result explains every rejection. Schema 1 still reads.
+- **CLI**: `nexa platform [detect|backends|capabilities]`, `nexa backend list|info|doctor|forget`,
+  a richer `nexa doctor`, all with stable JSON.
+- **Evidence**: a container matrix that runs the real binary inside Debian 12, Ubuntu 24.04, Fedora
+  40, Arch, openSUSE Tumbleweed, Alpine 3.20, Void and Gentoo stage3, plus an apt job that parses
+  real `apt-cache`/`dpkg-query` output. Green in CI.
+
+Only apt is **Supported**; the other native backends are **Partial** because the matrix never
+installs a package. `docs/cross-distribution/platform-support.md` says what would upgrade each row,
+and `REPORT.md` records the gaps without softening them.
+
 ## Phase 9 - Public ecosystem · planned
 `nexa-build` / `nexa-publish`, the official repository and channel contents, the community
 repository policy, submission review tooling, and `infrastructure/{registry,binary-cache,
@@ -79,7 +108,7 @@ build-workers,signing}`.
 ## Phase 10 - Nexa Center · not started
 Qt/QML GUI on top of the stable library API: browse, install, generations, doctor.
 
-## Known gaps that block a 0.1 release
+## Known gaps that block a 0.2 release
 
 1. Release packaging: nothing is versioned or published yet, and there is no Nix derivation that
    builds the workspace. `services.nexa.package` therefore has no default and `diagnostics = true`
@@ -92,3 +121,12 @@ Qt/QML GUI on top of the stable library API: browse, install, generations, docto
 4. `nexa system rebuild` remains an operation against the user's own `configuration.nix`; what the
    module adds to `environment.systemPackages` is only what `configuration.nix` asks for.
 5. Delegated targets (per-maintainer signing) are absent: one targets key signs every package.
+6. **Native backends are not reachable from `install`/`remove`.** They are implemented, tested and
+   exposed through `nexa backend`, and variant selection exists in `nexa-resolver` — but no CLI
+   command calls the selector, so a user cannot yet say "install firefox, whichever way this machine
+   supports". This is the largest remaining piece of 0.2.
+7. **No native backend installs a package in CI.** The eight-distribution matrix is read-only by
+   design, which is why five distributions are `partial` rather than `supported`.
+8. **Flatpak, Snap and AppImage are tested against fakes**, not against a live Flatpak, snapd or a
+   real publisher's AppImage.
+9. **aarch64 is modelled but never executed.** No CI job runs on it.

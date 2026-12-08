@@ -24,12 +24,21 @@ A command exists only when its library support exists and is tested.
 | `rollback [--generation N]` | Activate an earlier generation. |
 | `verify` | Check installed store paths for damage. |
 | `clean [--dry-run]` | Garbage-collect unreferenced store paths. |
-| `doctor` | Backend, version, store, registry, state integrity, profile drift, policy. |
+| `platform [detect\|backends\|capabilities]` | What machine this is: distribution, arch, libc, init, privilege, managers. `--json` is a stable contract. |
+| `backend list/info <name>/doctor [name]` | Every backend Nexa knows, what one can do here, and each usable backend's own health check. |
+| `backend forget <id>` | Discard the record of an interrupted change, once `nexa verify` has established what happened. |
+| `doctor` | Backend, version, store, registry, state integrity, profile drift, policy, interrupted changes. |
 | `repo list/add/remove` | Register repositories; `add` pins a root fingerprint or takes `--trust-on-first-use`. |
 | `sync [REPO...] [--all] [--refresh] [--offline] [--allow-expired]` | Fetch and verify repository metadata into a local copy. |
 | `system status/plan/generations/rebuild/rollback` | Inspect NixOS generations and the declaration; reconfigure only with `--apply`/`--switch` and `allowRebuild = true`. |
 | `deps <package>` | Runtime dependency tree. |
 | `profile list/show` | Profiles and their drift against the state store. |
+
+`nexa platform` and `nexa backend` are the cross-distribution surface: they report what this
+machine is and what it can use, without assuming a distribution, an init system, a desktop, a
+shell or root. `nexa backend info` never claims a capability the backend does not have, and the
+`status` field it prints uses the same vocabulary as
+`docs/cross-distribution/platform-support.md`.
 
 Not implemented, and therefore absent rather than stubbed: `build`, `test`, `lint`, `publish`
 (Phase 9; publication exists as the `nexa-publish-core` library, without a CLI front end).

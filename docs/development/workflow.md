@@ -11,7 +11,10 @@ cargo test  --workspace --all-targets
 cargo clippy --workspace --all-targets
 ```
 
-CI runs these with `RUSTFLAGS=-D warnings`, so a warning is a failure. Never silence a lint to
+CI runs these with `RUSTFLAGS=-D warnings`, so a warning is a failure. The exception is the
+`Platforms` workflow, which builds without `-D warnings` on purpose: failing a distribution job
+because of a lint in a crate it happens to compile would report a package-manager problem that does
+not exist. Warning strictness belongs to `CI`. Never silence a lint to
 get a green build: fix the code, or change the lint deliberately in `Cargo.toml` with a comment
 saying why.
 
@@ -72,6 +75,10 @@ answer "what happened to this machine?".
 | CLI | `apps/nexa-cli/tests/cli.rs`: the real binary, spawned, against a registry written to a temp dir and a stateful scripted `nix` that keeps a profile in a file. No root, no store, no network. |
 | Signing, publishing, sync | Real chains and a real repository in a temp dir, read back through `file://`; tampered documents must be refused. |
 | System | A directory laid out like `/nix/var/nix/profiles`, selected with `NEXA_SYSTEM_PROFILE_DIR`; the scripted `nixos-rebuild` is never executed. |
+| Platform detection | `FakeSys`, a machine described by a test: no `os-release`, a chroot, WSL, a container, no init, no system manager, non-root without sudo. |
+| Native adapters | `/bin/sh` fakes named `apt-get`, `dpkg-query`, … in a temp dir, reached through `EngineConfig::search_paths` (never by mutating the process `PATH`). Argv is recorded NUL-separated and asserted. |
+| Optional integrations | The same, for `flatpak` and `snap`. |
+| Cross-distribution | `.github/workflows/platforms.yml`: a static musl binary run inside eight real distribution containers, asserted by `.github/scripts/platform-assert.py`; plus a read-only apt job. |
 
 Tests never touch the real Nix store, never need root, and never reach the network.
 
@@ -92,6 +99,8 @@ Tests never touch the real Nix store, never need root, and never reach the netwo
 | a crate boundary | `docs/architecture/overview.md` |
 | repository layout or publication flow | `docs/architecture/repository-architecture.md`, `docs/development/publishing.md` |
 | system scope | `docs/architecture/nixos-integration.md`, RFC-010 |
+| distribution support, a backend's status, or a capability | `docs/cross-distribution/platform-support.md`, `CHANGELOG.md` |
+| the backend contract or the variant format | `docs/cross-distribution/backend-api.md`, `docs/cross-distribution/package-formats.md`, RFC-011 |
 | the phase plan | `ROADMAP.md`, `README.md` status table |
 
 ## Decisions and documentation

@@ -182,6 +182,27 @@ jobs:
       - name: annotate the ARM build
         if: failure()
         run: bash .github/scripts/annotate.sh /tmp/arm-build.log "aarch64 build"
+      # A native build runs on the runner, not inside the container: the ARM runner is Ubuntu
+      # 24.04 with glibc 2.39, `debian:12` has 2.36, and the first ARM run failed with exactly
+      # that — `version GLIBC_2.39 not found` — which reads like a Nexa bug and is not one. The
+      # x86_64 matrix builds static for the same reason; this does it for ARM.
+      - name: add the musl target
+        run: rustup target add aarch64-unknown-linux-musl
+      - name: build a static binary for the container
+        env:
+          CC_aarch64_unknown_linux_musl: musl-gcc
+          AR_aarch64_unknown_linux_musl: ar
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends musl-tools file
+          cargo build -p nexa-cli --target aarch64-unknown-linux-musl 2>&1 | tee /tmp/arm-static.log
+          test "${PIPESTATUS[0]}" -eq 0
+          file target/aarch64-unknown-linux-musl/debug/nexa
+          file target/aarch64-unknown-linux-musl/debug/nexa | grep -Eq "statically linked|static-pie linked"
+      - name: annotate the static ARM build
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/arm-static.log "aarch64 static build"
       - name: probe inside ${{ matrix.distro }}
         run: |
           set -o pipefail
@@ -194,7 +215,7 @@ jobs:
           # distribution, and a bare exit code would leave the next reader to guess which command
           # failed. The annotation below prints the tail.
           docker run --rm \
-            --volume "$PWD/target/debug/nexa:/usr/local/bin/nexa:ro" \
+            --volume "$PWD/target/aarch64-unknown-linux-musl/debug/nexa:/usr/local/bin/nexa:ro" \
             --volume "$PWD/.github/scripts/platform-assert.py:/usr/local/bin/platform-assert.py:ro" \
             "${{ matrix.image }}" \
             sh -ec '${{ matrix.install }}

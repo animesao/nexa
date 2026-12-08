@@ -314,6 +314,39 @@ command_timeout_secs = 60
         std::fs::write(&self.config, format!("{current}{extra}")).expect("write config");
     }
 
+    /// Write a Nexa system declaration and a fake NixOS generation layout, and return the
+    /// environment variables that point the CLI at them.
+    ///
+    /// The layout mirrors the real one (`system-<n>-link`, `nixos-version`, a `system` symlink),
+    /// so `nexa system generations` is exercised against the structure it reads in production.
+    pub fn fake_nixos(&self, declaration: &str, generations: &[u64], active: u64) -> Vec<(String, String)> {
+        let profile = self.root.join("nixos/profiles");
+        std::fs::create_dir_all(&profile).expect("profile dir");
+        for number in generations {
+            let path = profile.join(format!("system-{number}-link"));
+            std::fs::create_dir_all(&path).expect("generation");
+            std::fs::write(path.join("nixos-version"), format!("24.11.{number}\n"))
+                .expect("nixos-version");
+        }
+        std::os::unix::fs::symlink(
+            profile.join(format!("system-{active}-link")),
+            profile.join("system"),
+        )
+        .expect("active link");
+        let declaration_path = self.root.join("nixos/system.toml");
+        std::fs::write(&declaration_path, declaration).expect("declaration");
+        vec![
+            (
+                "NEXA_SYSTEM_PROFILE_DIR".to_string(),
+                profile.display().to_string(),
+            ),
+            (
+                "NEXA_SYSTEM_DECLARATION".to_string(),
+                declaration_path.display().to_string(),
+            ),
+        ]
+    }
+
     /// Build a signed repository inside this environment and return its URL and fingerprint.
     ///
     /// The repository is created with the publishing pipeline, so what the tests sync is what
@@ -366,6 +399,29 @@ command_timeout_secs = 60
             .env_remove("RUST_LOG")
             .output()
             .expect("run nexa");
+        Output {
+            status: output.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        }
+    }
+
+    /// Run the binary with extra environment variables.
+    pub fn run_env(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_nexa"));
+        command
+            .arg("--config")
+            .arg(&self.config)
+            .args(args)
+            .env("HOME", self.dir.path())
+            .env("NEXA_STATE_DIR", &self.state_dir)
+            .env("XDG_CACHE_HOME", &self.cache_dir)
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("RUST_LOG");
+        for (key, value) in env {
+            command.env(key, value);
+        }
+        let output = command.output().expect("run nexa");
         Output {
             status: output.status.code().unwrap_or(-1),
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),

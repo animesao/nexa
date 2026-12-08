@@ -99,7 +99,9 @@ impl Rejection {
         match self {
             Self::Architecture { asset } => format!("built for {asset}"),
             Self::Libc { asset } => format!("needs {asset}"),
-            Self::GlibcTooOld { needs, has } => format!("needs glibc {needs}, this machine has {has}"),
+            Self::GlibcTooOld { needs, has } => {
+                format!("needs glibc {needs}, this machine has {has}")
+            }
             Self::Manager { needs } => format!("is a {needs} package and {needs} is not installed"),
             Self::NotAnArtifact => "is not an installable artifact".to_string(),
         }
@@ -511,7 +513,11 @@ mod tests {
             arch: "aarch64".to_string(),
             ..machine()
         };
-        assert!(select(&[asset("tool-1.0-noarch.tar.gz")], &arm).chosen.is_some());
+        assert!(
+            select(&[asset("tool-1.0-noarch.tar.gz")], &arm)
+                .chosen
+                .is_some()
+        );
     }
 
     #[test]
@@ -519,10 +525,12 @@ mod tests {
         // This is the "not filename luck" rule: `tool-1.0.tar.gz` could be anything.
         let selection = select(&[asset("tool-1.0.tar.gz")], &machine());
         assert!(selection.chosen.is_none());
-        assert!(selection
-            .rejected
-            .iter()
-            .any(|(_, reason)| matches!(reason, Rejection::Architecture { .. })));
+        assert!(
+            selection
+                .rejected
+                .iter()
+                .any(|(_, reason)| matches!(reason, Rejection::Architecture { .. }))
+        );
     }
 
     #[test]

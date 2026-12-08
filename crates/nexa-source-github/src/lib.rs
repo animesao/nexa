@@ -190,7 +190,11 @@ impl GithubSource {
         // in a proxy's access log.
         let response = if let Some(token) = &self.config.token {
             self.fetcher
-                .get_with_headers(&url, None, &[("authorization", format!("Bearer {}", token.header_value()))])
+                .get_with_headers(
+                    &url,
+                    None,
+                    &[("authorization", format!("Bearer {}", token.header_value()))],
+                )
                 .await
         } else {
             self.fetcher.get(&url, None).await
@@ -205,11 +209,14 @@ fn classify(url: &Url, error: NetworkError) -> SourceError {
             origin: "github".into(),
             id: url.path().to_string(),
         },
-        NetworkError::Status { status: 403 | 429, .. } => SourceError::RateLimited {
+        NetworkError::Status {
+            status: 403 | 429, ..
+        } => SourceError::RateLimited {
             origin: "github".into(),
-            detail: "GitHub refused the request, which usually means the unauthenticated rate limit \
+            detail:
+                "GitHub refused the request, which usually means the unauthenticated rate limit \
                      is exhausted (60/hour); set GITHUB_TOKEN for 5000/hour"
-                .into(),
+                    .into(),
         },
         NetworkError::Status { status, .. } => SourceError::Transport {
             origin: "github".into(),
@@ -270,10 +277,11 @@ impl Adapter for GithubSource {
             ))
             .await?;
         let text = String::from_utf8_lossy(&response.body);
-        let releases: Value = serde_json::from_str(&text).map_err(|error| SourceError::Invalid {
-            origin: "github".into(),
-            detail: format!("the releases list was not JSON: {error}"),
-        })?;
+        let releases: Value =
+            serde_json::from_str(&text).map_err(|error| SourceError::Invalid {
+                origin: "github".into(),
+                detail: format!("the releases list was not JSON: {error}"),
+            })?;
         let array = releases.as_array().ok_or_else(|| SourceError::Invalid {
             origin: "github".into(),
             detail: "the releases list was not an array".into(),
@@ -331,18 +339,18 @@ impl GithubSource {
             }
         }
         let name = format!("{}/{}", repository.owner, repository.repo);
-        let id = PackageIdentifier::simple(SourceKind::Github, name)
-            .map_err(|error| SourceError::Invalid {
+        let id = PackageIdentifier::simple(SourceKind::Github, name).map_err(|error| {
+            SourceError::Invalid {
                 origin: "github".into(),
                 detail: error.to_string(),
-            })?;
+            }
+        })?;
         let artifact = selection.chosen.as_ref().map(|asset| Artifact {
             file_name: asset.name.clone(),
             url: asset.url.clone(),
             sha256: asset.digest.clone(),
             size: Some(asset.size),
-            format: ArtifactFormat::from_file_name(&asset.name)
-                .unwrap_or(ArtifactFormat::Binary),
+            format: ArtifactFormat::from_file_name(&asset.name).unwrap_or(ArtifactFormat::Binary),
             architecture: self.machine.arch.clone(),
             libc: Some(self.machine.libc.clone()),
         });
@@ -413,10 +421,7 @@ pub fn register(
     config: GithubConfig,
     machine: Machine,
 ) {
-    registry.register(
-        Box::new(GithubSource::new(fetcher, config, machine)),
-        70,
-    );
+    registry.register(Box::new(GithubSource::new(fetcher, config, machine)), 70);
 }
 
 /// Search is not implemented, and the adapter says so instead of pretending GitHub has a catalogue.

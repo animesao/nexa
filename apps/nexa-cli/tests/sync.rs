@@ -18,7 +18,6 @@ use support::Fixture;
 #[test]
 fn sync_refuses_an_unpinned_first_root_and_names_the_fingerprint() {
     let fixture = Fixture::new();
-    fixture.append_config("[paths]\nregistry = \"\"\n");
     // Remove the local registry from the configuration: the signed repository is the source.
     let config = std::fs::read_to_string(&fixture.config).unwrap();
     let stripped: String = config
@@ -32,7 +31,7 @@ fn sync_refuses_an_unpinned_first_root_and_names_the_fingerprint() {
     let add = fixture.run(&[
         "repo",
         "add",
-        "signed",
+        "nexa-signed",
         &repo.url,
         "--kind",
         "local",
@@ -46,7 +45,7 @@ fn sync_refuses_an_unpinned_first_root_and_names_the_fingerprint() {
         add.stderr
     );
 
-    let sync = fixture.run(&["sync", "signed"]);
+    let sync = fixture.run(&["sync", "nexa-signed"]);
     sync.failed();
     assert!(
         sync.stderr.contains(&repo.fingerprint),
@@ -83,7 +82,7 @@ fn sync_with_a_pinned_fingerprint_makes_a_usable_local_copy() {
         .run(&[
             "repo",
             "add",
-            "signed",
+            "nexa-signed",
             &repo.url,
             "--kind",
             "local",
@@ -94,12 +93,12 @@ fn sync_with_a_pinned_fingerprint_makes_a_usable_local_copy() {
         ])
         .ok();
 
-    let sync = fixture.run(&["--json", "sync", "signed"]);
+    let sync = fixture.run(&["--json", "sync", "nexa-signed"]);
     sync.ok();
     let parsed: serde_json::Value = serde_json::from_str(&sync.stdout).expect("valid JSON");
     let repositories = parsed["repositories"].as_array().expect("array");
     assert_eq!(repositories.len(), 1, "{}", sync.stdout);
-    assert_eq!(repositories[0]["id"], "signed");
+    assert_eq!(repositories[0]["id"], "nexa-signed");
     assert_eq!(repositories[0]["changed"], true);
     assert_eq!(repositories[0]["root_rotated"], false);
     assert_eq!(
@@ -146,7 +145,7 @@ fn offline_reads_report_the_age_and_never_use_the_network() {
         .run(&[
             "repo",
             "add",
-            "signed",
+            "nexa-signed",
             &repo.url,
             "--kind",
             "local",
@@ -154,7 +153,7 @@ fn offline_reads_report_the_age_and_never_use_the_network() {
             &repo.fingerprint,
         ])
         .ok();
-    fixture.run(&["sync", "signed"]).ok();
+    fixture.run(&["sync", "nexa-signed"]).ok();
 
     // Delete the source: an offline read must still work, and must not need it.
     std::fs::remove_dir_all(&repo.root).ok();
@@ -163,7 +162,7 @@ fn offline_reads_report_the_age_and_never_use_the_network() {
     let parsed: serde_json::Value = serde_json::from_str(&offline.stdout).expect("valid JSON");
     assert_eq!(parsed["offline"], true);
     let rows = parsed["repositories"].as_array().expect("array");
-    assert_eq!(rows[0]["id"], "signed");
+    assert_eq!(rows[0]["id"], "nexa-signed");
     assert!(rows[0]["age_seconds"].as_i64().unwrap_or(-1) >= 0);
     assert_eq!(rows[0]["expired"], false);
 
@@ -185,7 +184,7 @@ fn repo_add_refuses_a_malformed_fingerprint() {
     let bad = fixture.run(&[
         "repo",
         "add",
-        "signed",
+        "nexa-signed",
         "https://example.org/repo/",
         "--root-key",
         "not-a-fingerprint",

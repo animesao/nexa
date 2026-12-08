@@ -169,6 +169,7 @@ impl OperationStatus {
             "failed" => Self::Failed,
             "cancelled" => Self::Cancelled,
             "recovered" => Self::Recovered,
+            "ambiguous" => Self::Ambiguous,
             _ => return None,
         })
     }

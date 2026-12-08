@@ -880,6 +880,40 @@ mod tests {
     }
 
     #[test]
+    fn an_ambiguous_outcome_survives_the_round_trip() {
+        // The migration admits the value and the parser knows it; the point of the test is that a
+        // reader gets `Ambiguous` back, not the `Failed` that `parse` falls back to.
+        let store = store();
+        let id = store
+            .begin_operation(OperationKind::Install, Scope::System, "{}", false)
+            .unwrap();
+        store
+            .record_items(
+                id,
+                &[OperationItem {
+                    package_id: "hello".into(),
+                    version: None,
+                    store_path: None,
+                    action: "install".into(),
+                    status: "ambiguous".into(),
+                    detail: Some("apt said it failed; dpkg-query says it is there".into()),
+                    backend: Some("apt".into()),
+                    source: Some("native".into()),
+                }],
+            )
+            .unwrap();
+        store
+            .finish_operation(id, OperationStatus::Ambiguous, Some("manager and system disagree"))
+            .unwrap();
+
+        let operation = store.operation(id).unwrap();
+        assert_eq!(operation.entry.status, OperationStatus::Ambiguous);
+        assert_eq!(operation.items[0].status, "ambiguous");
+        assert_eq!(operation.items[0].backend.as_deref(), Some("apt"));
+        assert!(store.install_records().unwrap().is_empty());
+    }
+
+    #[test]
     fn unfinished_operations_are_discoverable() {
         let store = store();
         let id = store

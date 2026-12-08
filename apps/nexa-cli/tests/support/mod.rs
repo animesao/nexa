@@ -44,6 +44,121 @@ attribute = "greeter"
 maintainer = "Test Maintainer"
 "#;
 
+/// A schema-2 manifest whose only variant is a Flatpak application.
+///
+/// Schema 1 cannot express it at all — there is no `[build]` and no Nix attribute — which is
+/// exactly why the native path needs the schema-2 reader.
+pub const FLATPAK_MANIFEST: &str = r#"schema = 2
+
+[package]
+id = "calculator"
+name = "Calculator"
+version = "1.0.0"
+description = "Sums things up, from Flathub."
+license = "GPL-3.0-or-later"
+
+[compatibility]
+systems = ["x86_64-linux"]
+
+[repository]
+channel = "stable"
+
+[[variants]]
+name = "flathub"
+source = { kind = "flatpak", id = "org.gnome.Calculator", remote = "flathub" }
+
+[metadata]
+maintainer = "Test Maintainer"
+"#;
+
+/// A `flatpak` that keeps its own list of installed applications.
+const FLATPAK_SCRIPT: &str = r#"#!/bin/sh
+# A flatpak that answers exactly the questions the adapter asks, and keeps its
+# own idea of what is installed so `install` really changes what `list` says.
+state="@STATE@"
+mkdir -p "$state"
+printf '%s\n' "$*" >> "$state/log"
+
+cmd="${1:-}"
+case "$cmd" in
+  --version)
+    echo "Flatpak 1.15.6"
+    ;;
+  remotes)
+    printf 'Name\nflathub\n'
+    ;;
+  list)
+    printf 'Application\tVersion\tOrigin\n'
+    if [ -f "$state/installed" ]; then
+      while IFS= read -r app; do
+        [ -n "$app" ] && printf '%s\t1.0\tflathub\n' "$app"
+      done < "$state/installed"
+    fi
+    ;;
+  install)
+    shift
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --noninteractive) shift ;;
+        *) break ;;
+      esac
+    done
+    [ "${1:-}" = "flathub" ] && shift
+    # NEXA_TEST_FLATPAK_NOOP=1 makes the manager exit zero and change nothing:
+    # the case the whole confirmation design exists for.
+    [ "${NEXA_TEST_FLATPAK_NOOP:-}" = "1" ] && exit 0
+    for app in "$@"; do
+      printf '%s\n' "$app" >> "$state/installed"
+    done
+    ;;
+  uninstall)
+    shift
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --noninteractive) shift ;;
+        *) break ;;
+      esac
+    done
+    if [ -f "$state/installed" ]; then
+      grep -vxF -- "${1:-}" "$state/installed" > "$state/installed.tmp" || true
+      mv "$state/installed.tmp" "$state/installed"
+    fi
+    ;;
+  *)
+    exit 0
+    ;;
+esac
+"#;
+
+/// Add `FLATPAK_MANIFEST` to a registry directory as `calculator` 1.0.0 on stable.
+///
+/// Written after `FixtureRepo::new_at`, which owns the index; `append_entry` re-reads the index
+/// from disk, so the two do not fight over it.
+pub fn add_flatpak_package(registry: &Path) {
+    let repo = nexa_repository::testing::FixtureRepo::new_at(registry);
+    let relative = "stable/calculator/1.0.0/package.toml";
+    let path = registry.join(relative);
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("package dir");
+    std::fs::write(&path, FLATPAK_MANIFEST).expect("write manifest");
+    repo.append_entry(
+        nexa_manifest::Channel::Stable,
+        nexa_repository::PackageEntry {
+            id: "calculator".into(),
+            version: "1.0.0".parse().expect("semver"),
+            systems: vec!["x86_64-linux".into()],
+            manifest_sha256: nexa_security::hash::Digest::sha256(FLATPAK_MANIFEST.as_bytes())
+                .to_string(),
+            manifest_path: relative.into(),
+            artefact_path: None,
+            artefact_sha256: None,
+            artefact_size: None,
+            summary: Some("A calculator".into()),
+            extra: std::collections::BTreeMap::new(),
+            published_at: None,
+        },
+    );
+}
+
 /// A build record for `text`, as `nexa publish build` writes one.
 pub fn build_record(text: &str, channel: nexa_manifest::Channel) -> nexa_publish_core::BuildRecord {
     let manifest = nexa_manifest::Manifest::from_toml_str(text).unwrap();
@@ -237,6 +352,13 @@ pub struct Fixture {
     pub registry: PathBuf,
     /// The fake nix executable.
     pub nix: PathBuf,
+    /// Directory of fake distribution/application managers, prepended to `PATH` for every run.
+    ///
+    /// Only `flatpak` lives here by default: a real `apt-get` or `dnf` must never be reached by a
+    /// test, so nothing else this fixture can discover is a real manager.
+    pub fake_bin: PathBuf,
+    /// The fake flatpak's own state directory.
+    pub flatpak_state: PathBuf,
     /// Where the fake keeps its profile state.
     pub nix_state: PathBuf,
     /// Configuration file.
@@ -265,6 +387,24 @@ impl Fixture {
         let mut perms = std::fs::metadata(&nix).expect("stat").permissions();
         perms.set_mode(0o755);
         std::fs::set_permissions(&nix, perms).expect("chmod");
+
+        // The fake flatpak: named `flatpak` so the adapter resolves it exactly as it would the
+        // real thing, and placed on `PATH` for the child process rather than the test's own.
+        let fake_bin = root.join("fake-bin");
+        std::fs::create_dir_all(&fake_bin).expect("fake bin");
+        let flatpak_state = root.join("flatpak-state");
+        std::fs::create_dir_all(&flatpak_state).expect("flatpak state");
+        let flatpak = fake_bin.join("flatpak");
+        let staged = fake_bin.join(".flatpak.staged");
+        std::fs::write(
+            &staged,
+            FLATPAK_SCRIPT.replace("@STATE@", &flatpak_state.display().to_string()),
+        )
+        .expect("write fake flatpak");
+        let mut perms = std::fs::metadata(&staged).expect("stat").permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&staged, perms).expect("chmod");
+        std::fs::rename(&staged, &flatpak).expect("install fake flatpak");
 
         let state_dir = root.join("state");
         let cache_dir = root.join("cache");
@@ -300,6 +440,8 @@ command_timeout_secs = 60
             registry,
             nix,
             nix_state,
+            fake_bin,
+            flatpak_state,
             config,
             root,
         }
@@ -412,6 +554,7 @@ command_timeout_secs = 60
             .arg(&self.config)
             .args(args)
             .env("HOME", self.dir.path())
+            .env("PATH", self.path_with(&[]))
             .env("NEXA_STATE_DIR", &self.state_dir)
             .env("XDG_CACHE_HOME", &self.cache_dir)
             .env_remove("XDG_CONFIG_HOME")
@@ -433,6 +576,7 @@ command_timeout_secs = 60
             .arg(&self.config)
             .args(args)
             .env("HOME", self.dir.path())
+            .env("PATH", self.path_with(&[]))
             .env("NEXA_STATE_DIR", &self.state_dir)
             .env("XDG_CACHE_HOME", &self.cache_dir)
             .env_remove("XDG_CONFIG_HOME")
@@ -446,6 +590,20 @@ command_timeout_secs = 60
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         }
+    }
+
+    /// `PATH` for a run: the fake managers first, then the real one.
+    ///
+    /// A test never wants to run the host's `apt-get`; it also still needs `id`, `sh` and the
+    /// like, so the real `PATH` stays behind the fakes rather than replacing them.
+    #[must_use]
+    pub fn path_with(&self, extra: &[&str]) -> String {
+        let mut parts: Vec<String> = vec![self.fake_bin.display().to_string()];
+        parts.extend(extra.iter().map(|dir| (*dir).to_string()));
+        if let Some(path) = std::env::var_os("PATH") {
+            parts.push(path.display().to_string());
+        }
+        parts.join(":")
     }
 
     /// The store paths the fake profile currently holds.

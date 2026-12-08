@@ -120,12 +120,16 @@ pub enum Rejection {
         /// What the machine reported, e.g. "`apt-get` is not installed".
         why: String,
     },
-    /// The backend is available but lacks a capability the operation needs.
+    /// The backend is available but lacks one or more capabilities the operation needs.
+    ///
+    /// Every missing capability is named at once: a variant that cannot verify *and* cannot
+    /// search should say both, so the user does not discover the second failure after fixing the
+    /// first.
     MissingCapability {
         /// The backend.
         backend: String,
-        /// The capability.
-        capability: Capability,
+        /// The capabilities that are absent, in the order the operation asked for them.
+        capabilities: Vec<Capability>,
     },
     /// The backend looked for the package and did not find it.
     NotInSource {
@@ -166,8 +170,15 @@ impl Rejection {
             }
             Self::MissingCapability {
                 backend,
-                capability,
-            } => format!("backend `{backend}` cannot {}", capability.description()),
+                capabilities,
+            } => format!(
+                "backend `{backend}` cannot {}",
+                capabilities
+                    .iter()
+                    .map(|capability| capability.description())
+                    .collect::<Vec<_>>()
+                    .join(", nor ")
+            ),
             Self::NotInSource {
                 backend,
                 identifier,
@@ -453,13 +464,12 @@ fn check(
             why,
         });
     };
-    for capability in needed {
-        if !capabilities.has(*capability) {
-            return Err(Rejection::MissingCapability {
-                backend: candidate.backend.clone(),
-                capability: *capability,
-            });
-        }
+    let missing = capabilities.missing(needed);
+    if !missing.is_empty() {
+        return Err(Rejection::MissingCapability {
+            backend: candidate.backend.clone(),
+            capabilities: missing,
+        });
     }
     if let Some(identifier) = &candidate.identifier {
         let known = facts
@@ -648,12 +658,41 @@ mod tests {
             &[native("alpine", "apk", "firefox")],
             &target(),
             &facts(),
-            &[Capability::PackageVerification],
+            &[Capability::PackageInstall, Capability::PackageVerification],
             &Preferences::default(),
         )
         .unwrap_err();
+        // The rejection names every absent capability at once, and only those: `apk` in these
+        // facts can install but cannot verify.
+        let Rejection::MissingCapability {
+            backend,
+            capabilities,
+        } = &selection_rejection(&error)
+        else {
+            panic!("expected a capability rejection, got {error}");
+        };
+        assert_eq!(backend, "apk");
+        assert_eq!(capabilities, &vec![Capability::PackageVerification]);
         let message = error.to_string();
-        assert!(message.contains("package_verification"), "{message}");
+        assert!(message.contains("check that installed files are intact"), "{message}");
+        assert!(!message.contains("install packages"), "{message}");
+    }
+
+    /// The rejection behind a [`BackendError::NoVariant`], for tests that want the structure
+    /// rather than the prose.
+    fn selection_rejection(error: &BackendError) -> Rejection {
+        // `select` reports the whole list in the error message; this helper re-runs the same
+        // single-candidate check that produced it, so the assertion is on the variant's shape and
+        // not on a substring of a sentence.
+        let candidate = native("alpine", "apk", "firefox");
+        check(
+            &candidate,
+            &target(),
+            &facts(),
+            &[Capability::PackageInstall, Capability::PackageVerification],
+            &Preferences::default(),
+        )
+        .expect_err("apk cannot verify")
     }
 
     #[test]

@@ -188,7 +188,7 @@ impl PackageIdentifier {
             // A manager is only meaningful for native packages: `aur:foo` already says who builds
             // it, and a second qualifier would only allow two spellings of one package.
             (_, Some(other)) => {
-                return Err(IdentifierError::ForeignManager(name, other.to_string()))
+                return Err(IdentifierError::ForeignManager(name, other.to_string()));
             }
             (_, None) => {}
         }

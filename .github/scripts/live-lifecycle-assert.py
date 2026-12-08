@@ -119,9 +119,16 @@ def main(argv: list[str]) -> int:
 
         # argv, not shell: the plan's source is the manager's own command, and the package list
         # must arrive as separate elements of the argv it will run.
+        # Bisection probes, kept because a live failure is expensive to reproduce: each one is a
+        # command whose answer distinguishes one cause from another, and each prints what it saw.
+        print("probe: what nexa sees before the change")
+        print(json.dumps(nexa("list"), indent=2)[:800])
+        print("probe: routing")
+        print(json.dumps(nexa("info", package_id), indent=2)[:800])
+
         done = nexa("install", package_id)
         if done.get("status") != "confirmed":
-            fail(f"install reported {done.get('status')!r}:\n{json.dumps(done, indent=2)[:2000]}")
+            fail(f"install reported {done.get('status')!r}:\n{json.dumps(done, indent=2)[:4000]}")
 
         # The manager's own answer is the only one that counts.
         if not manager_has(backend, package):

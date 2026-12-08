@@ -498,9 +498,23 @@ async fn apply(
     // and that is not in its listing afterwards is not a success, and returning zero here would
     // let a script believe it.
     bail!(
-        "the backend did not confirm the {}: {}",
+        "the backend did not confirm the {}: {}\n{}",
         operation.as_str(),
-        outcome.summary()
+        outcome.summary(),
+        // The per-step facts, because "not confirmed" alone tells a user nothing they can act on:
+        // what was there before, what the manager said, and what is there now are the three things
+        // that decide it.
+        outcome
+            .steps
+            .iter()
+            .map(|step| format!(
+                "  {}: {} observed after the change; {}",
+                step.identifier,
+                step.observed.describe(),
+                label(step.status)
+            ))
+            .collect::<Vec<_>>()
+            .join("\n")
     )
 }
 

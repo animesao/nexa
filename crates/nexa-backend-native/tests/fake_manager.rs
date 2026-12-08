@@ -64,23 +64,22 @@ fn apt_with(fake: &FakeBin) -> ManagerBackend {
     // dpkg-query and apt-cache also record their argv: the point of these tests is the exact
     // command, and a fake that answered without logging would hide a wrong argument list.
     let listing = dpkg_listing(fake);
-    fake.install("apt-get", &log_and_echo("apt-get", "Reading package lists..."))
-        .install("dpkg", "exit 0")
-        .install(
-            "dpkg-query",
-            &format!(
-                "{}cat '{}'",
-                record_argv("dpkg-query"),
-                listing.display()
-            ),
-        )
-        .install(
-            "apt-cache",
-            &format!(
-                "{}echo 'firefox-esr - Mozilla Firefox, ESR'",
-                record_argv("apt-cache")
-            ),
-        );
+    fake.install(
+        "apt-get",
+        &log_and_echo("apt-get", "Reading package lists..."),
+    )
+    .install("dpkg", "exit 0")
+    .install(
+        "dpkg-query",
+        &format!("{}cat '{}'", record_argv("dpkg-query"), listing.display()),
+    )
+    .install(
+        "apt-cache",
+        &format!(
+            "{}echo 'firefox-esr - Mozilla Firefox, ESR'",
+            record_argv("apt-cache")
+        ),
+    );
     let config = NativeBackendConfig {
         engine: fake.config(true),
     };

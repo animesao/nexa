@@ -7,8 +7,8 @@
 #   nix-build nix/tests/nexa-vm.nix
 #
 # Requirements: a machine that can run NixOS tests (`kvm` or, slowly, `tcg`), a few GB of free
-# disk, and the ability to download a kernel. It is therefore *not* part of the fast CI job;
-# `.github/workflows/nix.yml` runs it in a separate, optional job.
+# disk, and the ability to download a kernel. It is therefore a separate job in
+# `.github/workflows/nix.yml`, which runs it on changes to `nix/**` rather than on every push.
 {
   # Same shape as `module-evaluation.nix`: `<nixpkgs>` unless the caller passes one.
   nixpkgs ? <nixpkgs>,
@@ -19,31 +19,15 @@
 
 let
   pkgs = import nixpkgs { };
-
-  # The package the test asks for, built from nothing but a text file: the point is that an
-  # arbitrary derivation can arrive through `services.nexa.systemPackages`, not that nixpkgs has a
-  # program called `nexa-test-package`.
-  testPackage = pkgs.runCommand "nexa-test-package-1.0.0" { } ''
-    mkdir -p $out/bin
-    cat > $out/bin/nexa-greeting <<'INNER'
-    #!/bin/sh
-    echo "hello from a Nexa system package"
-    INNER
-    chmod +x $out/bin/nexa-greeting
-  '';
+  inherit (pkgs) lib;
 
   # A repository tree shaped like a real mirror: `nexa publish package` writes
   # `packages/<id>/nexa-package.nix`, and the module imports it.
-  repository = pkgs.runCommand "nexa-vm-repository" { } ''
-    mkdir -p $out/packages/greeting
-    cat > $out/packages/greeting/nexa-package.nix <<INNER
-    { }:
-    {
-      package = builtins.storePath ${testPackage};
-      meta = { id = "greeting"; version = "1.0.0"; };
-    }
-    INNER
-  '';
+  #
+  # A source directory, not a `runCommand`: the module resolves descriptors with
+  # `builtins.pathExists`, and an unbuilt derivation has no output to look at during evaluation.
+  # The descriptor itself builds the package the test asserts on.
+  repository = ./fixtures/vm-repository;
 
   # The CLI, when this tree can build one. Without it the test still checks the declarative half;
   # with it, it also checks that `nexa system status` agrees with what Nix evaluated, and that the
@@ -56,18 +40,22 @@ pkgs.testers.nixosTest {
   nodes.machine = { ... }: {
     imports = [ ./../modules/nexa.nix ];
 
-    services.nexa = {
-      enable = true;
-      channel = "stable";
-      repositories.local = "file:///var/lib/nexa/repository";
-      enabledRepositories = [ "local" ];
-      systemPackages = [ "greeting" ];
-      repositoryRoot = repository;
-      allowRebuild = false;
+    services.nexa =
+      {
+        enable = true;
+        channel = "stable";
+        repositories.local = "file:///var/lib/nexa/repository";
+        enabledRepositories = [ "local" ];
+        systemPackages = [ "greeting" ];
+        repositoryRoot = repository;
+        allowRebuild = false;
+      }
       # The CLI is not packaged in this tree; the test checks the declarative half. A release that
       # ships `pkgs.nexa` can pass `nexaLibrary` and the CLI assertions below run too.
-      inherit (if cli == null then { } else { package = cli; diagnostics = true; }) package diagnostics;
-    };
+      // lib.optionalAttrs (cli != null) {
+        package = cli;
+        diagnostics = true;
+      };
 
     # A minimal system: no bootloader, no hardware, nothing the test does not need.
     boot.loader.grub.enable = false;

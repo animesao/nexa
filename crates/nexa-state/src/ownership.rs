@@ -241,7 +241,7 @@ pub fn still_installed(
                 })
                 .map(|removal| removal.operation)
                 .max();
-            !removed_after.is_some_and(|operation| operation > install.operation)
+            removed_after.is_none_or(|operation| operation <= install.operation)
         })
         .collect()
 }

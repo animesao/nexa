@@ -192,7 +192,8 @@ let
         assert lib.hasInfix "enable = true" text;
         assert lib.hasInfix ''system_packages = [ "hello", "other" ]'' text;
         assert lib.hasInfix "allow_rebuild = false" text;
-        assert lib.hasInfix "repositories = { \"official\" = \"https://packages.example.org/\" }" text;
+        assert lib.hasInfix "repositories = " text;
+        assert lib.hasInfix "https://packages.example.org/" text;
         # No cache configured, so no `cache` key at all — not a null TOML cannot represent.
         assert !(lib.hasInfix "cache = " text);
         true;

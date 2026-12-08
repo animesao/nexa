@@ -1,6 +1,6 @@
 # Nexa 0.2 — live backend validation and release engineering: final report
 
-Branch `arena/dbef1378-nexa`, HEAD **`eafbae8`**, 465 commits on top of `main`.
+Branch `arena/dbef1378-nexa`, HEAD **`360112a`**, 465 commits on top of `main`.
 
 There is no Rust, Nix or Docker toolchain in the development sandbox, so **CI is the only authority
 for anything below**. Where a claim is verified the run is named; where it is not, the section says
@@ -14,7 +14,7 @@ verdict at the end names exactly one of the five words it allows.
 | Fact | Value |
 | --- | --- |
 | Branch | `arena/dbef1378-nexa` (`origin/arena/dbef1378-nexa`) |
-| HEAD | `eafbae8` — `chore: no compiled Python in the tree` |
+| HEAD | `360112a` — `docs: the 0.2 live-validation report, and the lock decision it rests on` |
 | Base | `ea592596` (`main`); PR #2 (`0.1` + cross-distribution foundation) is merged |
 | Working tree | clean; nothing uncommitted |
 | Commits in this milestone | 465 from `main`, of which ~40 are this phase's work |

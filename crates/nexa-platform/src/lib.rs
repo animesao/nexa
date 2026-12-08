@@ -41,7 +41,7 @@ pub use platform::{ContainerKind, Elevator, PlatformReport, Privilege};
 pub type Result<T, E = PlatformError> = std::result::Result<T, E>;
 
 /// Why detection produced an empty or partial answer.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum PlatformError {
     /// A file that detection needed could not be read.
     #[error("cannot read {path}: {reason}")]

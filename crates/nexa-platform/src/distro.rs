@@ -78,7 +78,7 @@ impl std::fmt::Display for DistroFamily {
 }
 
 /// The distribution this machine declares itself to be.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Distribution {
     /// `ID`, lowercased, when the file declared one.
     pub id: Option<String>,
@@ -159,9 +159,13 @@ impl Distribution {
     #[must_use]
     pub fn unknown() -> Self {
         Self {
+            id: None,
+            id_like: Vec::new(),
+            version_id: None,
+            codename: None,
+            pretty_name: None,
             family: DistroFamily::Other,
             family_source: FamilySource::Unknown,
-            ..Self::default()
         }
     }
 

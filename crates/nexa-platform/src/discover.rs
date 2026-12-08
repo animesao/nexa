@@ -319,7 +319,12 @@ fn probe(spec: &Spec, root: &Path) -> Manager {
     // Ask the version question. A tool that exists but cannot answer is reported as unavailable:
     // a file on PATH is not a working package manager.
     if let Some(tool) = tools.get_mut(spec.version_probe) {
-        match command::run(&tool.path.clone(), spec.version_args) {
+        // The path and name are copied out before the match, so the borrow of `tools` ends here
+        // and the failure arms can move the vector into the returned `Manager`.
+        let path = tool.path.clone();
+        let name = tool.name.clone();
+        let outcome = command::run(&path, spec.version_args);
+        match outcome {
             Some(outcome) if outcome.ok() => {
                 let line = outcome
                     .stdout
@@ -335,8 +340,7 @@ fn probe(spec: &Spec, root: &Path) -> Manager {
                     backend: spec.backend,
                     tools,
                     unavailable: Some(format!(
-                        "`{} {}` exited with status {}",
-                        tool.name,
+                        "`{name} {}` exited with status {}",
                         spec.version_args.join(" "),
                         outcome.status
                     )),
@@ -348,7 +352,7 @@ fn probe(spec: &Spec, root: &Path) -> Manager {
                     tools,
                     unavailable: Some(format!(
                         "`{}` is present but could not be executed",
-                        tool.path.display()
+                        path.display()
                     )),
                 };
             }

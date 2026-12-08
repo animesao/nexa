@@ -248,11 +248,11 @@ fn an_interrupted_change_is_reported_by_doctor_and_can_be_forgotten() {
     let fixture = Fixture::new();
     let journal = fixture.state_dir.join("journal");
     std::fs::create_dir_all(&journal).expect("journal dir");
-    let id = "4242-1700000000";
+    let id = "4242-1700000000-0";
     std::fs::write(
         journal.join(format!("{id}.json")),
         r#"{
-  "id": "4242-1700000000",
+  "id": "4242-1700000000-0",
   "backend": "apt",
   "program": "apt-get",
   "args": ["install", "-y"],

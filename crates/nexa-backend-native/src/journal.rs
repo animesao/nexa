@@ -17,6 +17,7 @@
 //!   package because a bookkeeping file could not be written would be worse than losing the note.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -102,7 +103,11 @@ impl Journal {
             .duration_since(UNIX_EPOCH)
             .map(|elapsed| elapsed.as_secs())
             .unwrap_or(0);
-        let id = format!("{}-{started_at}", std::process::id());
+        // The counter is not decoration: two changes started in the same second by the same process
+        // would otherwise produce the same name, and the second would silently replace the first.
+        static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let id = format!("{}-{started_at}-{sequence}", std::process::id());
         let entry = Entry {
             id: id.clone(),
             backend,
@@ -292,8 +297,11 @@ mod tests {
     #[test]
     fn entries_are_ordered_by_when_they_started() {
         let (_dir, journal) = journal();
+        // Three in the same second is the case that matters: the ids must still be distinct.
         for _ in 0..3 {
-            journal.begin(BackendId::Apk, "apk", &[], &["curl".into()], false);
+            journal
+                .begin(BackendId::Apk, "apk", &[], &["curl".into()], false)
+                .expect("journal entry");
         }
         let (entries, _) = journal.pending();
         assert_eq!(entries.len(), 3);

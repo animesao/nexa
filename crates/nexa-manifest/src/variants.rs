@@ -463,7 +463,7 @@ maintainer = "Test Maintainer"
     }
 
     fn codes(manifest: &ManifestV2) -> Vec<DiagnosticCode> {
-        validate(manifest)
+        validate_variants(manifest)
             .iter()
             .map(|diagnostic| diagnostic.code())
             .collect()

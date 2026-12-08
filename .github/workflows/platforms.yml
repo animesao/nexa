@@ -112,7 +112,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: fake-manager tests
-        run: cargo test -p nexa-backend-native
+        run: |
+          set -o pipefail
+          cargo test -p nexa-backend-native 2>&1 | tee /tmp/managers.log
+      - name: annotate manager tests
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/managers.log "fake managers"
       - name: read the real apt
         run: |
           set -euo pipefail

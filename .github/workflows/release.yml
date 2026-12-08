@@ -9,7 +9,7 @@
 # not an unimplemented flag: docs/development/release-engineering.md §6 says why.
 name: Release
 
-on:
+"on":
   push:
     tags:
       - "v*"

@@ -11,6 +11,7 @@
     clippy::indexing_slicing
 )]
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use chrono::Utc;
@@ -84,7 +85,7 @@ fn build_record(text: &str, channel: Channel) -> nexa_publish_core::BuildRecord 
         }],
         Some("/nix/store/00000000000000000000000000000000-hello.drv".into()),
         false,
-        std::collections::BTreeMap::new(),
+        BTreeMap::new(),
         chrono::Utc::now(),
     )
 }

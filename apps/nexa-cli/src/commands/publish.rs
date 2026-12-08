@@ -247,27 +247,28 @@ pub fn inspect(
     let validation = validate(&manifest);
     let digest = Digest::sha256(text.as_bytes()).to_string();
 
-    let mut publication = serde_json::Value::Null;
-    let mut registered = false;
-    let mut metadata_version = None;
-    if let Some(root) = repository {
-        let repo = Repository::open(root)
-            .with_context(|| format!("cannot open the repository at {}", root.display()))?;
-        let registered = matches!(
-            repo.channel_index(manifest.repository.channel),
-            Ok(index) if index
-                .packages
-                .iter()
-                .any(|entry| entry.id == manifest.package.id.as_str()
-                    && entry.version == manifest.package.version)
-        );
-        metadata_version = read_metadata_version(root);
-        publication = serde_json::json!({
-            "repository": root,
-            "registered_in_channel": registered,
-            "metadata_version": metadata_version,
-        });
-    }
+    let (registered, metadata_version, publication) = match repository {
+        Some(root) => {
+            let repo = Repository::open(root)
+                .with_context(|| format!("cannot open the repository at {}", root.display()))?;
+            let registered = matches!(
+                repo.channel_index(manifest.repository.channel),
+                Ok(index) if index
+                    .packages
+                    .iter()
+                    .any(|entry| entry.id == manifest.package.id.as_str()
+                        && entry.version == manifest.package.version)
+            );
+            let metadata_version = read_metadata_version(root);
+            let publication = serde_json::json!({
+                "repository": root,
+                "registered_in_channel": registered,
+                "metadata_version": metadata_version,
+            });
+            (registered, metadata_version, publication)
+        }
+        None => (false, None, serde_json::Value::Null),
+    };
 
     let record_path = source.record_path();
     let build = BuildRecord::load(&record_path).ok();
@@ -850,7 +851,7 @@ pub fn status(source: &ManifestSource<'_>, repository: &Path, format: Format) ->
         "build": {
             "record": record_path,
             "state": build_state,
-            "outputs": record.as_ref().map(nexa_publish_core::BuildRecord::outputs),
+            "outputs": record.as_ref().map(BuildRecord::outputs),
         },
         "signed": signed,
         "metadata_version": metadata_version,

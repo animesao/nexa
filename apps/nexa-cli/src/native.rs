@@ -138,6 +138,31 @@ pub fn prepare(
     Ok(Intent { route, plan })
 }
 
+/// Where `id` would be installed, in one line, or why no answer can be given.
+///
+/// `info` answers "what is this package"; this answers the next question, "what would `nexa
+/// install` do with it", without doing any of it. It is the same `route` the install path uses, so
+/// the answer cannot drift from the behaviour. A refusal comes back as the refusal's own sentence
+/// rather than an error: a package that cannot be routed is a fact worth showing in `info`.
+#[must_use]
+pub fn describe_route(ctx: &Context, report: &PlatformReport, id: &str) -> String {
+    let choice = Choice::default();
+    let manifest = match manifest(ctx, id) {
+        Ok(manifest) => manifest,
+        Err(error) => return format!("cannot tell: {error}"),
+    };
+    if !has_managed_variant(&manifest) {
+        return "nix: the profile, because the package offers no managed variant".to_string();
+    }
+    match route(report, &manifest, id, Operation::Install, &choice) {
+        Ok(route) => format!(
+            "{} ({}, {}) via {}",
+            route.backend, route.variant, route.identifier, route.kind
+        ),
+        Err(error) => format!("would be refused: {error}"),
+    }
+}
+
 /// Whether any variant of this package names something a manager installs.
 ///
 /// This is what makes the native path a *short circuit* rather than a replacement: a schema-1

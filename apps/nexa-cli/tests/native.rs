@@ -221,6 +221,24 @@ fn upgrading_the_whole_profile_refuses_a_backend_flag() {
 }
 
 #[test]
+fn info_says_where_the_package_would_be_installed() {
+    let fixture = fixture();
+
+    let info = fixture.run(&["--json", "info", "calculator"]);
+    info.ok();
+    let value: serde_json::Value = serde_json::from_str(&info.stdout).expect("JSON");
+    let route = value["route"].as_str().expect("route");
+    // The router's own answer, not a second table: the backend that install would pick.
+    assert!(route.starts_with("flatpak "), "{route}");
+    assert!(route.contains("calculator"), "{route}");
+
+    // And the human output says it in words.
+    let text = fixture.run(&["info", "calculator"]);
+    text.ok();
+    assert!(text.stdout.contains("installs"), "{}", text.stdout);
+}
+
+#[test]
 fn list_shows_a_native_install_and_stops_showing_it_after_removal() {
     let fixture = fixture();
     fixture.run(&["install", "calculator"]).ok();

@@ -40,7 +40,7 @@ pub const EXIT_INTERNAL: u8 = 3;
 ///
 /// Every native path asks the same question — is this backend usable here, and may this process
 /// change the system — and asking it once keeps `install` and `remove` from disagreeing.
-fn platform_report() -> nexa_platform::PlatformReport {
+pub(crate) fn platform_report() -> nexa_platform::PlatformReport {
     nexa_platform::Detector::live().detect()
 }
 

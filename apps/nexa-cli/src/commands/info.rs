@@ -39,6 +39,10 @@ pub struct Info {
     pub homepage: Option<String>,
     /// SHA-256 of the manifest as served.
     pub manifest_sha256: String,
+    /// Where `nexa install` would send this package on this machine, or why it would refuse.
+    ///
+    /// Computed by the same router `install` uses, never guessed, so the two cannot disagree.
+    pub route: String,
 }
 
 /// Run the command.
@@ -98,7 +102,7 @@ pub fn run(
     let channel = *channel;
     let manifest = registry.manifest(&entry)?;
 
-    let info = Info {
+    let mut info = Info {
         id: manifest.package.id.to_string(),
         name: manifest.package.name.clone(),
         version: manifest.package.version.to_string(),
@@ -129,7 +133,10 @@ pub fn run(
             .collect(),
         homepage: manifest.package.homepage.clone(),
         manifest_sha256: entry.manifest_sha256,
+        route: String::new(),
     };
+
+    info.route = crate::native::describe_route(ctx, &crate::platform_report(), &info.id);
 
     if !info.systems.iter().any(|supported| supported == &system) {
         output::warn(format!(
@@ -150,6 +157,7 @@ pub fn run(
     output::line(format!("  summary     {}", info.description));
     output::line(format!("  licence     {}", info.license));
     output::line(format!("  systems     {}", info.systems.join(", ")));
+    output::line(format!("  installs    {}", info.route));
     output::line(format!("  build       {}#{}", info.flake, info.attribute));
     output::line(format!("  maintainer  {}", info.maintainer));
     if !info.categories.is_empty() {

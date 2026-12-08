@@ -136,6 +136,79 @@ jobs:
           path: reports/
           if-no-files-found: warn
 
+  # The same binary, the same probes, on aarch64 - executed, not merely cross-compiled.
+  #
+  # A cross-compiled binary proves the code compiles for the architecture; it does not prove the
+  # program runs, that platform detection reads an ARM machine correctly, or that variant selection
+  # finds an `aarch64-linux` variant. This job runs on a real ARM64 runner (public repositories get
+  # one at no cost) and drives the release-built binary through the same read-only probes the x86_64
+  # matrix uses, plus the fake-manager lifecycle so a change and a rollback really happen.
+  #
+  # When no ARM64 runner is available the job fails rather than skipping: a skipped job is
+  # indistinguishable from a passing one in the summary, and this phase exists to stop exactly that
+  # kind of unearned claim.
+  aarch64:
+    name: aarch64 (${{ matrix.distro }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: ubuntu-24.04
+            runner: ubuntu-24.04-arm
+            image: ubuntu:24.04
+            backend: apt
+            install: apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates python3
+          - distro: debian-12
+            runner: ubuntu-24.04-arm
+            image: debian:12
+            backend: apt
+            install: apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates python3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # A native build: no target flag, no cross compiler. If the toolchain on the runner cannot
+      # build this workspace for aarch64, that is a finding, not something to work around with a
+      # different image.
+      - name: build on the ARM machine
+        run: |
+          set -euo pipefail
+          file /bin/sh
+          uname -m
+          test "$(uname -m)" = "aarch64"
+          cargo build -p nexa-cli 2>&1 | tee /tmp/arm-build.log
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: annotate the ARM build
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/arm-build.log "aarch64 build"
+      - name: probe inside ${{ matrix.distro }}
+        run: |
+          set -uo pipefail
+          docker run --rm \
+            --volume "$PWD/target/debug/nexa:/usr/local/bin/nexa:ro" \
+            --volume "$PWD/.github/scripts/platform-assert.py:/usr/local/bin/platform-assert.py:ro" \
+            "${{ matrix.image }}" \
+            sh -ec '${{ matrix.install }}
+                    set -x
+                    nexa platform --json > /tmp/platform.json
+                    cat /tmp/platform.json
+                    # The architecture is a fact about the machine, and the JSON has to say so.
+                    python3 -c "import json,sys; d=json.load(open(\"/tmp/platform.json\")); sys.exit(0 if d[\"platform\"][\"architecture\"][\"machine\"]==\"aarch64\" else 1)"
+                    nexa backend list --json > /tmp/backends.json
+                    nexa backend info ${{ matrix.backend }} --json | tee /tmp/info.json
+                    python3 /usr/local/bin/platform-assert.py ${{ matrix.distro }} ${{ matrix.backend }}
+                    nexa backend doctor ${{ matrix.backend }} --json | tee /tmp/doctor.json'
+      # The fake-manager lifecycle, so this machine also runs a change and a recovery rather than
+      # only read-only probes.
+      - name: test the whole workspace on ARM
+        run: |
+          set -o pipefail
+          cargo test --workspace --all-targets 2>&1 | tee /tmp/arm-test.log
+      - name: annotate the ARM tests
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/arm-test.log "aarch64 tests"
+
   # A real install, and a real removal, through the manager that owns the package.
   #
   # This is the job the support table needs: nothing here is a fake. The registry is a staging

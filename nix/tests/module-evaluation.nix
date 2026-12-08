@@ -192,9 +192,9 @@ let
         assert lib.hasInfix "enable = true" text;
         assert lib.hasInfix ''system_packages = [ "hello", "other" ]'' text;
         assert lib.hasInfix "allow_rebuild = false" text;
-        assert lib.hasInfix ''official = "https://packages.example.org/"'' text;
-        # No cache configured, so no key at all — not an empty string TOML cannot represent.
-        assert !(lib.hasInfix "cache" text);
+        assert lib.hasInfix "repositories = { \"official\" = \"https://packages.example.org/\" }" text;
+        # No cache configured, so no `cache` key at all — not a null TOML cannot represent.
+        assert !(lib.hasInfix "cache = " text);
         true;
     };
 
@@ -239,8 +239,10 @@ let
         };
       };
       expect = config:
-        assert config._nexa.systemPackages == [ "/nix/store/00000000000000000000000000000000-plain" ];
-        true;
+        if map toString config._nexa.systemPackages == [ "/nix/store/00000000000000000000000000000000-plain" ] then
+          true
+        else
+          "resolved to " + builtins.toJSON (map toString config._nexa.systemPackages);
     };
 
     enabled_without_packages = {
@@ -294,8 +296,21 @@ let
           enabledRepositories = [ "official" ];
         };
       };
-      expect = config: builtins.length (failedAssertions config) == 1;
-    };
+      # Two assertions fail, and both are worth having: "you enabled nothing declared" and "this
+      # name is not among the declared repositories".
+      expect = config:
+        let
+          failed = failedAssertions config;
+          messages = map (a: a.message) failed;
+        in
+        if
+          builtins.length failed == 2
+          && lib.any (m: lib.hasInfix "needs services.nexa.repositories" m) messages
+          && lib.any (m: lib.hasInfix "is not declared" m) messages
+        then
+          true
+        else
+          builtins.toJSON messages;
 
     a_plaintext_repository_url_is_refused = {
       config = derive {
@@ -494,10 +509,22 @@ let
         outcome = builtins.tryEval (
           if case ? config then case.expect case.config else case.expect case.attempt
         );
-        verdict = builtins.tryEval (outcome.success && outcome.value == true);
-        passed = verdict.success && verdict.value;
+        # A case passes when it returns `true`; anything else is a reason, and is reported. That
+        # is what makes a red job explain itself without a rebuild and a `nix log`.
+        verdict = builtins.tryEval (
+          if !outcome.success then
+            { passed = false; detail = "the case itself threw instead of returning a verdict"; }
+          else if outcome.value == true then
+            { passed = true; detail = ""; }
+          else if builtins.isBool outcome.value then
+            { passed = false; detail = "the assertion did not hold"; }
+          else
+            { passed = false; detail = outcome.value; }
+        );
+        passed = verdict.success && verdict.value.passed;
+        detail = if verdict.success then verdict.value.detail else "the verdict could not be forced";
       in
-      { inherit name passed; })
+      { inherit name passed detail; })
     (buildCases // systemCases);
 
   failed = lib.filterAttrs (_: result: !result.passed) results;

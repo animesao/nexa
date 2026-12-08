@@ -227,7 +227,10 @@ pub struct RemovalRecord {
 /// installed and then removed stays in the question for ever, and a clean machine keeps reporting
 /// it absent — which is precisely what the live apt job did after a confirmed removal.
 #[must_use]
-pub fn still_installed(installs: Vec<InstallRecord>, removals: &[RemovalRecord]) -> Vec<InstallRecord> {
+pub fn still_installed(
+    installs: Vec<InstallRecord>,
+    removals: &[RemovalRecord],
+) -> Vec<InstallRecord> {
     installs
         .into_iter()
         .filter(|install| {

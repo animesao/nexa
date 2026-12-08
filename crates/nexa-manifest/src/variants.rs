@@ -405,12 +405,13 @@ fn check_duplicates(variants: &[Variant], out: &mut Vec<Diagnostic>) {
 #[must_use]
 pub fn to_schema_1(manifest: &ManifestV2) -> Option<Manifest> {
     let build = manifest.build.clone()?;
-    let others: Vec<&Variant> = manifest
+    // Any variant whose source is not a Nexa build has no schema 1 spelling, so the manifest
+    // cannot be written down and read back unchanged. Refusing is the only lossless answer.
+    if manifest
         .variants
         .iter()
-        .filter(|variant| variant.source.kind != SourceKindV2::Nexa)
-        .collect();
-    if !others.is_empty() {
+        .any(|variant| variant.source.kind != SourceKindV2::Nexa)
+    {
         return None;
     }
     Some(Manifest {

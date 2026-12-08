@@ -19,6 +19,7 @@
 //! rejection with that reason.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 
@@ -223,11 +224,7 @@ impl Selection {
         }
         out.push_str("  rejected:\n");
         for rejected in &self.rejected {
-            out.push_str(&format!(
-                "    {}: {}\n",
-                rejected.name,
-                rejected.rejection.explain()
-            ));
+            let _ = writeln!(out, "    {}: {}", rejected.name, rejected.rejection.explain());
         }
         out.trim_end().to_string()
     }

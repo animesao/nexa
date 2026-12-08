@@ -73,18 +73,27 @@ jobs:
         run: cargo build -p nexa-cli
       - name: probe inside ${{ matrix.distro }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           docker run --rm \
             --volume "$PWD/target/debug/nexa:/usr/local/bin/nexa:ro" \
             --volume "$PWD/.github/scripts/platform-assert.py:/usr/local/bin/platform-assert.py:ro" \
             "${{ matrix.image }}" \
             sh -ec '${{ matrix.install }}
+                    set -x
                     nexa platform --json > /tmp/platform.json
+                    cat /tmp/platform.json
                     nexa backend list --json > /tmp/backends.json
-                    nexa backend info ${{ matrix.backend }} --json > /tmp/info.json
+                    nexa backend info ${{ matrix.backend }} --json | tee /tmp/info.json
                     python3 /usr/local/bin/platform-assert.py ${{ matrix.distro }} ${{ matrix.backend }}
-                    nexa backend doctor ${{ matrix.backend }} --json > /tmp/doctor.json
-                    python3 -c "import json,sys; d=json.load(open(\"/tmp/doctor.json\")); sys.exit(0 if d and d[0][\"backend\"]==\"${{ matrix.backend }}\" else 1)"'
+                    nexa backend doctor ${{ matrix.backend }} --json | tee /tmp/doctor.json
+                    python3 -c "import json,sys; d=json.load(open(\"/tmp/doctor.json\")); sys.exit(0 if d and d[0][\"backend\"]==\"${{ matrix.backend }}\" else 1)"' \
+            2>&1 | tee /tmp/probe.log
+          status=${PIPESTATUS[0]}
+          tail -n 60 /tmp/probe.log
+          exit "$status"
+      - name: annotate the probe
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/probe.log "${{ matrix.distro }}"
       - name: keep the reports
         if: always()
         run: |
@@ -120,11 +129,19 @@ jobs:
         run: bash .github/scripts/annotate.sh /tmp/managers.log "fake managers"
       - name: read the real apt
         run: |
-          set -euo pipefail
-          apt-cache show bash > /tmp/bash.deb822
-          test -s /tmp/bash.deb822
-          grep -q '^Package: bash$' /tmp/bash.deb822
-          dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' > /tmp/dpkg.txt
-          test -s /tmp/dpkg.txt
-          cargo run -p nexa-cli -- backend info apt --json > /tmp/apt.json
-          python3 .github/scripts/apt-assert.py
+          set -euxo pipefail
+          {
+            apt-cache show bash > /tmp/bash.deb822
+            test -s /tmp/bash.deb822
+            grep -q '^Package: bash$' /tmp/bash.deb822
+            dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' > /tmp/dpkg.txt
+            test -s /tmp/dpkg.txt
+            head -3 /tmp/dpkg.txt
+            cargo run -p nexa-cli -- backend info apt --json > /tmp/apt.json
+            cat /tmp/apt.json
+            python3 .github/scripts/apt-assert.py
+          } 2>&1 | tee /tmp/apt.log
+          exit "${PIPESTATUS[0]}"
+      - name: annotate the apt probe
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/apt.log "apt probe"

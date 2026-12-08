@@ -26,12 +26,10 @@ pub fn is_root() -> bool {
 /// Find an elevation tool. Finding one does not mean using it: Nexa never escalates on its own.
 #[must_use]
 pub fn elevator() -> Option<Elevator> {
-    for elevator in [Elevator::Sudo, Elevator::Doas] {
-        if command::lookup(elevator.program()).is_some() {
-            return Some(elevator);
-        }
-    }
-    None
+    // Order matters and is the documented preference: sudo first, then doas.
+    [Elevator::Sudo, Elevator::Doas]
+        .into_iter()
+        .find(|elevator| command::lookup(elevator.program()).is_some())
 }
 
 /// Whether the user can manage packages without elevation.

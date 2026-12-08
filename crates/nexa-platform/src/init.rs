@@ -72,10 +72,9 @@ impl InitSystem {
     #[must_use]
     pub fn detect_systemd(this: InitSystem) -> SystemdAvailability {
         SystemdAvailability {
-            system: this == Self::Systemd,
+            system: this == InitSystem::Systemd,
             user: std::env::var_os("XDG_RUNTIME_DIR")
-                .map(|dir| std::path::Path::new(&dir).join("systemd/private").exists())
-                .unwrap_or(false)
+                .is_some_and(|dir| std::path::Path::new(&dir).join("systemd/private").exists())
                 || std::env::var_os("DBUS_SESSION_BUS_ADDRESS")
                     .is_some_and(|value| value.to_string_lossy().contains("systemd")),
         }

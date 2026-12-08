@@ -383,7 +383,13 @@ mod status_tests {
     /// ever raised without the corresponding job, this test is where the argument has to happen.
     #[test]
     fn supported_means_a_live_lifecycle_ran() {
-        for backend in [BackendId::Apt, BackendId::Dnf, BackendId::Pacman, BackendId::Zypper, BackendId::Apk] {
+        for backend in [
+            BackendId::Apt,
+            BackendId::Dnf,
+            BackendId::Pacman,
+            BackendId::Zypper,
+            BackendId::Apk,
+        ] {
             assert_eq!(
                 implementation_status(backend),
                 "supported",

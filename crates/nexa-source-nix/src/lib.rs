@@ -135,7 +135,7 @@ impl NixpkgsSource {
     ///
     /// `nixpkgs:firefox` and `nixpkgs:python3Packages.requests` both work, because nixpkgs is a tree
     /// of attribute paths and pretending it is flat would hide half of it.
-    fn attribute(&self, id: &PackageIdentifier) -> Result<String, SourceError> {
+    fn attribute(id: &PackageIdentifier) -> Result<String, SourceError> {
         if !id.is_served_by(SourceKind::Nixpkgs, None) {
             return Err(SourceError::NotFound {
                 origin: "nixpkgs".into(),
@@ -213,7 +213,7 @@ impl Adapter for NixpkgsSource {
     }
 
     async fn info(&self, id: &PackageIdentifier) -> Result<Candidate, SourceError> {
-        let attribute = self.attribute(id)?;
+        let attribute = Self::attribute(id)?;
         let expression = format!(
             "let p = (builtins.getFlake \"{}\").legacyPackages.${{builtins.currentSystem}}; \
              in {{ name = \"{}\"; version_text = (p.{attribute}.version or \"unknown\"); \

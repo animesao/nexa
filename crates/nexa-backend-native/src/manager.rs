@@ -88,11 +88,12 @@ impl ManagerSpec {
         if self.dry_run.is_some() {
             caps = caps.with(Capability::DryRun);
         }
-        if self.id == BackendId::Dnf || self.id == BackendId::Zypper {
-            // Both keep a transactional history Nexa can drive an undo through. `apt` cannot;
-            // `pacman` can only with its cache; `apk`, `xbps` and portage keep none Nexa drives.
-            caps = caps.with(Capability::Rollback);
-        }
+        // `rollback` is deliberately *not* in this set, even for dnf and zypper. Both have an undo
+        // (`dnf history undo <id>`, `zypper rollback <id>`), but `SystemBackend` has no rollback
+        // method and no spec here records the history-listing or undo command, so nothing in Nexa
+        // can drive one. Advertising a capability no code path can reach is the kind of claim this
+        // project forbids: `nexa backend info` would promise an undo and then have no way to
+        // perform it. The capability comes back when a method and a tested command come with it.
         if privileged || !self.needs_root {
             caps = caps
                 .with(Capability::PackageInstall)
@@ -441,13 +442,16 @@ mod tests {
     }
 
     #[test]
-    fn rollback_is_claimed_only_by_the_managers_that_have_it() {
+    fn no_native_manager_claims_rollback_because_none_can_be_driven() {
+        // Not a statement about what dnf and zypper can do; a statement about what this crate can
+        // ask them to do. The capability is withheld until an adapter method exists, so a user
+        // reading `nexa backend info --json` is never promised an undo Nexa cannot perform.
         let rollback: Vec<&str> = ALL
             .iter()
             .filter(|spec| spec.capabilities_for(true).has(Capability::Rollback))
             .map(|spec| spec.id.as_str())
             .collect();
-        assert_eq!(rollback, vec!["dnf", "zypper"]);
+        assert!(rollback.is_empty(), "{rollback:?}");
     }
 
     #[test]

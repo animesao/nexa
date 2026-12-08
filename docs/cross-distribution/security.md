@@ -112,8 +112,9 @@ visible rather than blurring it:
 | An interrupted change | unknown | that it was **started**; the outcome is for `nexa verify` to establish |
 
 `nexa backend info` states capabilities as a *claim about this machine*, and a capability absent is
-absent from the JSON rather than present with a caveat. `rollback` is claimed only by `nix`, `dnf`
-and `zypper`; a test asserts that exact list, because it is the honest one.
+absent from the JSON rather than present with a caveat. `rollback` is claimed only by `nix`; a test
+asserts that exact list, because it is the honest one — dnf and zypper have an undo, but nothing in
+Nexa can ask them for it (D-043).
 
 ## Unverified areas, stated as such
 

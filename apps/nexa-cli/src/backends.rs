@@ -130,14 +130,16 @@ mod tests {
     }
 
     #[test]
-    fn rollback_is_claimed_only_where_it_really_exists() {
+    fn rollback_is_claimed_only_where_nexa_can_drive_it() {
         let with_rollback: Vec<&str> = BackendId::all()
             .iter()
             .filter(|backend| capabilities_for(**backend).contains(&Capability::Rollback))
             .map(|backend| backend.as_str())
             .collect();
-        // Nix generations, dnf's transaction history, zypper's history. Nothing else.
-        assert_eq!(with_rollback, vec!["nix", "dnf", "zypper"]);
+        // Nix generations, because `nexa rollback` performs one. Nothing else: dnf and zypper have
+        // an undo of their own, but `SystemBackend` has no rollback method, so claiming it would
+        // advertise a command no code path can reach (D-043).
+        assert_eq!(with_rollback, vec!["nix"]);
     }
 
     #[test]

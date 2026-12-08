@@ -610,3 +610,25 @@ in front of them.
 **Consequences.** The ledger is now load-bearing: `operation_items` carries `backend` and `source`
 (migration 5), and a row without a backend (written before that migration) can never establish
 ownership. Refusals are recorded, so `nexa history` shows what was refused and why.
+
+## D-043 - A capability is claimed only when a code path can reach it
+
+**Decision.** `Capability::Rollback` is withdrawn from dnf and zypper in `ManagerSpec::capabilities_for`.
+It is now claimed by `nix` alone. The container matrix asserts that no distribution manager claims it.
+**Problem.** The audit recorded that `rollback` was advertised by dnf and zypper while
+`SystemBackend` had no rollback method and no spec had a history-listing or undo command. `nexa
+backend info --json` therefore promised an undo that no code in Nexa could perform — a capability
+claim that was a statement about the managers rather than about Nexa.
+**Options.** (a) leave the claim, on the grounds that dnf and zypper *can* do it; (b) implement
+rollback for both now; (c) withdraw the claim until the method and its tests exist.
+**Chosen.** (c) now, with (b) as the way back.
+**Rationale.** The capability table is documented as a claim about what Nexa can do on this machine
+(`docs/cross-distribution/backend-api.md`), and it drives decisions — the router refuses an operation
+whose capability is missing. A claim nothing can reach is worse than an absent one, because a caller
+plans around it. (b) is a real feature with its own failure modes (partial undo, a history id that no
+longer exists, a rollback that touches packages Nexa never managed) and deserves its own design
+rather than being written to justify a table entry.
+**Consequences.** `nexa backend info --json` no longer lists `rollback` for dnf or zypper; the
+support table and the testing document say why; `.github/scripts/platform-assert.py` asserts the
+absence for every manager; three crate-level tests pin the exact list. The capability returns, with
+tests, when an adapter can actually drive `dnf history undo` / `zypper rollback`.

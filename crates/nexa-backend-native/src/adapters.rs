@@ -447,8 +447,10 @@ mod tests {
         assert!(apt.capabilities().has(Capability::PackageInstall));
         assert!(!apt.capabilities().has(Capability::Rollback));
 
+        // dnf has an undo of its own, but `SystemBackend` offers no way to ask for one, so the
+        // capability is withheld: see `ManagerSpec::capabilities_for`.
         let dnf = hostless(&manager::DNF);
-        assert!(dnf.capabilities().has(Capability::Rollback));
+        assert!(!dnf.capabilities().has(Capability::Rollback));
 
         let unprivileged = ManagerBackend::new(
             &manager::APT,

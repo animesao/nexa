@@ -42,9 +42,9 @@ def main() -> int:
     names = {capability["name"] for capability in info["capabilities"]}
     missing = MINIMUM_CAPABILITIES - names
     assert not missing, f"{backend} claims to be usable but lacks {sorted(missing)}"
-    # Rollback is claimed by nix, dnf and zypper only; anywhere else it would be a lie.
-    if backend not in {"dnf", "zypper"}:
-        assert "rollback" not in names, f"{backend} must not claim rollback"
+    # No distribution manager claims rollback: dnf and zypper have an undo of their own, but
+    # `SystemBackend` has no way to ask for one, so the capability is withheld everywhere (D-043).
+    assert "rollback" not in names, f"{backend} must not claim rollback"
 
     print(f"ok: {distro} reports {backend} {row['version']} with {len(names)} capabilities")
     return 0

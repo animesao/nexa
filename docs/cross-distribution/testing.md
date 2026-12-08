@@ -123,7 +123,7 @@ Void, Gentoo stage3. Each job:
    - all eleven backends are listed exactly once;
    - the expected backend is available **and reports a version**;
    - it claims at least `package_install`, `package_remove`, `package_search`;
-   - it does not claim `rollback` unless it is dnf or zypper;
+   - it does not claim `rollback`, for any manager;
 4. runs `nexa backend doctor <backend> --json` and requires the real manager's health check to name
    the backend.
 

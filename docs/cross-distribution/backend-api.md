@@ -48,8 +48,10 @@ The set is computed, not constant:
 
 - An unprivileged process gets search and info but never install, remove, upgrade or repository
   management. A test asserts this for all seven managers.
-- `rollback` is claimed by exactly `nix`, `dnf` and `zypper` — Nix generations, and the two managers
-  whose own transaction history supports an undo. A test asserts the exact list.
+- `rollback` is claimed by `nix` alone. Nix generations are performed by `nexa rollback`; dnf and
+  zypper have an undo of their own (`dnf history undo`, `zypper rollback`), but `SystemBackend` has
+  no rollback method and no spec records the history or undo command, so the capability is withheld
+  until a code path can reach it (D-043). A test asserts the exact list.
 - `dry_run` is claimed only where a real flag exists. xbps has no simulation mode Nexa trusts, so it
   does not claim one.
 - `system_generation_management` belongs to `nix` alone.
@@ -103,7 +105,7 @@ keep that honest:
 - `install` runs the primary program;
 - lock paths are absolute;
 - the listing dialect is the documented one for that manager;
-- dry run and rollback are claimed by exactly the managers that have them;
+- dry run is claimed by exactly the managers that have a real flag, and `rollback` by none of them;
 - the argv of a real invocation is recorded by a `/bin/sh` fake and asserted, per manager.
 
 ## Errors

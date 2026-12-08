@@ -92,7 +92,9 @@ enough for anything but apt, because it installs nothing. Five distributions are
 - `--config` still must name an existing file; a *missing default* config is now not an error (this
   was a bug: the default path was being treated as explicit, so a fresh machine could not run
   `nexa platform`).
-- `rollback` is claimed only by `nix`, `dnf` and `zypper`, and a test asserts that list.
+- `rollback` is claimed only by `nix`, and a test asserts that list. (This RFC originally also listed
+  `dnf` and `zypper`, on the strength of their own undo commands. No adapter can drive one, so the
+  claim was withdrawn; see D-043.)
 
 ## Consequences
 

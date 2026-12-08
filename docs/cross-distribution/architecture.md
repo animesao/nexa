@@ -145,9 +145,10 @@ the user's behalf.**
 
 Stated because a document that only lists strengths is a sales document:
 
-- **The journal is per-backend, not per-manager-history.** dnf and zypper have their own transaction
-  histories Nexa could read; Nexa does not read them yet, so `rollback` is advertised as a
-  capability but no CLI path drives it.
+- **No distribution manager can roll back.** dnf and zypper have their own transaction histories and
+  an undo command, but `SystemBackend` has no rollback method and Nexa reads no manager history, so
+  no adapter claims `rollback` (D-043). `nexa rollback` is Nix generations only; undoing an apt or
+  dnf change is a user's own `dnf history undo` for now.
 - **`nexa install` still means the Nix backend.** Native backends are reachable through
   `nexa backend` (list, info, doctor, forget) and through their own library API; wiring a native
   backend into the existing `install`/`remove` command surface needs the variant-selection

@@ -97,7 +97,10 @@ impl NixpkgsSource {
         &self.config.flake
     }
 
-    fn invocation(args: impl IntoIterator<Item = String>) -> Invocation {
+    fn invocation(
+        args: impl IntoIterator<Item = String>,
+        timeout: std::time::Duration,
+    ) -> Invocation {
         Invocation::new("nix")
             .args(args)
             // Ask for JSON and nothing else: no pager, no colour, no progress on stderr that a
@@ -107,7 +110,7 @@ impl NixpkgsSource {
                 "extra-experimental-features = nix-command flakes",
             )
             .env("NO_COLOR", "1")
-            .timeout(self.config.search_timeout)
+            .timeout(timeout)
     }
 
     fn translate(error: RunnerError) -> SourceError {
@@ -165,12 +168,15 @@ impl Adapter for NixpkgsSource {
             });
         }
         let limit = query.limit.max(1);
-        let invocation = Self::invocation(vec![
-            "search".to_string(),
-            self.config.flake.clone(),
-            format!("^{text}"),
-            "--json".to_string(),
-        ]);
+        let invocation = Self::invocation(
+            vec![
+                "search".to_string(),
+                self.config.flake.clone(),
+                format!("^{text}"),
+                "--json".to_string(),
+            ],
+            self.config.search_timeout,
+        );
         let outcome = self
             .runner
             .run(&invocation)
@@ -217,14 +223,15 @@ impl Adapter for NixpkgsSource {
             self.config.flake,
             id.name()
         );
-        let invocation = self
-            .invocation(vec![
+        let invocation = Self::invocation(
+            vec![
                 "eval".to_string(),
                 "--json".to_string(),
                 "--expr".to_string(),
                 expression,
-            ])
-            .timeout(std::time::Duration::from_secs(120));
+            ],
+            std::time::Duration::from_secs(120),
+        );
         let outcome = self
             .runner
             .run(&invocation)

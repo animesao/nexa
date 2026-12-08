@@ -20,6 +20,7 @@ members = [
     "crates/nexa-router",
     "crates/nexa-source",
     "crates/nexa-source-nix",
+    "crates/nexa-source-aur",
     "crates/nexa-exec",
     "crates/nexa-transaction",
     "apps/nexa-cli",
@@ -44,6 +45,7 @@ nexa-resolver = { path = "crates/nexa-resolver" }
 nexa-router = { path = "crates/nexa-router" }
 nexa-source = { path = "crates/nexa-source" }
 nexa-source-nix = { path = "crates/nexa-source-nix" }
+nexa-source-aur = { path = "crates/nexa-source-aur" }
 nexa-exec = { path = "crates/nexa-exec" }
 nexa-transaction = { path = "crates/nexa-transaction" }
 nexa-backend = { path = "crates/nexa-backend" }

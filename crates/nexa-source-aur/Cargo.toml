@@ -1,0 +1,23 @@
+[package]
+name = "nexa-source-aur"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The Arch User Repository as a Nexa source: search over the RPC API, review a PKGBUILD, build unprivileged"
+
+[dependencies]
+async-trait.workspace = true
+nexa-network.workspace = true
+nexa-source.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

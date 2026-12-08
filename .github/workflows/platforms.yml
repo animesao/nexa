@@ -176,6 +176,37 @@ jobs:
             # container with no tty answers a debconf question with an error rather than a default.
             prepare: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3
             env: DEBIAN_FRONTEND=noninteractive
+          # The rest of the native managers the router knows, each on a distribution that really
+          # ships it. `hello` exists in every one of their repositories, so the install is a real
+          # package rather than a stub, and the foreign step never removes anything: it only has to
+          # be refused.
+          - distro: fedora-40
+            image: fedora:40
+            backend: dnf
+            package: hello
+            foreign: hello
+            prepare: dnf install -y -q python3
+          - distro: arch
+            image: archlinux:latest
+            backend: pacman
+            package: hello
+            foreign: hello
+            # The base image has no package database of its own, so a first `-Sy` is needed before
+            # anything can be installed. Nexa refreshes metadata through `pacman -Sy` too, but the
+            # test must not depend on the order it happens in.
+            prepare: pacman -Sy --noconfirm --needed python
+          - distro: alpine-3.20
+            image: alpine:3.20
+            backend: apk
+            package: hello
+            foreign: hello
+            prepare: apk add --no-cache python3
+          - distro: opensuse-tumbleweed
+            image: opensuse/tumbleweed:latest
+            backend: zypper
+            package: hello
+            foreign: hello
+            prepare: zypper --non-interactive --quiet install python3
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -234,6 +265,10 @@ jobs:
                     cp -r /live/registry /tmp/registry
                     cp /live/config.toml /tmp/nexa-config.toml
                     nexa --config /tmp/nexa-config.toml platform --json >/dev/null
+                    # Alpine's and Arch's package managers do not need it, but every other image
+                    # has a `/usr/bin/python3` - and the assertions are Python. Named explicitly so
+                    # a missing interpreter is a sentence rather than a 127.
+                    command -v python3 >/dev/null || { echo "python3 is not installed in this image"; exit 1; }
                     python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} pre
                     python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} install
                     python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} remove

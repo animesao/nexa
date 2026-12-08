@@ -164,16 +164,19 @@ def main(argv: list[str]) -> int:
 
     elif step == "foreign":
         # The ownership rule, against a real manager: a package Nexa never installed is somebody
-        # else's, and removing it needs `--take-over`. The workflow only runs this where the
-        # container ships a package that is safe to remove and reinstall.
-        if not manager_has(backend, package):
-            fail(f"{package} is not installed, so there is nothing foreign to test")
+        # else's, and removing it is refused. Nothing here removes it - a refusal that removed the
+        # package would be the worst possible way to pass this test - so no package has to be
+        # pre-installed and every distribution can run the step: if it is absent, this is the
+        # "nothing to remove" refusal; if it is present, the "not Nexa's" one. Either way the
+        # answer must be non-zero and must leave the manager's state alone.
+        was_present = manager_has(backend, package)
         refused = run(*nexa_cmd("remove", package), check=False)
         if refused.returncode == 0:
             fail(f"`nexa remove {package}` removed a package Nexa never installed")
-        if not manager_has(backend, package):
-            fail(f"the refusal still removed {package}")
-        print(f"ok: removing foreign {package} was refused, and it is still installed")
+        if manager_has(backend, package) != was_present:
+            fail(f"the refusal changed whether {package} is installed")
+        verdict = "not installed, nothing to remove" if not was_present else "not Nexa's"
+        print(f"ok: removing {package} was refused ({verdict}) and nothing changed")
 
     else:
         print(f"unknown step {step!r}", file=sys.stderr)

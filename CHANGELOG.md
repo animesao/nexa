@@ -11,7 +11,26 @@ list things that are implemented.
 
 ### Added
 
-
+- **Where software comes from is now a first-class idea.** A new `nexa-source` crate defines the
+  third contract the tree was missing — after the build backend and the system backend — with a
+  capability vocabulary separate from `Capability` (D-047): a source that only searches does not
+  pretend to be a package manager, and an operation it never claimed returns `unsupported` rather
+  than doing nothing. Identifiers carry provenance (`nixpkgs:firefox` is not `pacman:firefox`, and
+  `native:hello` does not parse at all), so "the same name" is never mistaken for "the same package".
+- **Four sources.** Nixpkgs through the `nix` CLI (parsing all three `nix search --json` shapes the
+  tool has had, and refusing an unrecognised one rather than showing a wrong table); the AUR through
+  its RPC, with a PKGBUILD review that names fetched sources, privileged lines and missing checksums,
+  and a build that cannot be planned as root (D-048); GitHub Releases, with asset selection by
+  architecture, libc, glibc version and available manager rather than by filename, a token that
+  cannot be printed or placed in a URL, and rate limits reported as such; and any Nexa catalogue,
+  whose trust is derived from its signing keys rather than from what it calls itself (D-049).
+- **`nexa source list|info|search`.** `list` states each source's trust and whether an install needs
+  `--allow-untrusted`; `info` prints the capabilities a source does *not* have; `search` reports each
+  source separately and names the ones it could not reach, so "no results" and "nothing was asked"
+  are different output.
+- **Downloads are verified.** A source's `download` returns the digest of what actually arrived
+  beside the digest it published, and a mismatch is refused rather than warned about. "No digest to
+  check" is reported as not verified.
 - **A real install/verify/remove/upgrade lifecycle, proven on five distribution managers.** The
   `Platforms` workflow gained a `live` matrix that runs, inside `debian:12`, `ubuntu:24.04`,
   `fedora:40`, `archlinux`, `alpine:3.20` and `opensuse/tumbleweed`: a dry run that installs

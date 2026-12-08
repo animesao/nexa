@@ -117,13 +117,19 @@ impl Outcome {
         if self.steps.is_empty() {
             return OutcomeStatus::Planned;
         }
-        if self.steps.iter().any(|step| step.status == OutcomeStatus::Failed) {
+        if self
+            .steps
+            .iter()
+            .any(|step| step.status == OutcomeStatus::Failed)
+        {
             return OutcomeStatus::Failed;
         }
-        if self.steps
-            .iter()
-            .any(|step| matches!(step.status, OutcomeStatus::Ambiguous | OutcomeStatus::NotConfirmed))
-        {
+        if self.steps.iter().any(|step| {
+            matches!(
+                step.status,
+                OutcomeStatus::Ambiguous | OutcomeStatus::NotConfirmed
+            )
+        }) {
             return OutcomeStatus::Ambiguous;
         }
         if self
@@ -204,11 +210,13 @@ pub async fn execute(
     lister: &dyn SystemLister,
     sink: &dyn ProgressSink,
 ) -> Result<Outcome, PlanError> {
-    let only = plan.single_backend().map_err(|detail| PlanError::MissingCapability {
-        backend: plan.backends.join(", "),
-        operation: "one transaction".to_string(),
-        detail,
-    })?;
+    let only = plan
+        .single_backend()
+        .map_err(|detail| PlanError::MissingCapability {
+            backend: plan.backends.join(", "),
+            operation: "one transaction".to_string(),
+            detail,
+        })?;
     if only != backend.name() {
         return Err(PlanError::MissingCapability {
             backend: only.to_string(),
@@ -237,10 +245,7 @@ pub async fn execute(
             continue;
         }
 
-        let request = SystemRequest::new(
-            vec![change.identifier.clone()],
-            Confirmation::Confirmed,
-        );
+        let request = SystemRequest::new(vec![change.identifier.clone()], Confirmation::Confirmed);
         let result: Result<SystemOutcome, BackendError> = match change.action {
             PlanAction::Install => backend.install(&request, sink).await,
             PlanAction::Remove => backend.remove(&request, sink).await,
@@ -264,7 +269,13 @@ pub async fn execute(
                 };
                 (reported, outcome.messages, None)
             }
-            Err(error) => (Reported::Failed { why: error.to_string() }, Vec::new(), Some(error)),
+            Err(error) => (
+                Reported::Failed {
+                    why: error.to_string(),
+                },
+                Vec::new(),
+                Some(error),
+            ),
         };
 
         // The confirmation is a fresh question to the backend, asked after the change. It is

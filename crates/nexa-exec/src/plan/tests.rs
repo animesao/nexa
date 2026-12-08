@@ -54,7 +54,11 @@ fn an_install_plan_names_the_package_the_backend_will_be_asked_for() {
     assert_eq!(change.action, PlanAction::Install);
     assert_eq!(change.identifier, "firefox-esr");
     assert_eq!(change.backend, "apt");
-    assert!(change.command.contains("apt install firefox-esr"), "{}", change.command);
+    assert!(
+        change.command.contains("apt install firefox-esr"),
+        "{}",
+        change.command
+    );
     assert!(change.command.contains("no shell"), "{}", change.command);
     assert_eq!(plan.backends, vec!["apt".to_string()]);
     assert!(plan.needs_privilege);
@@ -93,7 +97,8 @@ fn a_nix_route_is_refused_by_this_path_with_a_reason_naming_the_variant() {
         flake: "github:NixOS/nixpkgs/0000".into(),
         attribute: "firefox".into(),
     };
-    let error = plan_for(&route(source, Operation::Install), false).expect_err("not a package name");
+    let error =
+        plan_for(&route(source, Operation::Install), false).expect_err("not a package name");
     match error {
         PlanError::WrongKind { kind, backend, .. } => {
             assert_eq!(kind, "nexa");
@@ -109,7 +114,8 @@ fn an_appimage_route_is_refused_too() {
         url: "https://example.invalid/x.AppImage".into(),
         hash: None,
     };
-    let error = plan_for(&route(source, Operation::Install), false).expect_err("a file, not a name");
+    let error =
+        plan_for(&route(source, Operation::Install), false).expect_err("a file, not a name");
     assert!(matches!(error, PlanError::WrongKind { .. }));
 }
 

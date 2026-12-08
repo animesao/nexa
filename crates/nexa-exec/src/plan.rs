@@ -218,7 +218,10 @@ pub fn plan_for(route: &Route, dry_run: bool) -> Result<Plan, PlanError> {
     // Only a native variant is a package a manager installs by name. A Flatpak or Snap is driven
     // by its own adapter with an application id, and is still a name in a backend's vocabulary —
     // so those are allowed; `nexa`/`nix` (store paths) and `appimage` (a file) are not.
-    if matches!(route.source, Source::Nexa { .. } | Source::Nix { .. } | Source::Appimage { .. }) {
+    if matches!(
+        route.source,
+        Source::Nexa { .. } | Source::Nix { .. } | Source::Appimage { .. }
+    ) {
         return Err(PlanError::WrongKind {
             package: route.package.clone(),
             variant: route.variant.clone(),

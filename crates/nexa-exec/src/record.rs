@@ -9,9 +9,7 @@
 //!   write the row and finish it; there is no code path that opens a row and returns without
 //!   either finishing it or handing it to a caller that must.
 
-use nexa_state::{
-    OperationItem, OperationKind, OperationStatus, Scope, StateError, StateStore,
-};
+use nexa_state::{OperationItem, OperationKind, OperationStatus, Scope, StateError, StateStore};
 
 use crate::execute::{Outcome, OutcomeStatus};
 use crate::plan::{Plan, PlanAction};
@@ -101,7 +99,11 @@ fn items_of(plan: &Plan, outcome: &Outcome) -> Vec<OperationItem> {
 /// # Errors
 /// State failures. The caller's alternative is not to record, which would leave an operation that
 /// happened invisible to `nexa history` and to `nexa doctor`.
-pub fn record_outcome(store: &StateStore, plan: &Plan, outcome: &Outcome) -> Result<Recorded, StateError> {
+pub fn record_outcome(
+    store: &StateStore,
+    plan: &Plan,
+    outcome: &Outcome,
+) -> Result<Recorded, StateError> {
     let status = outcome.status();
     let operation = store.begin_operation(
         kind_of(plan),
@@ -133,11 +135,7 @@ pub fn record_outcome(store: &StateStore, plan: &Plan, outcome: &Outcome) -> Res
 ///
 /// # Errors
 /// State failures.
-pub fn record_failure(
-    store: &StateStore,
-    plan: &Plan,
-    why: &str,
-) -> Result<Recorded, StateError> {
+pub fn record_failure(store: &StateStore, plan: &Plan, why: &str) -> Result<Recorded, StateError> {
     let operation = store.begin_operation(
         kind_of(plan),
         scope_of(plan),

@@ -123,10 +123,16 @@ impl Confirm {
     #[must_use]
     pub fn describe(&self) -> String {
         match self {
-            Self::Present { backend, identifier } => {
+            Self::Present {
+                backend,
+                identifier,
+            } => {
                 format!("{identifier} must appear in what {backend} lists")
             }
-            Self::Absent { backend, identifier } => {
+            Self::Absent {
+                backend,
+                identifier,
+            } => {
                 format!("{identifier} must be gone from what {backend} lists")
             }
             Self::Nothing => "no confirmation was asked for".to_string(),
@@ -177,14 +183,16 @@ pub async fn presence(
     identifier: &str,
 ) -> Result<PackagePresence, ConfirmError> {
     match lister.list_installed().await {
-        Ok(packages) => Ok(if packages
-            .iter()
-            .any(|package| matches_identifier(package, identifier))
-        {
-            PackagePresence::Present
-        } else {
-            PackagePresence::Absent
-        }),
+        Ok(packages) => Ok(
+            if packages
+                .iter()
+                .any(|package| matches_identifier(package, identifier))
+            {
+                PackagePresence::Present
+            } else {
+                PackagePresence::Absent
+            },
+        ),
         // A profile that does not exist yet is "nothing installed", which is a real answer.
         Err(BackendError::NotFound { .. }) => Ok(PackagePresence::Absent),
         Err(error) => Err(ConfirmError::Unanswerable {
@@ -202,9 +210,7 @@ pub async fn presence_or_unknown(
 ) -> PackagePresence {
     match presence(lister, backend, identifier).await {
         Ok(presence) => presence,
-        Err(error) => PackagePresence::Unknown {
-            why: error.why(),
-        },
+        Err(error) => PackagePresence::Unknown { why: error.why() },
     }
 }
 
@@ -273,9 +279,14 @@ pub async fn check(lister: &dyn SystemLister, confirm: &Confirm) -> PackagePrese
         Confirm::Nothing => PackagePresence::Unknown {
             why: "nothing to confirm".to_string(),
         },
-        Confirm::Present { backend, identifier } | Confirm::Absent { backend, identifier } => {
-            presence_or_unknown(lister, backend, identifier).await
+        Confirm::Present {
+            backend,
+            identifier,
         }
+        | Confirm::Absent {
+            backend,
+            identifier,
+        } => presence_or_unknown(lister, backend, identifier).await,
     }
 }
 

@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use nexa_backend::{
-    BackendError, Capabilities, Capability, HealthReport, ProgressSink, SystemBackend, SystemOutcome,
-    SystemPackage, SystemRequest,
+    BackendError, Capabilities, Capability, HealthReport, ProgressSink, SystemBackend,
+    SystemOutcome, SystemPackage, SystemRequest,
 };
 use nexa_exec::{
     Confirm, OutcomeStatus, PackagePresence, Plan, PlanAction, PlannedChange, Reported, Scripted,
@@ -377,7 +377,9 @@ async fn a_confirmed_install_is_recorded_as_a_succeeded_operation_that_owns_the_
     let lister = Sequence::new(&[&[], &["hello"]]);
     let backend = FakeBackend::applying("apt");
     let plan = plan(PlanAction::Install, "apt");
-    let outcome = execute(&plan, &backend, &lister, &()).await.expect("executes");
+    let outcome = execute(&plan, &backend, &lister, &())
+        .await
+        .expect("executes");
     let recorded = record_outcome(&store, &plan, &outcome).expect("records");
     assert_eq!(recorded.status, OperationStatus::Succeeded);
 
@@ -399,7 +401,9 @@ async fn an_unconfirmed_install_is_recorded_as_ambiguous_and_owns_nothing() {
     let lister = Sequence::new(&[&[], &[]]);
     let backend = FakeBackend::applying("apt");
     let plan = plan(PlanAction::Install, "apt");
-    let outcome = execute(&plan, &backend, &lister, &()).await.expect("executes");
+    let outcome = execute(&plan, &backend, &lister, &())
+        .await
+        .expect("executes");
     let recorded = record_outcome(&store, &plan, &outcome).expect("records");
     assert_eq!(recorded.status, OperationStatus::Ambiguous);
 
@@ -422,7 +426,8 @@ async fn an_unconfirmed_install_is_recorded_as_ambiguous_and_owns_nothing() {
 async fn a_failure_before_the_backend_was_asked_is_still_recorded() {
     let (_dir, store) = store();
     let plan = plan(PlanAction::Install, "apt");
-    let recorded = record_failure(&store, &plan, "apt needs root on this machine").expect("records");
+    let recorded =
+        record_failure(&store, &plan, "apt needs root on this machine").expect("records");
     assert_eq!(recorded.status, OperationStatus::Failed);
     let operation = store.operation(recorded.operation).expect("stored");
     assert_eq!(operation.entry.kind.to_string(), "install");
@@ -445,7 +450,9 @@ async fn a_dry_run_is_recorded_as_a_dry_run() {
     let backend = FakeBackend::applying("apt");
     let mut plan = plan(PlanAction::Install, "apt");
     plan.dry_run = true;
-    let outcome = execute(&plan, &backend, &lister, &()).await.expect("executes");
+    let outcome = execute(&plan, &backend, &lister, &())
+        .await
+        .expect("executes");
     let recorded = record_outcome(&store, &plan, &outcome).expect("records");
     let operation = store.operation(recorded.operation).expect("stored");
     assert!(operation.entry.dry_run);
@@ -460,7 +467,9 @@ async fn a_user_scoped_change_is_recorded_as_a_user_operation() {
     let backend = FakeBackend::applying("flatpak");
     let mut plan = plan(PlanAction::Install, "flatpak");
     plan.needs_privilege = false;
-    let outcome = execute(&plan, &backend, &lister, &()).await.expect("executes");
+    let outcome = execute(&plan, &backend, &lister, &())
+        .await
+        .expect("executes");
     let recorded = record_outcome(&store, &plan, &outcome).expect("records");
     let operation = store.operation(recorded.operation).expect("stored");
     assert_eq!(operation.entry.scope.to_string(), "user");

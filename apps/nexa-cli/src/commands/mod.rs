@@ -11,6 +11,7 @@ pub mod info;
 pub mod install;
 pub mod list;
 pub mod profile;
+pub mod publish;
 pub mod remove;
 pub mod repo;
 pub mod rollback;

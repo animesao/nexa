@@ -44,6 +44,31 @@ attribute = "greeter"
 maintainer = "Test Maintainer"
 "#;
 
+/// A build record for `text`, as `nexa publish build` writes one.
+pub fn build_record(
+    text: &str,
+    channel: nexa_manifest::Channel,
+) -> nexa_publish_core::BuildRecord {
+    let manifest = nexa_manifest::Manifest::from_toml_str(text).unwrap();
+    nexa_publish_core::BuildRecord::new(
+        manifest.package.id.to_string(),
+        manifest.package.version.to_string(),
+        channel,
+        manifest.compatibility.systems.clone(),
+        nexa_security::hash::Digest::sha256(text.as_bytes()).to_string(),
+        "nix",
+        vec![nexa_publish_core::PublishedOutput {
+            store_path: HELLO.to_string(),
+            nar_sha256: None,
+            size: Some(4_096),
+        }],
+        Some("/nix/store/00000000000000000000000000000000-hello.drv".to_string()),
+        false,
+        std::collections::BTreeMap::new(),
+        chrono::Utc::now(),
+    )
+}
+
 /// A signed repository built for a test.
 #[derive(Debug, Clone)]
 pub struct SignedRepository {
@@ -368,6 +393,7 @@ command_timeout_secs = 60
             &[nexa_manifest::Channel::Stable],
         )
         .unwrap();
+        let record = build_record(SIGNED_MANIFEST, nexa_manifest::Channel::Stable);
         nexa_publish_core::pipeline::publish(
             &keys,
             &nexa_publish_core::pipeline::PublishRequest {
@@ -375,8 +401,9 @@ command_timeout_secs = 60
                 manifest_text: SIGNED_MANIFEST,
                 channel: nexa_manifest::Channel::Stable,
                 published_by: "test".into(),
-                outputs: Vec::new(),
-                derivation: None,
+                outputs: record.outputs(),
+                derivation: record.derivation.clone(),
+                build: &record,
             },
             &nexa_signing::ExpiryPolicy::default(),
         )

@@ -15,7 +15,7 @@ pub mod output;
 
 use anyhow::{Context as _, Result};
 
-use crate::cli::{Cli, Command, ProfileCommand, RepoCommand, SystemCommand};
+use crate::cli::{Cli, Command, ProfileCommand, PublishCommand, RepoCommand, SystemCommand};
 use crate::config::{Config, PathsConfig};
 use crate::context::Context;
 use crate::output::Format;
@@ -168,6 +168,116 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             )
             .await
         }
+        Command::Publish { action } => match action {
+            PublishCommand::Validate { manifest } => commands::publish::validate_cmd(
+                &commands::publish::ManifestSource {
+                    manifest: &manifest,
+                    record: None,
+                },
+                format,
+            ),
+            PublishCommand::Inspect {
+                manifest,
+                repository,
+            } => commands::publish::inspect(
+                &commands::publish::ManifestSource {
+                    manifest: &manifest,
+                    record: None,
+                },
+                repository.as_deref(),
+                format,
+            ),
+            PublishCommand::Build {
+                manifest,
+                record,
+                no_substitute,
+            } => {
+                commands::publish::build(
+                    &ctx,
+                    &commands::publish::ManifestSource {
+                        manifest: &manifest,
+                        record: record.as_deref(),
+                    },
+                    no_substitute,
+                    format,
+                )
+                .await
+            }
+            PublishCommand::Package {
+                manifest,
+                record,
+                output,
+            } => commands::publish::package(
+                &commands::publish::ManifestSource {
+                    manifest: &manifest,
+                    record: record.as_deref(),
+                },
+                &output,
+                format,
+            ),
+            PublishCommand::Sign { repository, keys } => {
+                commands::publish::sign(&repository, &keys, format)
+            }
+            PublishCommand::Publish {
+                manifest,
+                repository,
+                channel,
+                keys,
+                record,
+                dry_run,
+                published_by,
+            } => {
+                let channel = match channel {
+                    Some(name) => Some(nexa_manifest::Channel::parse(&name).ok_or_else(|| {
+                        anyhow::anyhow!("unknown channel `{name}`; use stable, testing or edge")
+                    })?),
+                    None => None,
+                };
+                commands::publish::publish(
+                    &ctx,
+                    &commands::publish::ManifestSource {
+                        manifest: &manifest,
+                        record: record.as_deref(),
+                    },
+                    &repository,
+                    channel,
+                    &keys,
+                    dry_run,
+                    &published_by,
+                    format,
+                )
+            }
+            PublishCommand::Status {
+                manifest,
+                repository,
+                record,
+            } => commands::publish::status(
+                &commands::publish::ManifestSource {
+                    manifest: &manifest,
+                    record: record.as_deref(),
+                },
+                &repository,
+                format,
+            ),
+            PublishCommand::Init {
+                repository,
+                id,
+                name,
+                kind,
+                base_url,
+                channels,
+                generate_test_keys,
+            } => commands::publish::init(
+                &repository,
+                &id,
+                &name,
+                &kind,
+                &base_url,
+                &channels,
+                generate_test_keys.as_deref(),
+                format,
+            ),
+        },
         Command::System { action } => match action {
             SystemCommand::Status => commands::system::status(&ctx, format),
             SystemCommand::Plan => commands::system::plan_cmd(&ctx, format),

@@ -67,12 +67,35 @@ fn repository(root: &Path) -> Repository {
     .unwrap()
 }
 
+/// A build record for `text`, as `nexa publish build` would write it.
+fn build_record(text: &str, channel: Channel) -> nexa_publish_core::BuildRecord {
+    let manifest = nexa_manifest::Manifest::from_toml_str(text).unwrap();
+    nexa_publish_core::BuildRecord::new(
+        manifest.package.id.to_string(),
+        manifest.package.version.to_string(),
+        channel,
+        manifest.compatibility.systems.clone(),
+        nexa_security::hash::Digest::sha256(text.as_bytes()).to_string(),
+        "nix",
+        vec![nexa_publish_core::PublishedOutput {
+            store_path: "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-hello-1.0.0".into(),
+            nar_sha256: None,
+            size: Some(4_096),
+        }],
+        Some("/nix/store/00000000000000000000000000000000-hello.drv".into()),
+        false,
+        std::collections::BTreeMap::new(),
+        chrono::Utc::now(),
+    )
+}
+
 fn publish_to(
     keys: &KeySet,
     repo: &Repository,
     text: &str,
     channel: Channel,
 ) -> Result<nexa_publish_core::PublicationOutcome, PublishError> {
+    let record = build_record(text, channel);
     publish(
         keys,
         &PublishRequest {
@@ -80,8 +103,9 @@ fn publish_to(
             manifest_text: text,
             channel,
             published_by: "test".into(),
-            outputs: Vec::new(),
-            derivation: Some("/nix/store/00000000000000000000000000000000-hello.drv".into()),
+            outputs: record.outputs(),
+            derivation: record.derivation.clone(),
+            build: &record,
         },
         &ExpiryPolicy::default(),
     )

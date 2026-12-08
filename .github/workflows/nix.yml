@@ -1,0 +1,125 @@
+# Nix checks: syntax, module evaluation, and (optionally) a VM boot.
+#
+# Why a separate workflow: `ci.yml` must stay fast (it runs on every push and is the gate for Rust
+# changes), while installing Nix and evaluating nixpkgs costs minutes. Splitting them means a Rust
+# change does not wait for, and a Nix change does not hide behind, the other.
+#
+# The jobs here are honest about what they check:
+#
+#   * `nix-syntax`     - the files parse and evaluate to functions/values. Seconds.
+#   * `module-eval`    - every option, assertion and the declaration file, through a real
+#                        `lib.evalModules` and a real NixOS configuration
+#                        (`nixos/modules/module-list.nix`). Minutes, no boot.
+#   * `vm-test`        - boots a NixOS machine and checks the packages are in its profile. Slow and
+#                        resource-hungry, so it is `workflow_dispatch`-only by default and labelled
+#                        so nobody mistakes it for a gate that always runs.
+#
+# The nixpkgs revision is pinned in `nix/nixpkgs.nix`; nothing here depends on a moving channel.
+name: Nix
+
+# Nothing here is a release gate yet: the module is not in a released Nexa, and a VM boot on a
+# shared runner is slow enough that making it mandatory would teach people to ignore red jobs. The
+# jobs are real — they evaluate the module and (on request) boot it — and the results are reported
+# where they can be read, not implied.
+
+on:
+  push:
+    paths:
+      - "nix/**"
+      - ".github/workflows/nix.yml"
+  pull_request:
+    paths:
+      - "nix/**"
+      - ".github/workflows/nix.yml"
+  workflow_dispatch:
+    inputs:
+      vm:
+        description: "Also run the NixOS VM test (slow)"
+        type: boolean
+        default: false
+
+env:
+  NIX_CONFIG: |
+    experimental-features = nix-command flakes
+    accept-flake-config = false
+    always-allow-substitutes = false
+    max-jobs = auto
+
+jobs:
+  nix-syntax:
+    name: nix syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-24.11
+      - name: every file parses
+        run: |
+          set -euo pipefail
+          # Tests and the example configuration are parsed too; only the example is exempt from
+          # being imported, because it names a path that exists only on a configured machine.
+          for file in $(find nix -name '*.nix'); do
+            echo "parsing $file"
+            nix-instantiate --parse "$file" > /dev/null
+          done
+      - name: the module is a NixOS module, not a script
+        run: |
+          # A NixOS module is a function of `{ config, lib, pkgs, ... }`; `--parse` above proves
+          # the file parses, and this proves its shape. It is *not* an evaluation: that is the
+          # `module-eval` job, and conflating the two would be the exact mistake this split exists
+          # to avoid.
+          nix-instantiate --eval --strict -E \
+            'builtins.isFunction (import ./nix/modules/nexa.nix)'
+      - name: the test files parse
+        run: |
+          set -euo pipefail
+          for file in nix/tests/*.nix; do
+            echo "parsing $file"
+            nix-instantiate --parse "$file" > /dev/null
+          done
+
+  module-eval:
+    name: nixos module evaluation
+    runs-on: ubuntu-latest
+    needs: nix-syntax
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-24.11
+      - name: evaluate the module against a real nixpkgs
+        run: |
+          set -o pipefail
+          nix-build nix/tests/module-evaluation.nix -A report \
+            --arg nixpkgs '<nixpkgs>' --no-out-link 2>&1 | tee /tmp/module-eval.log
+      - name: annotate module evaluation
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/module-eval.log "module evaluation"
+
+  vm-test:
+    name: nixos VM test
+    runs-on: ubuntu-latest
+    needs: module-eval
+    # Slow, and needs KVM. Never a default gate: a red VM job on a shared runner teaches people to
+    # ignore it, which is worse than not running it.
+    if: github.event_name == 'workflow_dispatch' && inputs.vm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-24.11
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: boot the machine
+        run: |
+          set -o pipefail
+          nix-build nix/tests/nexa-vm.nix --arg nixpkgs '<nixpkgs>' --no-out-link 2>&1 \
+            | tee /tmp/vm.log
+      - name: annotate vm test
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/vm.log "nixos VM test"

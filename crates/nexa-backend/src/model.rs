@@ -211,7 +211,10 @@ pub struct DerivationSpec {
 }
 
 /// Request to build one derivation without installing it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Serializable so a caller that owns a plan outside the process (the publishing CLI writing a
+/// build record, the future GUI queueing work) does not have to mirror this type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildRequest {
     /// What to build.
     pub spec: DerivationSpec,
@@ -224,6 +227,10 @@ pub struct BuildRequest {
 /// Result of a successful build.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildOutput {
+    /// Derivation path, when the backend reports one. This is the identity of what was built,
+    /// which the publishing pipeline records next to the outputs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub derivation: Option<String>,
     /// Realised store paths, primary output first.
     pub outputs: Vec<StorePath>,
     /// Whether the result came from a binary cache (no local compilation).

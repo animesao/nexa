@@ -51,6 +51,12 @@ pub struct PublishRequest<'a> {
     pub outputs: Vec<PublishedOutput>,
     /// Derivation identity, when known.
     pub derivation: Option<String>,
+    /// The build this manifest was published from.
+    ///
+    /// Publication is the step that turns content into a promise, so it refuses to promise
+    /// anything that was not built: the record must exist, name this package, and have been
+    /// produced from the exact bytes being published (see [`crate::build::BuildRecord`]).
+    pub build: &'a crate::build::BuildRecord,
 }
 
 /// Publish a validated manifest into a repository and re-sign the metadata.
@@ -71,6 +77,35 @@ pub fn publish(
         .map_err(|error| PublishError::Manifest(error.to_string()))?;
     let validated = validate(&manifest)?;
 
+    let build = request.build;
+    if !build.was_built_from(request.manifest_text) {
+        return Err(PublishError::BuildUnbound {
+            id: manifest.package.id.to_string(),
+            version: manifest.package.version.to_string(),
+        });
+    }
+    if build.package != manifest.package.id.as_str()
+        || build.version != manifest.package.version.to_string()
+    {
+        return Err(PublishError::Refused {
+            id: manifest.package.id.to_string(),
+            reason: format!(
+                "the build record describes {} {}, not this manifest",
+                build.package, build.version
+            ),
+        });
+    }
+    if build.channel != request.channel {
+        return Err(PublishError::Refused {
+            id: manifest.package.id.to_string(),
+            reason: format!(
+                "the build was made for channel `{}` but publication targets `{}`",
+                build.channel.as_str(),
+                request.channel.as_str()
+            ),
+        });
+    }
+
     if request.channel != manifest.repository.channel {
         return Err(PublishError::Refused {
             id: manifest.package.id.to_string(),
@@ -78,6 +113,18 @@ pub fn publish(
                 "the manifest declares channel `{}` but publication was requested for `{}`",
                 manifest.repository.channel.as_str(),
                 request.channel.as_str()
+            ),
+        });
+    }
+
+    // A build record can name several outputs, and a publication promises exactly one artefact.
+    // Refusing an ambiguous record is better than picking one and calling it the package.
+    if build.outputs().len() != 1 {
+        return Err(PublishError::Refused {
+            id: manifest.package.id.to_string(),
+            reason: format!(
+                "the build produced {} outputs; a published package has exactly one",
+                build.outputs().len()
             ),
         });
     }
@@ -96,7 +143,7 @@ pub fn publish(
         systems: validated.systems.clone(),
         manifest_sha256: entry.manifest_sha256.clone(),
         derivation: request.derivation.clone(),
-        outputs: request.outputs.clone(),
+        outputs: build.outputs(),
         locked_inputs: manifest.build.locked_inputs.clone(),
         license: manifest.package.license.to_string(),
         maintainer: manifest.metadata.maintainer,
@@ -195,6 +242,10 @@ pub fn resign(
     repository: &Repository,
     policy: &ExpiryPolicy,
 ) -> Result<nexa_signing::SignedChain, PublishError> {
+    // A previous publication that crashed between writing content and swapping the chain leaves
+    // a complete `metadata.old`. Restoring it is what makes the next publication safe; leaving it
+    // would silently discard metadata that clients may already hold.
+    recover_metadata(repository)?;
     let descriptor = repository.descriptor()?;
     let mut targets = Vec::new();
 
@@ -207,6 +258,31 @@ pub fn resign(
         &descriptor_bytes,
         descriptor.generated_at.to_rfc3339(),
     ));
+
+    // Descriptors are generated from the *highest published version* of each id, across every
+    // channel, so the file NixOS evaluates is a function of the index rather than of whichever
+    // publication happened last. Publishing an older version therefore cannot point a system at
+    // code it did not ask for.
+    let latest = latest_versions(repository)?;
+    for (id, version) in &latest {
+        let manifest_path = repository
+            .root()
+            .join(format!("packages/{id}/{version}/package.toml"));
+        let text = std::fs::read_to_string(&manifest_path)
+            .map_err(crate::error::io(&manifest_path))?;
+        let manifest = nexa_manifest::Manifest::from_toml_str(&text)
+            .map_err(|error| PublishError::Manifest(error.to_string()))?;
+        let relative = crate::descriptor::relative_path(id)?;
+        let path = repository.root().join(&relative);
+        let rendered = crate::descriptor::render(&manifest)?;
+        let current = std::fs::read_to_string(&path).ok();
+        if current.as_deref() != Some(rendered.as_str()) {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(crate::error::io(parent))?;
+            }
+            std::fs::write(&path, &rendered).map_err(crate::error::io(&path))?;
+        }
+    }
 
     for channel in &descriptor.channels {
         let index = repository.channel_index(*channel)?;
@@ -248,6 +324,26 @@ pub fn resign(
         }
     }
 
+    // Every generated descriptor is a target too: a NixOS module reads these files, so a mirror
+    // that could substitute one could redirect a system build.
+    for (id, version) in &latest {
+        let relative = crate::descriptor::relative_path(id)?;
+        let path = repository.root().join(&relative);
+        let bytes = std::fs::read(&path).map_err(crate::error::io(&path))?;
+        targets.push(TargetEntry {
+            id: relative.clone(),
+            version: version.clone(),
+            length: bytes.len() as u64,
+            sha256: Digest::sha256(&bytes).to_string(),
+            path: relative,
+            manifest_sha256: None,
+            custom: std::collections::BTreeMap::from([(
+                "kind".to_string(),
+                "nix-descriptor".to_string(),
+            )]),
+        });
+    }
+
     // A package published to two channels has one manifest and two index entries. The targets
     // document is keyed by path, so signing every (channel, entry) pair as-is would emit the same
     // id twice. Two channels must also agree about the bytes: if they do not, one of them already
@@ -268,6 +364,12 @@ pub fn resign(
     }
     let targets = unique;
 
+    // The metadata itself must stay inside the tree: a bad `extra` value or a hand-edited index
+    // could otherwise make the signer read (and vouch for) a file outside the repository.
+    for target in &targets {
+        repository.require_inside(&target.id, &target.path)?;
+    }
+
     let previous = previous_versions(repository);
     let chain = sign_chain(
         keys,
@@ -277,6 +379,53 @@ pub fn resign(
         Utc::now(),
     )?;
     Ok(chain)
+}
+
+/// Put back a metadata directory that a previous publication renamed away but never replaced.
+///
+/// `nexa_signing::repo::write_chain` stages `.metadata.staging/`, renames `metadata/` to
+/// `.metadata.old/` and then renames the staging directory in. A crash between the two renames
+/// leaves the repository with no `metadata/` at all. The recovery rule is the one the write path
+/// already follows: a complete, verifiable old chain wins over nothing.
+fn recover_metadata(repository: &Repository) -> Result<(), PublishError> {
+    let root = repository.root();
+    let metadata = root.join("metadata");
+    let retired = root.join(".metadata.old");
+    let staging = root.join(".metadata.staging");
+    if staging.exists() {
+        std::fs::remove_dir_all(&staging).map_err(crate::error::io(&staging))?;
+    }
+    if metadata.exists() {
+        if retired.exists() {
+            std::fs::remove_dir_all(&retired).map_err(crate::error::io(&retired))?;
+        }
+        return Ok(());
+    }
+    if retired.exists() {
+        std::fs::rename(&retired, &metadata).map_err(crate::error::io(&metadata))?;
+    }
+    Ok(())
+}
+
+/// The highest published version of every package id, across every channel this repository serves.
+fn latest_versions(
+    repository: &Repository,
+) -> Result<std::collections::BTreeMap<String, String>, PublishError> {
+    let mut latest: std::collections::BTreeMap<String, (semver::Version, String)> =
+        std::collections::BTreeMap::new();
+    for (_, entry) in repository.all_entries()? {
+        let version = entry.version.clone();
+        match latest.get(&entry.id) {
+            Some((current, _)) if *current >= version => {}
+            _ => {
+                latest.insert(entry.id, (version.clone(), version.to_string()));
+            }
+        }
+    }
+    Ok(latest
+        .into_iter()
+        .map(|(id, (_, text))| (id, text))
+        .collect())
 }
 
 /// Read the versions currently published, so the new chain advances rather than repeats them.
@@ -330,7 +479,8 @@ pub fn describe(manifest_text: &str) -> Result<(Validated, PackageEntry), Publis
         manifest_sha256: Digest::sha256(manifest_text.as_bytes()).to_string(),
         manifest_path: format!(
             "packages/{}/{}/package.toml",
-            validated.id, validated.version
+            crate::repo::PathSegment::parse(&validated.id, &validated.id)?,
+            crate::repo::PathSegment::parse(&validated.id, &validated.version)?
         ),
         artefact_path: None,
         artefact_sha256: None,

@@ -137,20 +137,40 @@ pub fn path_info_sizes(
     Ok(out)
 }
 
-/// Parse `nix build --json` output: an array of `{"outputs": {"out": "/nix/store/..."}}`.
+/// One `nix build --json` result: the outputs and the derivation they came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildResult {
+    /// Store outputs, `out` first.
+    pub outputs: Vec<StorePath>,
+    /// `drvPath`, when Nix reported one.
+    pub derivation: Option<String>,
+}
+
+/// Parse `nix build --json` output: an array of
+/// `{"drvPath": "/nix/store/x.drv", "outputs": {"out": "/nix/store/..."}}`.
+///
+/// The derivation is returned because the publishing pipeline records it: two builds of the same
+/// attribute from different inputs produce different drv paths, and the path is what a
+/// `publication.json` can be audited against later.
 ///
 /// # Errors
 /// [`BackendError::Parse`] when there is no usable output path.
-pub fn build_outputs(json: &str) -> Result<Vec<StorePath>, BackendError> {
+pub fn build_result(json: &str) -> Result<BuildResult, BackendError> {
     #[derive(Debug, Deserialize)]
-    struct BuildResult {
+    struct Raw {
+        #[serde(default, rename = "drvPath")]
+        drv_path: Option<String>,
         #[serde(default)]
         outputs: std::collections::BTreeMap<String, String>,
     }
-    let results: Vec<BuildResult> =
+    let results: Vec<Raw> =
         serde_json::from_str(json).map_err(|e| parse_error("nix build", e))?;
     let mut paths: Vec<StorePath> = Vec::new();
+    let mut derivation: Option<String> = None;
     for result in results {
+        if derivation.is_none() {
+            derivation = result.drv_path.clone();
+        }
         // `out` first, then anything else deterministically.
         let mut outputs: Vec<(String, String)> = result.outputs.into_iter().collect();
         outputs.sort_by(|a, b| {
@@ -173,7 +193,18 @@ pub fn build_outputs(json: &str) -> Result<Vec<StorePath>, BackendError> {
             detail: "the build produced no output paths".into(),
         });
     }
-    Ok(paths)
+    Ok(BuildResult {
+        outputs: paths,
+        derivation,
+    })
+}
+
+/// The outputs alone, for callers that do not record the derivation.
+///
+/// # Errors
+/// As [`build_result`].
+pub fn build_outputs(json: &str) -> Result<Vec<StorePath>, BackendError> {
+    build_result(json).map(|result| result.outputs)
 }
 
 /// Parse `nix flake metadata --json` into `{input: revision}`.

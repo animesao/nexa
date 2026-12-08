@@ -67,6 +67,8 @@ pub enum OperationKind {
     RepoRemove,
     /// Build without installing.
     Build,
+    /// Publish a package into a repository.
+    Publish,
 }
 
 impl OperationKind {
@@ -84,6 +86,7 @@ impl OperationKind {
             Self::RepoAdd => "repo-add",
             Self::RepoRemove => "repo-remove",
             Self::Build => "build",
+            Self::Publish => "publish",
         }
     }
 
@@ -101,6 +104,7 @@ impl OperationKind {
             "repo-add" => Self::RepoAdd,
             "repo-remove" => Self::RepoRemove,
             "build" => Self::Build,
+            "publish" => Self::Publish,
             _ => return None,
         })
     }

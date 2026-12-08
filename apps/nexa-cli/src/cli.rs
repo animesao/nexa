@@ -158,6 +158,13 @@ pub enum Command {
         allow_expired: bool,
     },
 
+    /// Validate, build, sign and publish a package into a repository.
+    Publish {
+        /// What to do.
+        #[command(subcommand)]
+        action: PublishCommand,
+    },
+
     /// Inspect and reconfigure the NixOS system this machine runs.
     System {
         /// What to do.
@@ -211,6 +218,123 @@ pub enum RepoCommand {
     Remove {
         /// Repository id.
         id: String,
+    },
+}
+
+/// `nexa publish ...`.
+///
+/// The `publish` group is spelled `nexa publish <verb>`: the verb is required because "publish"
+/// names both the group and one of its steps, and a bare `nexa publish package.toml` would make it
+/// ambiguous which one was meant.
+///
+/// Every command names a manifest. The repository and the keys are given by flags (or their
+/// environment defaults), because a publisher is an operator with an explicit configuration, not
+/// a user following their personal `config.toml`.
+#[derive(Debug, Subcommand)]
+pub enum PublishCommand {
+    /// Check a manifest against the format and every publication requirement.
+    Validate {
+        /// `package.toml` to check.
+        manifest: std::path::PathBuf,
+    },
+    /// Show what a manifest describes, and whether it could be published right now.
+    Inspect {
+        /// `package.toml` to show.
+        manifest: std::path::PathBuf,
+        /// Repository tree to compare against.
+        #[arg(long, value_name = "DIR")]
+        repository: Option<std::path::PathBuf>,
+    },
+    /// Build the package with the configured backend and record what was built.
+    Build {
+        /// `package.toml` to build.
+        manifest: std::path::PathBuf,
+        /// Where to write the build record.
+        #[arg(long, value_name = "PATH")]
+        record: Option<std::path::PathBuf>,
+        /// Build without using binary caches (`--option substitute false`).
+        #[arg(long)]
+        no_substitute: bool,
+    },
+    /// Assemble the publication: the files that would be written, and their digests.
+    Package {
+        /// `package.toml` to package.
+        manifest: std::path::PathBuf,
+        /// Where the build record lives.
+        #[arg(long, value_name = "PATH")]
+        record: Option<std::path::PathBuf>,
+        /// Directory to write the assembled files into.
+        #[arg(long, value_name = "DIR")]
+        output: std::path::PathBuf,
+    },
+    /// Sign a repository's metadata with the keys provided.
+    Sign {
+        /// Repository tree whose `metadata/` should be signed.
+        #[arg(long, value_name = "DIR")]
+        repository: std::path::PathBuf,
+        /// Directory holding `root.key`, `targets.key`, `snapshot.key` and `timestamp.key`.
+        #[arg(long, value_name = "DIR")]
+        keys: std::path::PathBuf,
+    },
+    /// Publish a built package into a repository.
+    #[command(name = "publish")]
+    Publish {
+        /// `package.toml` to publish.
+        manifest: std::path::PathBuf,
+        /// Repository tree to write into.
+        #[arg(long, value_name = "DIR")]
+        repository: std::path::PathBuf,
+        /// Channel to publish to; defaults to the channel the manifest asks for.
+        #[arg(long, value_name = "CHANNEL")]
+        channel: Option<String>,
+        /// Directory holding the signing keys.
+        #[arg(long, value_name = "DIR")]
+        keys: std::path::PathBuf,
+        /// Where the build record lives.
+        #[arg(long, value_name = "PATH")]
+        record: Option<std::path::PathBuf>,
+        /// Show what would happen, and change nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Identifies the publisher in `publication.json`.
+        #[arg(long, value_name = "WHO", default_value = "nexa")]
+        published_by: String,
+    },
+    /// Report the publication state of a package version.
+    Status {
+        /// `package.toml` to look up.
+        manifest: std::path::PathBuf,
+        /// Repository tree to read.
+        #[arg(long, value_name = "DIR")]
+        repository: std::path::PathBuf,
+        /// Where the build record lives.
+        #[arg(long, value_name = "PATH")]
+        record: Option<std::path::PathBuf>,
+    },
+    /// Create an empty repository tree, ready for its first publication.
+    Init {
+        /// Directory to create the repository in.
+        #[arg(value_name = "DIR")]
+        repository: std::path::PathBuf,
+        /// Repository id.
+        #[arg(long, value_name = "ID")]
+        id: String,
+        /// Human name.
+        #[arg(long, value_name = "NAME")]
+        name: String,
+        /// official, community or local.
+        #[arg(long, default_value = "local")]
+        kind: String,
+        /// Base URL clients will fetch it from.
+        #[arg(long, value_name = "URL")]
+        base_url: String,
+        /// Channels to serve (repeatable).
+        #[arg(long = "channel", value_name = "CHANNEL")]
+        channels: Vec<String>,
+        /// Generate a key set in this directory, for a *test* repository. Real root keys belong
+        /// offline and are never generated by a command.
+        #[arg(long, value_name = "DIR")]
+        generate_test_keys: Option<std::path::PathBuf>,
     },
 }
 

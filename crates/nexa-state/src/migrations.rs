@@ -23,6 +23,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "0003_repository_trust",
         include_str!("../migrations/0003_repository_trust.sql"),
     ),
+    (
+        "0004_publish_operation",
+        include_str!("../migrations/0004_publish_operation.sql"),
+    ),
 ];
 
 /// Highest schema version this build understands.

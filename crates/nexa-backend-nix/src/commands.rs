@@ -15,6 +15,8 @@ use nexa_backend::model::{
 };
 use nexa_backend::process::ProcessRunner;
 
+use std::collections::BTreeMap;
+
 use crate::installable::Installable;
 use crate::parse;
 use crate::version::NixVersion;
@@ -208,16 +210,22 @@ impl PackageBackend for NixBackend {
         }
 
         let outcome = self.run(runner).await?;
-        let outputs = parse::build_outputs(&outcome.stdout)?;
+        let result = parse::build_result(&outcome.stdout)?;
+        let outputs = result.outputs;
         let substituted = !outcome.stderr.contains("building '")
             && !outcome.stderr.contains("these derivations will be built");
         sink.emit(ProgressEvent::StageDone { key: "build" });
 
         Ok(BuildOutput {
+            derivation: result.derivation,
             outputs,
             substituted,
             attestation: None,
         })
+    }
+
+    async fn locked_inputs(&self, flake: &str) -> Result<BTreeMap<String, String>> {
+        self.flake_locked_inputs(flake).await
     }
 
     async fn realise(&self, path: &StorePath) -> Result<RealisationReport> {
@@ -467,10 +475,7 @@ impl NixBackend {
     ///
     /// # Errors
     /// Propagates command and parse failures.
-    pub async fn locked_inputs(
-        &self,
-        flake: &str,
-    ) -> Result<std::collections::BTreeMap<String, String>> {
+    pub async fn flake_locked_inputs(&self, flake: &str) -> Result<BTreeMap<String, String>> {
         let outcome = self
             .base_command()
             .arg("flake")

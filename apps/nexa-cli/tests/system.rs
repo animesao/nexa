@@ -221,3 +221,52 @@ fn a_malformed_declaration_is_refused_with_the_field_named() {
     status.failed();
     assert!(status.stderr.contains("colour"), "{}", status.stderr);
 }
+
+#[test]
+fn rollback_targets_the_generation_it_names_not_the_previous_one() {
+    let fixture = Fixture::new();
+    let env = env(&fixture, DECLARATION, &[1, 2, 3, 4], 4);
+    let rollback = fixture.run_env(
+        &[
+            "--json",
+            "system",
+            "rollback",
+            "--generation",
+            "2",
+            "--apply",
+        ],
+        &env_refs(&env),
+    );
+    // Generation 2 exists, so the refusal can only come from the missing `nixos-rebuild` on this
+    // machine — and the message must name the tool, not silently do nothing.
+    rollback.failed();
+    assert!(
+        rollback.stderr.contains("nixos-rebuild") || rollback.stderr.contains("nix-env"),
+        "{}",
+        rollback.stderr
+    );
+}
+
+#[test]
+fn rollback_without_apply_does_not_run_anything_even_when_it_could() {
+    let fixture = Fixture::new();
+    let env = env(&fixture, DECLARATION, &[1, 2, 3], 3);
+    let before = std::fs::read_dir(fixture.root.join("nixos/profiles"))
+        .unwrap()
+        .count();
+    let rollback = fixture.run_env(
+        &["--json", "system", "rollback", "--generation", "1"],
+        &env_refs(&env),
+    );
+    rollback.ok();
+    let parsed: serde_json::Value = serde_json::from_str(&rollback.stdout).expect("valid JSON");
+    assert_eq!(parsed["would_activate"], 1);
+    assert_eq!(parsed["applied"], false);
+    assert_eq!(
+        std::fs::read_dir(fixture.root.join("nixos/profiles"))
+            .unwrap()
+            .count(),
+        before,
+        "a dry run must not create or remove profile links"
+    );
+}

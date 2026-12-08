@@ -132,7 +132,7 @@ impl SystemBackend for FlatpakBackend {
     async fn search(&self, query: &str) -> Result<Vec<SystemPackage>, BackendError> {
         let output = self
             .tool
-            .run(&["search", "--columns=application,version,description", query])
+            .args(&["search", "--columns=application,version,description", query])
             .await?;
         let mut packages = Vec::new();
         for line in output.lines().skip(1) {

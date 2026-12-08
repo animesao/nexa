@@ -5,7 +5,7 @@ use nexa_backend::{
 };
 use serde::Serialize;
 
-use crate::confirm::{Confirm, PackagePresence, SystemLister, check, concluded};
+use crate::confirm::{Confirm, PackagePresence, SystemLister, check};
 use crate::plan::{Plan, PlanAction, PlanError};
 
 /// What one step came to.
@@ -340,7 +340,7 @@ fn conclude(
     action: PlanAction,
     before: &PackagePresence,
     after: &PackagePresence,
-    failure: Option<&nexa_backend::BackendError>,
+    failure: Option<&BackendError>,
 ) -> OutcomeStatus {
     let transition = match (action, before, after) {
         // An upgrade whose result is present counts, whether or not it was present before: the

@@ -10,8 +10,6 @@
     clippy::indexing_slicing
 )]
 
-use std::collections::BTreeMap;
-
 use nexa_backend::{BackendFacts, Capabilities, Capability, Rejection, Target};
 use nexa_manifest::Manifest;
 

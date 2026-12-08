@@ -144,8 +144,10 @@ fn render(report: &PlatformReport) {
         if platform.is_nixos() { "yes" } else { "no" }
     ));
     output::line(format!("container     {:?}", platform.container));
+    // System managers only: AppImage is Nexa's own store and is listed by `nexa backend list`, not
+    // here, where the line answers "what can manage this operating system".
     let available: Vec<&str> = platform
-        .available_managers()
+        .available_system_managers()
         .map(|manager| manager.backend.as_str())
         .collect();
     output::line(format!(

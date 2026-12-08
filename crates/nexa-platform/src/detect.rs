@@ -43,6 +43,15 @@ impl Platform {
         self.managers.iter().filter(|manager| manager.available())
     }
 
+    /// Managers that can change what the operating system has installed.
+    ///
+    /// AppImage is excluded: Nexa is that "manager" itself and needs no tool, so it is available on
+    /// every machine and would otherwise make "this system has a package manager" always true.
+    pub fn available_system_managers(&self) -> impl Iterator<Item = &Manager> {
+        self.available_managers()
+            .filter(|manager| manager.backend.is_system_manager())
+    }
+
     /// Whether Nix itself is installed (independent of NixOS).
     #[must_use]
     pub fn has_nix(&self) -> bool {
@@ -117,10 +126,11 @@ impl Platform {
                     .to_string(),
             );
         }
-        if self.available_managers().next().is_none() {
+        if self.available_system_managers().next().is_none() {
             notices.push(
-                "no package backend is available; Nexa can still read and verify repositories, \
-                 but it cannot install anything"
+                "no package backend for system packages was found; Nexa can still read and verify \
+                 repositories and manage its own AppImage store, but it cannot install or remove \
+                 system packages here"
                     .to_string(),
             );
         }
@@ -414,8 +424,14 @@ mod tests {
             report
                 .notices
                 .iter()
-                .any(|n| n.contains("no package backend"))
+                .any(|n| n.contains("no package backend")),
+            "{:?}",
+            report.notices
         );
+        // AppImage is always "available" because Nexa is the manager, so the notice is about the
+        // system managers specifically and must not be hidden by it.
+        assert!(report.platform.available_managers().next().is_some());
+        assert!(report.platform.available_system_managers().next().is_none());
     }
 
     #[test]

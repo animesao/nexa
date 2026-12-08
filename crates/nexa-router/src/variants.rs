@@ -246,8 +246,7 @@ maintainer = "Test Maintainer"
 
     #[test]
     fn a_native_variant_without_a_backend_is_refused_rather_than_guessed() {
-        let manifest =
-            Manifest::read_v2(&SCHEMA_TWO.replace("backend = \"apt\"\n", "")).unwrap();
+        let manifest = Manifest::read_v2(&SCHEMA_TWO.replace("backend = \"apt\"\n", "")).unwrap();
         let (candidates, broken) = candidates(&manifest);
         assert_eq!(candidates.len(), 2, "{candidates:?}");
         assert_eq!(broken.len(), 1);
@@ -272,7 +271,8 @@ maintainer = "Test Maintainer"
 
     #[test]
     fn a_flatpak_variant_without_an_id_is_refused() {
-        let manifest = Manifest::read_v2(&SCHEMA_TWO.replace("id = \"org.mozilla.firefox\"\n", "")).unwrap();
+        let manifest =
+            Manifest::read_v2(&SCHEMA_TWO.replace("id = \"org.mozilla.firefox\"\n", "")).unwrap();
         let (_, broken) = candidates(&manifest);
         assert_eq!(broken.len(), 1);
         assert!(broken[0].reason.contains("needs an `id`"), "{broken:?}");

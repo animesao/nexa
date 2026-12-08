@@ -357,6 +357,7 @@ pub fn is_lock_contention(stderr: &str) -> bool {
         "unable to acquire the dpkg frontend lock",
         "is another process using it",
         "unable to lock database",
+        "could not lock database",
         "failed to init transaction",
         "the database is locked",
         "waiting for another instance",

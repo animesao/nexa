@@ -132,10 +132,13 @@ macro_rules! specs {
 
 specs! {
     /// apt, with dpkg doing the listing and the verification.
+    ///
+    /// `apt-cache` is required rather than optional: it answers search and info, and a build of
+    /// apt without it is not one Nexa should report as fully usable.
     pub const APT: ManagerSpec = ManagerSpec {
         id: BackendId::Apt,
         program: "apt-get",
-        required: &["apt-get", "dpkg", "dpkg-query"],
+        required: &["apt-get", "dpkg", "dpkg-query", "apt-cache"],
         needs_root: true,
         install: Command { program: "apt-get", args: &["install", "-y", "--no-install-recommends"] },
         remove: Command { program: "apt-get", args: &["remove", "-y"] },
@@ -155,6 +158,9 @@ specs! {
     };
 
     /// dnf, and dnf5 when it is installed under that name.
+    ///
+    /// The specification names `dnf`; `nexa-platform`'s discovery accepts `dnf5` on a machine that
+    /// renamed the binary, and this table is not duplicated for it.
     pub const DNF: ManagerSpec = ManagerSpec {
         id: BackendId::Dnf,
         program: "dnf",
@@ -241,11 +247,12 @@ specs! {
         listing: Listing::SpaceSeparated,
     };
 
-    /// xbps, Void's manager.
+    /// xbps, Void's manager. `xbps-remove` is a separate program from `xbps-install`, which is why
+    /// both are required.
     pub const XBPS: ManagerSpec = ManagerSpec {
         id: BackendId::Xbps,
         program: "xbps-install",
-        required: &["xbps-install", "xbps-query"],
+        required: &["xbps-install", "xbps-remove", "xbps-query"],
         needs_root: true,
         install: Command { program: "xbps-install", args: &["-y"] },
         remove: Command { program: "xbps-remove", args: &["-y"] },
@@ -262,11 +269,11 @@ specs! {
         listing: Listing::SpaceSeparated,
     };
 
-    /// portage, driven through `emerge`.
+    /// portage, driven through `emerge`, with Gentoo's own query tools for listing and checking.
     pub const PORTAGE: ManagerSpec = ManagerSpec {
         id: BackendId::Portage,
         program: "emerge",
-        required: &["emerge", "qlist"],
+        required: &["emerge", "qlist", "qcheck"],
         needs_root: true,
         install: Command { program: "emerge", args: &["--ask=n"] },
         remove: Command { program: "emerge", args: &["--unmerge", "--ask=n"] },
@@ -319,7 +326,43 @@ mod tests {
     }
 
     #[test]
-    fn every_spec_has_a_primary_program_among_its_required_ones() {
+    fn every_program_a_spec_runs_is_declared_required() {
+        // `required` is what `detect` and `health_check` look for. A command whose program is not
+        // listed there would be reported as usable and then fail at spawn time, which is exactly
+        // the failure this table exists to prevent.
+        for spec in ALL {
+            let commands = [
+                ("install", spec.install),
+                ("remove", spec.remove),
+                ("upgrade", spec.upgrade),
+                ("upgrade_all", spec.upgrade_all),
+                ("list_installed", spec.list_installed),
+                ("search", spec.search),
+                ("info", spec.info),
+                ("verify", spec.verify),
+                ("refresh", spec.refresh),
+            ];
+            for (role, command) in commands {
+                assert!(
+                    spec.required.contains(&command.program),
+                    "{}: `{role}` runs `{}`, which is not in `required`",
+                    spec.id,
+                    command.program
+                );
+            }
+            // And the reverse: every required program is used by at least one command, so a typo
+            // in `required` cannot hide a tool that is never needed.
+            for program in spec.required {
+                let used = commands
+                    .iter()
+                    .any(|(_, command)| command.program == *program);
+                assert!(used, "{}: `{program}` is required but never run", spec.id);
+            }
+        }
+    }
+
+    #[test]
+    fn every_spec_names_its_primary_program() {
         for spec in ALL {
             assert!(
                 spec.required.contains(&spec.program),
@@ -327,24 +370,13 @@ mod tests {
                 spec.id,
                 spec.program
             );
-            for command in [
-                spec.install,
-                spec.remove,
-                spec.upgrade,
-                spec.upgrade_all,
-                spec.list_installed,
-                spec.search,
-                spec.info,
-                spec.verify,
-                spec.refresh,
-            ] {
-                assert!(
-                    spec.required.contains(&command.program),
-                    "{}: runs `{}`, which is not in `required`",
-                    spec.id,
-                    command.program
-                );
-            }
+            // The primary program is the one every adapter reports in errors, so it must be the
+            // program a change actually runs.
+            assert_eq!(
+                spec.install.program, spec.program,
+                "{}: install does not run the primary program",
+                spec.id
+            );
         }
     }
 
@@ -445,11 +477,7 @@ mod tests {
     fn every_manager_can_upgrade_everything_without_a_package_list() {
         for spec in ALL {
             assert!(
-                !spec
-                    .upgrade_all
-                    .args
-                    .iter()
-                    .any(|arg| arg.contains('@') && *arg != "@world"),
+                !spec.upgrade_all.args.iter().any(|arg| arg.contains('@') && *arg != "@world"),
                 "{}: upgrade-all looks like it needs a name",
                 spec.id
             );

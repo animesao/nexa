@@ -269,11 +269,11 @@ mod tests {
     #[test]
     fn only_enabled_repositories_are_synced() {
         let declaration = parse(
-            r#"[repositories]
+            r#"enabled_repositories = ["official"]
+
+[repositories]
 official = "https://packages.example.org/nexa/"
 local = "file:///srv/nexa"
-
-enabled_repositories = ["official"]
 "#,
         )
         .unwrap();

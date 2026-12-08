@@ -141,9 +141,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: module-eval
     timeout-minutes: 120
-    # Slow, and needs KVM. Never a default gate: a red VM job on a shared runner teaches people to
-    # ignore it, which is worse than not running it.
-    if: github.event_name == 'workflow_dispatch' && inputs.vm
+    # Slow, and needs KVM. It runs on every change to the module, the VM test or this workflow —
+    # because "the test exists" and "the test has been run" are different claims, and only the
+    # second one is worth making. `workflow_dispatch` can also run it on demand with `vm: true`.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.vm)
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31

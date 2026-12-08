@@ -9,7 +9,12 @@
 //! package manager. The container matrix in `.github/workflows/platforms.yml` is for that, and its
 //! results are what the support table cites.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 mod support;
 

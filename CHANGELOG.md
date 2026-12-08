@@ -38,7 +38,30 @@ list things that are implemented.
     detection, discovery, version and capabilities; plus an apt job that parses real `apt-cache` and
     `dpkg-query` output.
   - `docs/cross-distribution/`: audit, architecture, platform support table, backend API, package
-    formats and variants, security, testing, installation. RFC 011, decisions D-032 … D-040.
+    formats and variants, security, testing, installation, execution. RFC 011, decisions
+    D-032 … D-042.
+
+- **Package execution and backend routing.** `nexa install`, `nexa upgrade` and `nexa remove` now
+  perform a change through the manager that owns the package instead of always going through the
+  Nix transaction engine.
+  - `nexa-router`: `Router::route` turns a manifest's variants plus the machine's facts into a
+    `Route` — backend, identifier, capabilities, privilege, every rejection with a reason.
+  - `nexa-exec`: `plan_for` builds a printable `Plan`; `execute` asks the backend before and after
+    the change and records only what the machine corroborates; `record_outcome`/`record_failure`
+    write the ledger. `Confirmed`, `NotConfirmed`, `Ambiguous` and `Failed` are distinct outcomes
+    and only the first is success (D-041).
+  - `nexa-state`: migration 5 records `backend` and `source` per item, migration 6 adds the
+    `ambiguous` status to both vocabularies. `Ownership::classify` answers who installed a package
+    from the ledger and the listing (D-042).
+  - `nexa-cli`: `--backend` and `--variant` on `install`, `upgrade` and `remove`; `--take-over` on
+    `remove`; `history --show` reports `backend` and `source` per item. A package with only a
+    `[build]` recipe still goes to the transaction engine, unchanged.
+  - `nexa-repository`: `LocalRegistry::manifest_v2`, sharing one digest-verified reader with
+    `manifest`, so a manifest whose only variants are `native`/`flatpak`/`snap` can be read at all.
+  - Tests: 19 execution tests against scripted backends, a ledger round-trip for `ambiguous`,
+    registry tests for the schema-2 reader and for a tampered native manifest, and 9 end-to-end CLI
+    tests against a fake `flatpak` that keeps its own installed list — including the manager that
+    exits zero and installs nothing.
 
 ### Fixed
 

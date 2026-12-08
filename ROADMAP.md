@@ -100,6 +100,27 @@ Only apt is **Supported**; the other native backends are **Partial** because the
 installs a package. `docs/cross-distribution/platform-support.md` says what would upgrade each row,
 and `REPORT.md` records the gaps without softening them.
 
+### Package execution and backend routing (0.3, in progress)
+
+- **`nexa-router`**: the 9-rule selector behind a `Router` that returns a `Route` carrying the
+  backend, the identifier, the required capabilities, the privilege requirement, every rejected
+  variant with its reason, and warnings.
+- **`nexa-exec`**: `plan_for` (a printable, serialisable `Plan`), `execute` (ask the backend before
+  and after, conclude only from a transition), `record_outcome` / `record_failure`. Only a
+  confirmed change is a success (D-041).
+- **`nexa-state`**: `operation_items` carries `backend` and `source` (migration 5) and both
+  vocabularies admit `ambiguous` (migration 6); `Ownership::classify` answers who installed a
+  package from the ledger (D-042).
+- **`nexa-cli`**: `nexa install|upgrade|remove` route a managed package to its manager, print the
+  plan first, refuse without privilege rather than escalating, and record what the backend
+  confirmed; `--backend`, `--variant`, `--take-over`; `history --show` reports backend and source.
+  A package with only a `[build]` recipe keeps going to the transaction engine.
+- **`nexa-repository`**: `manifest_v2`, sharing the verified-bytes reader with `manifest`.
+
+Evidence: 19 execution tests against scripted backends, a ledger round-trip for `ambiguous`, and 9
+end-to-end CLI tests against a fake `flatpak` that keeps its own installed list. No live apt, dnf,
+pacman, Flatpak or snapd install is exercised yet.
+
 ## Phase 9 - Public ecosystem · planned
 `nexa-build` / `nexa-publish`, the official repository and channel contents, the community
 repository policy, submission review tooling, and `infrastructure/{registry,binary-cache,
@@ -121,10 +142,10 @@ Qt/QML GUI on top of the stable library API: browse, install, generations, docto
 4. `nexa system rebuild` remains an operation against the user's own `configuration.nix`; what the
    module adds to `environment.systemPackages` is only what `configuration.nix` asks for.
 5. Delegated targets (per-maintainer signing) are absent: one targets key signs every package.
-6. **Native backends are not reachable from `install`/`remove`.** They are implemented, tested and
-   exposed through `nexa backend`, and variant selection exists in `nexa-resolver` — but no CLI
-   command calls the selector, so a user cannot yet say "install firefox, whichever way this machine
-   supports". This is the largest remaining piece of 0.2.
+6. **One package per command on the native path.** `nexa install --backend apt firefox` works, but a
+   plan spanning several backends is refused by design (`Plan::single_backend`), and `nexa remove`
+   takes one native package at a time; removing several in one command still goes through the
+   profile engine.
 7. **No native backend installs a package in CI.** The eight-distribution matrix is read-only by
    design, which is why five distributions are `partial` rather than `supported`.
 8. **Flatpak, Snap and AppImage are tested against fakes**, not against a live Flatpak, snapd or a

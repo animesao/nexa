@@ -571,3 +571,42 @@ install-and-undo on every distribution.
 earned it.
 **Consequences.** `docs/cross-distribution/platform-support.md` and `nexa backend info --json`'s
 `status` field state the same thing, and the document says what would upgrade each row.
+
+## D-041 - A change is confirmed by re-asking the manager, before and after
+
+**Decision.** `nexa_exec::execute` asks the backend what it has immediately before the change and
+again immediately after. Only a transition counts as confirmation: nothing → present for an install,
+present → nothing for a removal. A manager that exits zero and leaves the machine as it was is
+`NotConfirmed`, not success. A manager that exits non-zero but whose change is visible is
+`Ambiguous`, not failure.
+**Problem.** Package managers exit zero on "already the newest version" and on "nothing to do",
+and they print prose rather than structured results. Treating an exit code as an outcome produces a
+ledger that claims installs that never happened, which is the failure the brief names explicitly.
+**Options.** (a) trust the exit code; (b) ask once, after the change; (c) ask before and after.
+**Chosen.** (c).
+**Rationale.** (b) cannot distinguish "it appeared because of this run" from "it was already
+there", and an install of an already-present package would be recorded as a fresh install —
+inventing an event in the audit trail. (a) records the manager's opinion as fact.
+**Consequences.** Two extra listing calls per change (one before, one after, one per step). A
+manager that cannot be asked at all yields `ambiguous`, never `succeeded`. `ambiguous` exists as a
+value in both the operation and the item vocabularies (migration 6) and is what `nexa history`
+shows for an outcome the machine did not corroborate.
+
+## D-042 - Ownership comes from the ledger, and `--take-over` is the only way past it
+
+**Decision.** `nexa remove` may remove a package silently only when a *succeeded, non-dry-run*
+install operation recorded that same identifier through that same backend. Everything else is
+`external`, `previously-installed-now-absent` or `unknown`, and each is refused with its own
+sentence until the user passes `--take-over`.
+**Problem.** A package manager cannot say who asked for a package. Removing something the user
+installed with their own tools undoes a decision Nexa did not make, and guessing from installation
+time or origin would be a guess presented as a fact.
+**Options.** (a) remove anything the manager lists; (b) remove only Nexa packages and never allow
+otherwise; (c) classify from the ledger and require an explicit flag for the rest.
+**Chosen.** (c).
+**Rationale.** (a) is destructive and silent; (b) leaves a user who removed a package behind Nexa's
+back with no way to clean up. An explicit flag is a decision the user makes, once, with the reason
+in front of them.
+**Consequences.** The ledger is now load-bearing: `operation_items` carries `backend` and `source`
+(migration 5), and a row without a backend (written before that migration) can never establish
+ownership. Refusals are recorded, so `nexa history` shows what was refused and why.

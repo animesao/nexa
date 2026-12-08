@@ -58,13 +58,24 @@ jobs:
           nix_path: nixpkgs=channel:nixos-24.11
       - name: every file parses
         run: |
-          set -euo pipefail
+          set -o pipefail
           # Tests and the example configuration are parsed too; only the example is exempt from
           # being imported, because it names a path that exists only on a configured machine.
+          # Every error is logged and annotated: a parse failure that only says "exit code 1" is
+          # the reason this job took three attempts to become useful.
+          : > /tmp/parse.log
+          failed=0
           for file in $(find nix -name '*.nix'); do
-            echo "parsing $file"
-            nix-instantiate --parse "$file" > /dev/null
+            echo "parsing $file" | tee -a /tmp/parse.log
+            if ! nix-instantiate --parse "$file" > /dev/null 2>> /tmp/parse.log; then
+              echo "FAILED $file" | tee -a /tmp/parse.log
+              failed=1
+            fi
           done
+          if [ "$failed" != "0" ]; then
+            bash .github/scripts/annotate.sh /tmp/parse.log "nix syntax"
+            exit 1
+          fi
       - name: the module is a NixOS module, not a script
         run: |
           # A NixOS module is a function of `{ config, lib, pkgs, ... }`; `--parse` above proves

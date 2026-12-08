@@ -237,9 +237,14 @@ says which backends can search, and `search()` already refuses without `PackageS
 distinguishable states across backends, doctor showing open operations, `backend forget` keeping
 its meaning, no timeout-based auto-deletion, and no automatic repeat of irreversible operations.
 Today `Context::recover_interrupted` closes a `running` row on *every* invocation, which is right
-(promptly, without a timeout), but it marks it `recovered` without reconciling against the
-backend, and it does not distinguish "the manager finished before the crash" from "it did not
-start".
+(promptly, without a timeout), but it marked it `recovered` without reconciling against the
+backend, and did not distinguish "the manager finished before the crash" from "it did not start".
+
+**Partly resolved.** `native::reconcile_recovered` now asks the backend, once per backend, for every
+interrupted *native* install or removal, and closes the row with what it finds: `succeeded` /
+`failed` / `ambiguous`, with `recovered` kept only where the backend could not be asked. Two tests
+cover the two cases that used to be indistinguishable. Still open: Nix operations, which are left to
+`nexa verify`; the six-state `verify`; and `doctor` showing open operations.
 
 ### Phase 6 — update vs upgrade
 

@@ -51,7 +51,7 @@ backend = "{backend}"
 
 [metadata]
 maintainer = "Nexa CI"
-categories = ["test"]
+categories = ["system"]
 """
 
 

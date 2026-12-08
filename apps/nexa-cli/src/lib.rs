@@ -139,6 +139,15 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             variant,
         } => {
             let choice = native::Choice { backend, variant };
+            if package.is_none() && !choice.is_free() {
+                // `nexa upgrade --backend apt` with nothing to upgrade names no package, so the
+                // flag would silently apply to the whole profile through a backend it does not
+                // name. Refusing keeps "which backend" a question with an answer.
+                anyhow::bail!(
+                    "`nexa upgrade --backend/--variant` needs a package id; without one the \
+                     profile is upgraded as a whole"
+                );
+            }
             match package.as_deref() {
                 Some(id) if !choice.is_free() => {
                     let report = platform_report();

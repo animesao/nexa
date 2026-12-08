@@ -132,6 +132,9 @@ pub enum IdentifierError {
          `pacman:firefox`, ... because a name means nothing without the manager that resolves it"
     )]
     NativeWithoutBackend(String),
+    /// A non-native identifier named a manager.
+    #[error("`{0}` is not a native package, so `{1}` has nothing to resolve it; write `{0}`")]
+    ForeignManager(String, String),
 }
 
 /// A package's identity *and* its provenance, in one string: `nixpkgs:firefox`, `aur:yay`,
@@ -141,13 +144,17 @@ pub enum IdentifierError {
 /// `String` name is what let the ledger compare `hello` with `nexa-live-test` in an earlier
 /// milestone; a [`PackageIdentifier`] always knows where the name came from, so "is this the same
 /// package?" has an answer that does not depend on spelling.
+///
+/// A native package additionally carries the manager that resolves the name, because `firefox`
+/// means three different packages to apt, dnf and pacman. Which *catalogue* serves a `nexa:`
+/// package is a separate question, answered by configuration and `--repo`, so it is not part of
+/// the text: two catalogues both serve `nexa:foo`, and priority decides between them.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct PackageIdentifier {
     kind: SourceKind,
-    /// For `native`, the manager (`apt`, `pacman`, ...). For a repository-backed kind, the
-    /// repository id when one is known (`nexa-official`, `community`).
-    provider: Option<String>,
+    /// For `native`, the manager. `None` for every other kind.
+    manager: Option<String>,
     name: String,
 }
 
@@ -155,11 +162,11 @@ impl PackageIdentifier {
     /// Build one, validating both halves.
     ///
     /// # Errors
-    /// [`IdentifierError`] when the kind and the provider disagree, or the name cannot be a package
+    /// [`IdentifierError`] when the kind and the manager disagree, or the name cannot be a package
     /// name in any source.
     pub fn new(
         kind: SourceKind,
-        provider: Option<impl Into<String>>,
+        manager: Option<impl Into<String>>,
         name: impl Into<String>,
     ) -> Result<Self, IdentifierError> {
         let name = name.into();
@@ -172,15 +179,20 @@ impl PackageIdentifier {
         {
             return Err(IdentifierError::BadName(name, bad));
         }
-        let provider = provider.map(Into::into);
-        // A native name is only meaningful next to the manager that resolves it. Without one, this
-        // is a `native:firefox` that two distributions spell differently and behave differently on.
-        if kind == SourceKind::Native && provider.as_deref().is_none_or(str::is_empty) {
-            return Err(IdentifierError::NativeWithoutBackend(name));
+        let manager = manager.map(Into::into).filter(|m| !m.is_empty());
+        match (kind, manager.as_deref()) {
+            // A native name is only meaningful next to the manager that resolves it. Without one,
+            // this is a `firefox` that two distributions spell and behave differently on.
+            (SourceKind::Native, None) => return Err(IdentifierError::NativeWithoutBackend(name)),
+            (SourceKind::Native, Some(_)) => {}
+            // A manager is only meaningful for native packages: `aur:foo` already says who builds
+            // it, and a second qualifier would only allow two spellings of one package.
+            (_, Some(other)) => return Err(IdentifierError::ForeignManager(name, other)),
+            (_, None) => {}
         }
         Ok(Self {
             kind,
-            provider,
+            manager,
             name,
         })
     }
@@ -196,7 +208,7 @@ impl PackageIdentifier {
         Self::new(SourceKind::Native, Some(manager), name)
     }
 
-    /// A package from a source that needs no provider: `nixpkgs:firefox`, `aur:yay`.
+    /// A package from a source that needs no manager: `nixpkgs:firefox`, `aur:yay`.
     ///
     /// # Errors
     /// When the name is unusable.
@@ -210,10 +222,10 @@ impl PackageIdentifier {
         self.kind
     }
 
-    /// The provider, when this kind has one.
+    /// The manager, when this is a native package.
     #[must_use]
-    pub fn provider(&self) -> Option<&str> {
-        self.provider.as_deref()
+    pub fn manager(&self) -> Option<&str> {
+        self.manager.as_deref()
     }
 
     /// The name *in the source's own vocabulary*.
@@ -225,36 +237,35 @@ impl PackageIdentifier {
     /// The prefix part: `apt` for `apt:firefox`, `nixpkgs` for `nixpkgs:firefox`.
     #[must_use]
     pub fn prefix(&self) -> &str {
-        self.provider
-            .as_deref()
-            .unwrap_or_else(|| self.kind.as_str())
+        self.manager.as_deref().unwrap_or_else(|| self.kind.as_str())
     }
 
     /// Whether this identifier is addressed to a given source.
     ///
-    /// For `native` this compares the manager; for everything else the kind, with an explicit
-    /// provider (a repository id) required to match when both sides have one.
+    /// A native name only belongs to the manager it names; every other kind belongs to its source
+    /// kind, so a `nixpkgs:` name is never offered to pacman.
     #[must_use]
-    pub fn is_served_by(&self, kind: SourceKind, provider: Option<&str>) -> bool {
+    pub fn is_served_by(&self, kind: SourceKind, manager: Option<&str>) -> bool {
         if self.kind != kind {
             return false;
         }
-        match (self.provider.as_deref(), provider) {
-            (Some(mine), Some(theirs)) => mine == theirs,
-            // A package that names a provider is not served by a source that names none, and the
-            // reverse is true as well except for `native`, where the manager *is* the provider.
-            (Some(_), None) => kind == SourceKind::Native,
-            (None, _) => true,
+        match kind {
+            SourceKind::Native => self.manager.as_deref() == manager,
+            _ => true,
         }
     }
 
-    /// The same package, from a different source. Used by the explicit source switch, never
-    /// automatically.
+    /// The same name, from a different source. Used by the explicit source switch, never
+    /// automatically: nothing in Nexa turns `nixpkgs:firefox` into `pacman:firefox` on its own.
     #[must_use]
-    pub fn with_source(&self, kind: SourceKind, provider: Option<&str>) -> Self {
+    pub fn with_source(&self, kind: SourceKind, manager: Option<&str>) -> Self {
         Self {
             kind,
-            provider: provider.map(str::to_string),
+            manager: if kind == SourceKind::Native {
+                manager.map(str::to_string)
+            } else {
+                None
+            },
             name: self.name.clone(),
         }
     }
@@ -274,30 +285,30 @@ impl FromStr for PackageIdentifier {
         let Some((prefix, name)) = raw.split_once(':') else {
             return Err(IdentifierError::NoPrefix(raw.to_string()));
         };
-        if name.is_empty() {
-            return Err(IdentifierError::EmptyName(raw.to_string()));
+        let lowered = prefix.trim().to_ascii_lowercase();
+        // A distribution manager's name is its own: `apt:firefox` knows apt resolves `firefox`.
+        if DOWNSTREAM_MANAGERS.contains(&lowered.as_str()) {
+            return Self::native(lowered, name);
         }
-        // `github:owner/repo` is one source with a two-part name; `nexa-official:foo` is a provider.
-        // The distinction is made by what the prefix *is*, never by guessing from the name.
-        match prefix.to_ascii_lowercase().as_str() {
-            "apt" | "dnf" | "pacman" | "zypper" | "apk" | "xbps" | "portage" => {
-                Self::native(prefix.to_ascii_lowercase(), name)
+        // `native:` names no manager, so it names nothing. Refused rather than guessed.
+        if lowered == "native" {
+            return Err(IdentifierError::NativeWithoutBackend(name.to_string()));
+        }
+        for kind in SourceKind::ALL {
+            if kind.as_str() == lowered && *kind != SourceKind::Native {
+                return Self::simple(*kind, name);
             }
-            "nixpkgs" => Self::simple(SourceKind::Nixpkgs, name),
-            "nix" => Self::simple(SourceKind::Nix, name),
-            "aur" => Self::simple(SourceKind::Aur, name),
-            "github" => Self::simple(SourceKind::Github, name),
-            "flatpak" => Self::simple(SourceKind::Flatpak, name),
-            "snap" => Self::simple(SourceKind::Snap, name),
-            "appimage" => Self::simple(SourceKind::AppImage, name),
-            "portable" => Self::simple(SourceKind::Portable, name),
-            // `nexa:com.example.supereditor` is the brief's spelling; `nexa-official:foo` and
-            // `some-community:foo` are a specific catalogue. Both are the `nexa` kind.
-            "nexa" => Self::simple(SourceKind::Nexa, name),
-            other => Self::new(SourceKind::Nexa, Some(other), name),
         }
+        // Not a prefix Nexa knows. Refusing is the only safe answer: treating an unknown prefix as
+        // a catalogue id would turn a typo (`pacmn:firefox`) into a silent search elsewhere.
+        Err(IdentifierError::UnknownSource(lowered))
     }
 }
+
+/// The managers a native identifier may name.
+const DOWNSTREAM_MANAGERS: &[&str] = &[
+    "apt", "dnf", "pacman", "zypper", "apk", "xbps", "portage",
+];
 
 impl TryFrom<String> for PackageIdentifier {
     type Error = IdentifierError;
@@ -349,11 +360,12 @@ mod tests {
                 None,
                 "owner/repository",
             ),
+            ("portable:ripgrep", SourceKind::Portable, None, "ripgrep"),
         ];
-        for (text, kind, provider, name) in cases {
+        for (text, kind, manager, name) in cases {
             let id: PackageIdentifier = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
             assert_eq!(id.kind(), kind, "{text}");
-            assert_eq!(id.provider(), provider, "{text}");
+            assert_eq!(id.manager(), manager, "{text}");
             assert_eq!(id.name(), name, "{text}");
             assert_eq!(id.to_string(), text, "{text} round-trips");
         }
@@ -373,16 +385,28 @@ mod tests {
 
     #[test]
     fn a_native_name_without_its_manager_is_refused() {
-        // The mistake the ledger made once: `hello` is apt's `hello`, and nothing else.
+        // `native:` names no manager, so the name means nothing. Both spellings of the mistake
+        // have to fail, and neither may quietly become a catalogue called "native".
         let error = "native:hello".parse::<PackageIdentifier>().unwrap_err();
         assert!(
-            matches!(error, IdentifierError::UnknownSource(_)),
+            matches!(error, IdentifierError::NativeWithoutBackend(_)),
             "{error}"
         );
-        assert!(
-            IdentifierError::NativeWithoutBackend("hello".into())
-                .to_string()
-                .contains("apt:firefox")
+        assert!(error.to_string().contains("apt:firefox"), "{error}");
+        // An unknown prefix is refused rather than guessed at: `pacmn:firefox` is a typo, not a
+        // request to search every catalogue.
+        let typo = "pacmn:firefox".parse::<PackageIdentifier>().unwrap_err();
+        assert!(matches!(typo, IdentifierError::UnknownSource(_)), "{typo}");
+    }
+
+    #[test]
+    fn a_non_native_identifier_cannot_name_a_manager() {
+        // `aur:yay` already says who builds it; a second qualifier would allow two spellings of
+        // one package, and two spellings is how deduplication goes wrong.
+        let error = PackageIdentifier::new(SourceKind::Aur, Some("pacman"), "yay").unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "`yay` is not a native package, so `pacman` has nothing to resolve it; write `yay`"
         );
     }
 
@@ -403,14 +427,22 @@ mod tests {
     }
 
     #[test]
-    fn a_repository_identifier_matches_only_its_own_repository() {
-        let official: PackageIdentifier = "nexa-official:supereditor".parse().unwrap();
-        assert!(official.is_served_by(SourceKind::Nexa, Some("nexa-official")));
-        assert!(!official.is_served_by(SourceKind::Nexa, Some("community")));
-        // A source that names no provider still serves an unqualified `nexa:` package.
-        let unqualified: PackageIdentifier = "nexa:supereditor".parse().unwrap();
-        assert!(unqualified.is_served_by(SourceKind::Nexa, None));
-        assert!(unqualified.is_served_by(SourceKind::Nexa, Some("community")));
+    fn a_catalogue_name_is_served_by_any_catalogue_in_priority_order() {
+        // Which catalogue serves `nexa:supereditor` is a configuration question, not part of the
+        // identity, so both the official and a community catalogue may offer it and priority picks.
+        let qualified: PackageIdentifier = "nexa:supereditor".parse().unwrap();
+        assert!(qualified.is_served_by(SourceKind::Nexa, None));
+        assert!(qualified.is_served_by(SourceKind::Nexa, Some("nexa-official")));
+        assert!(qualified.is_served_by(SourceKind::Nexa, Some("community")));
+        assert!(!qualified.is_served_by(SourceKind::Nixpkgs, None));
+    }
+
+    #[test]
+    fn a_native_name_belongs_to_one_manager_only() {
+        let apt: PackageIdentifier = "apt:firefox".parse().unwrap();
+        assert!(apt.is_served_by(SourceKind::Native, Some("apt")));
+        assert!(!apt.is_served_by(SourceKind::Native, Some("dnf")));
+        assert!(!apt.is_served_by(SourceKind::Native, None));
     }
 
     #[test]

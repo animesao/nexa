@@ -113,6 +113,12 @@ pub struct SourceDescriptor {
     pub capabilities: SourceCapabilities,
     /// Its trust level, before any per-repository refinement.
     pub trust: TrustLevel,
+    /// The distribution manager this source speaks for, for a native source only (`apt`, `pacman`).
+    ///
+    /// This is what makes `apt:firefox` reach the apt source and nothing else. For every other
+    /// kind it is `None`: an AUR source is not pacman even though pacman installs what it builds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manager: Option<String>,
     /// Whether the user has it enabled.
     pub enabled: bool,
 }
@@ -135,8 +141,16 @@ impl SourceDescriptor {
             transport,
             capabilities,
             trust,
+            manager: None,
             enabled: true,
         }
+    }
+
+    /// Mark this source as the one that speaks for a distribution manager.
+    #[must_use]
+    pub fn for_manager(mut self, manager: impl Into<String>) -> Self {
+        self.manager = Some(manager.into());
+        self
     }
 }
 
@@ -250,18 +264,21 @@ impl ArtifactFormat {
     #[must_use]
     pub fn from_file_name(name: &str) -> Option<Self> {
         let lowered = name.to_ascii_lowercase();
+        // Longest suffix first. `.pkg.tar.zst` is a pacman package, and reading it as `.tar.zst`
+        // would unpack an archive whose `.PKGINFO` and install script Nexa would then ignore -
+        // the same class of mistake as installing a `.deb` by unpacking it.
         let ordered = [
+            (".pkg.tar.zst", Self::Pacman),
             (".appimage", Self::AppImage),
             (".tar.gz", Self::TarGz),
-            (".tgz", Self::TarGz),
             (".tar.xz", Self::TarXz),
-            (".txz", Self::TarXz),
             (".tar.zst", Self::TarZst),
+            (".tgz", Self::TarGz),
+            (".txz", Self::TarXz),
             (".tzst", Self::TarZst),
             (".zip", Self::Zip),
             (".deb", Self::Deb),
             (".rpm", Self::Rpm),
-            (".pkg.tar.zst", Self::Pacman),
         ];
         for (suffix, format) in ordered {
             if lowered.ends_with(suffix) {

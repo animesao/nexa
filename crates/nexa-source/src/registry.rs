@@ -79,15 +79,17 @@ impl Registry {
     /// The sources that could serve this identifier, in priority order.
     ///
     /// Identifier-driven rather than name-driven: a `github:` id is never matched against a
-    /// catalogue that happens to contain a package of the same name.
+    /// catalogue that happens to contain a package of the same name. A native name reaches only
+    /// the manager it names; a catalogue name reaches every configured catalogue, and priority
+    /// decides which one answers first.
     #[must_use]
     pub fn serving(&self, id: &PackageIdentifier) -> Vec<&dyn Adapter> {
         self.entries
             .iter()
             .filter(|entry| {
                 let descriptor = entry.adapter.descriptor();
-                id.is_served_by(descriptor.kind, Some(descriptor.id.as_str()))
-                    || id.is_served_by(descriptor.kind, None)
+                let manager = descriptor.manager.as_deref();
+                id.is_served_by(descriptor.kind, manager)
             })
             .map(|entry| entry.adapter.as_ref())
             .collect()
@@ -171,17 +173,18 @@ mod tests {
 
     impl Stub {
         fn new(id: &str, kind: SourceKind, caps: &[SourceCapability], usable: bool) -> Self {
-            Self {
-                descriptor: SourceDescriptor::new(
-                    id,
-                    id,
-                    kind,
-                    Transport::Local,
-                    SourceCapabilities::from_iter_caps(caps.iter().copied()),
-                    TrustLevel::UserTrusted,
-                ),
-                usable,
+            let mut descriptor = SourceDescriptor::new(
+                id,
+                id,
+                kind,
+                Transport::Local,
+                SourceCapabilities::from_iter_caps(caps.iter().copied()),
+                TrustLevel::UserTrusted,
+            );
+            if kind == SourceKind::Native {
+                descriptor = descriptor.for_manager(id);
             }
+            Self { descriptor, usable }
         }
     }
 
@@ -288,6 +291,36 @@ mod tests {
         assert_eq!(ids, ["apt", "nixpkgs", "aur"]);
         // Nothing claims refresh here, so the list is empty rather than the whole registry.
         assert!(registry.supporting(SourceCapability::Refresh).is_empty());
+    }
+
+    #[test]
+    fn a_native_name_reaches_only_the_manager_it_names() {
+        // Two native sources on one machine is the ordinary case (apt and a snap or flatpak
+        // source); asking for `apt:firefox` must not ask dnf's namesake or a catalogue's.
+        let mut registry = registry();
+        registry.register(
+            Box::new(Stub::new(
+                "dnf",
+                SourceKind::Native,
+                &[SourceCapability::Search],
+                true,
+            )),
+            20,
+        );
+        let apt: PackageIdentifier = "apt:firefox".parse().unwrap();
+        let ids: Vec<&str> = registry
+            .serving(&apt)
+            .iter()
+            .map(|adapter| adapter.descriptor().id.as_str())
+            .collect();
+        assert_eq!(ids, ["apt"]);
+        let dnf: PackageIdentifier = "dnf:firefox".parse().unwrap();
+        let ids: Vec<&str> = registry
+            .serving(&dnf)
+            .iter()
+            .map(|adapter| adapter.descriptor().id.as_str())
+            .collect();
+        assert_eq!(ids, ["dnf"]);
     }
 
     #[test]

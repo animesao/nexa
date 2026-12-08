@@ -321,7 +321,10 @@ impl GithubSource {
             .as_ref()
             .ok_or_else(|| SourceError::NotFound {
                 origin: "github".into(),
-                id: format!("{} (no asset in this release fits this machine)", candidate.id),
+                id: format!(
+                    "{} (no asset in this release fits this machine)",
+                    candidate.id
+                ),
             })?;
         let url = Url::parse(&artifact.url).map_err(|error| SourceError::Invalid {
             origin: "github".into(),
@@ -330,7 +333,11 @@ impl GithubSource {
         // A download of a *binary* needs the token too when the repository is private, and a
         // `browser_download_url` redirects to an object store; the fetcher's redirect policy keeps
         // that on the same origin family and the token header is only sent on this first hop.
-        let response = self.fetcher.get(&url, None).await.map_err(|error| classify(&url, error))?;
+        let response = self
+            .fetcher
+            .get(&url, None)
+            .await
+            .map_err(|error| classify(&url, error))?;
         nexa_source::verify_bytes("github", response.body, artifact.sha256.as_deref())
     }
 

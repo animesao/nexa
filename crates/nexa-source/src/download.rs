@@ -70,7 +70,9 @@ pub fn verify_bytes(
         if !digest_eq(expected, &actual) {
             return Err(SourceError::Invalid {
                 origin: origin.to_string(),
-                detail: format!("the downloaded artifact is not what was published: expected {expected}, got {actual}"),
+                detail: format!(
+                    "the downloaded artifact is not what was published: expected {expected}, got {actual}"
+                ),
             });
         }
     }
@@ -138,7 +140,10 @@ mod tests {
     #[test]
     fn no_published_digest_is_not_verified() {
         let downloaded = verify_bytes("test", b"anything".to_vec(), None).unwrap();
-        assert!(!downloaded.verified(), "nothing was checked, so nothing is proven");
+        assert!(
+            !downloaded.verified(),
+            "nothing was checked, so nothing is proven"
+        );
         assert_eq!(downloaded.expected, None);
     }
 

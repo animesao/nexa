@@ -58,10 +58,18 @@ list things that are implemented.
     `[build]` recipe still goes to the transaction engine, unchanged.
   - `nexa-repository`: `LocalRegistry::manifest_v2`, sharing one digest-verified reader with
     `manifest`, so a manifest whose only variants are `native`/`flatpak`/`snap` can be read at all.
+  - `nexa list` reports packages installed through a manager alongside the profile, each with the
+    backend that owns it, and drops one after a confirmed removal.
   - Tests: 19 execution tests against scripted backends, a ledger round-trip for `ambiguous`,
-    registry tests for the schema-2 reader and for a tampered native manifest, and 9 end-to-end CLI
+    registry tests for the schema-2 reader and for a tampered native manifest, and 12 end-to-end CLI
     tests against a fake `flatpak` that keeps its own installed list — including the manager that
     exits zero and installs nothing.
+
+### Changed
+
+- `rollback` is no longer advertised for dnf and zypper. Both have an undo of their own, but
+  `SystemBackend` has no rollback method, so `nexa backend info --json` was promising something no
+  code path could perform (D-043).
 
 ### Fixed
 
@@ -75,7 +83,10 @@ list things that are implemented.
   `128.0-1.1` was being reported as an architecture because it contains a hyphen.
 - The selector names every missing capability rather than only the first.
 - Integration-test fakes are installed by rename, eliminating an `ETXTBSY` flake.
+- `ETXTBSY` from a tool another process was writing at exec time is retried in the apps backend, as
+  it already was in the native engine, rather than reported as a broken tool.
 
+## 0.1.0
 
 - Rust 2024 workspace with a pinned toolchain, workspace lints (`unsafe_code` forbidden) and a
   CI gate running `fmt`, `check`, `test` and `clippy` with `-D warnings`.

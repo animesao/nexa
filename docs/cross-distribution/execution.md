@@ -76,6 +76,17 @@ the ledger says Nexa installed through *that* backend under *that* identifier.
 The verdict is written to the ledger when the removal is refused, so `nexa history` shows the
 attempt and the reason rather than a gap.
 
+## What `nexa list` shows
+
+`nexa list` answers "what does Nexa manage here", from two sources: the Nix profile (asked directly,
+because it is the truth about itself) and the ledger (succeeded native installs, minus confirmed
+removals). Each row names the backend that owns it, because a row that does not say which manager
+installed a package cannot be acted on.
+
+A package a manager installed outside Nexa is deliberately **not** listed. That is the difference
+between what Nexa manages and what is on the machine; the second question belongs to the manager's
+own tools and to `nexa backend info`.
+
 ## Flags
 
 | Flag | Where | Meaning |

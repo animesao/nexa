@@ -31,7 +31,9 @@ as it is.
 | `nexa-exec` (new) | complete, 19 tests | `plan_for` → `Plan` (printable, serialisable, with `explain()` and `single_backend()`); `execute` (asks the backend before and after, concludes from the transition); `record_outcome` / `record_failure`; `OutcomeStatus::{Confirmed, NotConfirmed, Ambiguous, Failed, Planned}`. |
 | `nexa-state` (extended) | migrations 5 and 6, tests | `operation_items` gained `backend` and `source`; both status vocabularies admit `ambiguous`; `Ownership::{InstalledByNexa, External, PreviouslyInstalledNowAbsent, Unknown}`, `classify` and `classify_one`. |
 | `nexa-repository` (extended) | 3 new tests | `manifest_v2`, sharing one digest-verified reader with `manifest`. |
-| `nexa-cli` (extended) | 9 new end-to-end tests | `native.rs`: route → plan → print → privilege → execute → record; `--backend`, `--variant`, `--take-over`; `history --show` reports `backend`, `source`, `dry_run`. |
+| `nexa-cli` (extended) | 12 new end-to-end tests | `native.rs`: route → plan → print → privilege → execute → record, for install, upgrade and remove; `--backend`, `--variant`, `--take-over`; `history --show` reports `backend`, `source`, `dry_run`; `list` reports native installs. |
+| `nexa-backend-native` (corrected) | capability table + tests | `rollback` withdrawn from dnf and zypper: no code path could drive one (D-043). |
+| `nexa-backend-apps` (fixed) | exec retry | `ETXTBSY` is retried instead of being reported as a broken tool. |
 
 ## 3. The rule the work is built around
 
@@ -78,8 +80,10 @@ installed by the user with `flatpak` is refused and recorded as refused.
   second install of an already-present package, a Nix-only package still going to the profile, a
   `--backend` flag on a Nix-only package being refused, and a backend flag naming a manager this
   machine does not have.
-- `Platforms` — the eight-distribution read-only matrix and the apt output-parsing job, unchanged and
-  green.
+- `cargo test -p nexa-cli --test native` also covers `nexa list` showing a native install with its
+  backend and dropping it after a confirmed removal, and an upgrade recorded as an upgrade.
+- `Platforms` — the eight-distribution read-only matrix and the apt output-parsing job, all green:
+  no manager claims `rollback` any more (D-043).
 
 ## 6. What is still not covered
 

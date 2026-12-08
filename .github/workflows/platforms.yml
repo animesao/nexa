@@ -161,17 +161,21 @@ jobs:
             backend: apt
             package: hello
             foreign: hello
-            # Non-interactive, or a container with no tty answers a debconf question with an error
-            # rather than a default.
-            prepare: apt-get update -qq; export DEBIAN_FRONTEND=noninteractive
+            # python3 is not in debian:12/ubuntu:24.04, and the assertions are Python; without it
+            # the container exits 127 before it has checked anything. Non-interactive, or a
+            # container with no tty answers a debconf question with an error rather than a default.
+            prepare: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3
+            env: DEBIAN_FRONTEND=noninteractive
           - distro: ubuntu-24.04
             image: ubuntu:24.04
             backend: apt
             package: hello
             foreign: hello
-            # Non-interactive, or a container with no tty answers a debconf question with an error
-            # rather than a default.
-            prepare: apt-get update -qq; export DEBIAN_FRONTEND=noninteractive
+            # python3 is not in debian:12/ubuntu:24.04, and the assertions are Python; without it
+            # the container exits 127 before it has checked anything. Non-interactive, or a
+            # container with no tty answers a debconf question with an error rather than a default.
+            prepare: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3
+            env: DEBIAN_FRONTEND=noninteractive
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -221,6 +225,7 @@ jobs:
             --volume "$PWD/target/x86_64-unknown-linux-musl/debug/nexa:/usr/local/bin/nexa:ro" \
             --volume "$PWD/live:/live:ro" \
             --volume "$PWD/.github/scripts/live-lifecycle-assert.py:/usr/local/bin/live-assert.py:ro" \
+            -e DEBIAN_FRONTEND=noninteractive \
             "${{ matrix.image }}" \
             sh -ec '${{ matrix.prepare }}
                     set -x
@@ -232,10 +237,16 @@ jobs:
                     python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} pre
                     python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} install
                     python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.package }} remove
-                    python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.foreign }} foreign'
-          2>&1 | tee /tmp/live.log || status=$?
+                    python3 /usr/local/bin/live-assert.py ${{ matrix.backend }} nexa-live-test ${{ matrix.foreign }} foreign' \
+            2>&1 | tee /tmp/live.log
+          status=${PIPESTATUS[0]}
+          # Annotate every line of the failure, because the job log is not always reachable and a
+          # red job with no reason is worse than no job.
+          if [ "$status" -ne 0 ]; then
+            tail -n 100 /tmp/live.log | while IFS= read -r line; do printf '::error::%s\n' "$line"; done
+          fi
           tail -n 120 /tmp/live.log
-          exit "${status:-0}"
+          exit "$status"
       - name: annotate the live run
         if: failure()
         run: bash .github/scripts/annotate.sh /tmp/live.log "live ${{ matrix.distro }}"

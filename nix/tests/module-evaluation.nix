@@ -525,6 +525,21 @@ let
 
   failed = lib.filterAttrs (_: result: !result.passed) results;
   report = builtins.toJSON results;
+
+  # One derivation per failing case, so `nix-build -A case-<name>` prints *that* case's evaluation
+  # trace. The JSON report says which case failed and why in one line; the trace is what says which
+  # option or attribute raised it, and a grader that only ever prints a JSON line is a grader
+  # nobody can debug.
+  failingCaseDerivations = lib.mapAttrs' (
+    name: _:
+    lib.nameValuePair "case-${name}" (
+      pkgs.runCommand "nexa-case-${name}" { } ''
+        echo "case ${name} failed" >&2
+        echo '${lib.escapeShellArg (builtins.toJSON results.${name})}' >&2
+        exit 1
+      ''
+    )
+  ) failed;
 in
 {
   # A derivation that succeeds only if every case passed.
@@ -535,6 +550,7 @@ in
     cp "$reportPath" "$out"
     if [ '${builtins.toJSON (lib.length (lib.attrNames failed))}' != "0" ]; then
       echo "failed module evaluation cases: ${builtins.toJSON (lib.attrNames failed)}" >&2
+      echo "each one has its own trace: nix-build nix/tests/module-evaluation.nix -A cases" >&2
       cat "$out" >&2
       exit 1
     fi
@@ -542,4 +558,11 @@ in
 
   # The raw verdicts, for `nix-build -A results --json`.
   inherit results;
+
+  # `nix-build -A cases` evaluates the failing cases again, each in its own derivation, so the
+  # evaluation trace that says *which* attribute threw is in the log instead of being swallowed by
+  # the `tryEval` that produced the one-line verdict.
+  cases = failingCaseDerivations;
+
+
 }

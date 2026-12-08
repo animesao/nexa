@@ -111,6 +111,15 @@ jobs:
       - name: annotate module evaluation
         if: failure()
         run: bash .github/scripts/annotate.sh /tmp/module-eval.log "module evaluation"
+      - name: show the trace of each failing case
+        if: failure()
+        run: |
+          set -o pipefail
+          # `-A cases` evaluates every failing case again, one derivation each, so the trace that
+          # names the offending attribute lands in the log instead of only a one-line verdict.
+          nix-build nix/tests/module-evaluation.nix -A cases --arg nixpkgs '<nixpkgs>' \
+            --no-out-link --keep-going 2>&1 | tail -n 200 | tee /tmp/cases.log || true
+          bash .github/scripts/annotate.sh /tmp/cases.log "failing case trace"
 
   vm-test:
     name: nixos VM test

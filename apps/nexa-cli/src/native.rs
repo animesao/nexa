@@ -22,7 +22,7 @@
 use anyhow::{Context as _, Result, bail};
 use nexa_backend::{ProgressEvent, ProgressSink, SystemBackend};
 use nexa_exec::{Outcome, Plan, plan_for, record_failure, record_outcome};
-use nexa_manifest::{Manifest, ManifestV2, SourceKindV2};
+use nexa_manifest::{ManifestV2, SourceKindV2};
 use nexa_platform::{BackendId, PlatformReport};
 use nexa_router::{Operation, Override, Request, Route, Router, Strictness};
 use nexa_state::Ownership;
@@ -70,10 +70,9 @@ pub struct Intent {
 
 /// The verification-checked, variants-aware manifest for `id`.
 ///
-/// Two reads of one file, for two different jobs: `LocalRegistry::manifest` verifies the digest
-/// against the index and applies the schema-1 rules, and `Manifest::read_v2` produces the view the
-/// router needs — where a schema-1 document gains its implicit `nexa` variant instead of being a
-/// special case in every caller.
+/// The schema-2 view is what the router needs: a schema-1 document gains its implicit `nexa`
+/// variant there, and a document whose only variants are `native`/`flatpak`/`snap` — which schema 1
+/// cannot express at all — is readable instead of invisible.
 ///
 /// # Errors
 /// A package missing from the enabled repositories, a digest mismatch, or a manifest no parser
@@ -89,12 +88,9 @@ pub fn manifest(ctx: &Context, id: &str) -> Result<ManifestV2> {
             ctx.config().allow_channel_fallback,
         )
         .with_context(|| format!("no package `{id}` for {system}"))?;
-    let entry = entry.clone();
-    let _verified: Manifest = registry.manifest(&entry)?;
-    let path = registry.root().join(&entry.manifest_path);
-    let text = std::fs::read_to_string(&path)
-        .with_context(|| format!("cannot read {}", path.display()))?;
-    Manifest::read_v2(&text).with_context(|| format!("package `{id}` has an unusable manifest"))
+    // One read, one digest check: `manifest_v2` verifies the bytes against the index and applies
+    // both validator passes, so routing cannot see a document the trust check did not.
+    Ok(registry.manifest_v2(entry)?)
 }
 
 /// Route `manifest` for `operation`.

@@ -1,0 +1,26 @@
+[package]
+name = "nexa-source"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Source adapters: one vocabulary for package sources, their capabilities and their candidates"
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+nexa-backend.workspace = true
+nexa-manifest.workspace = true
+nexa-platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

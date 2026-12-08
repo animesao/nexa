@@ -390,13 +390,19 @@ let
   # Every case is evaluated inside `tryEval`, so a case that *throws* (a missing option, a type
   # error, an unexpected `throw`) is recorded as failed instead of aborting the whole report and
   # hiding the verdicts that would have passed. A case that fails its assertion is just `false`.
+  #
+  # The forcing is spelled out step by step on purpose: `outcome.value` is only in the value when
+  # the evaluation succeeded, and NixOS option values are full of `throw`ing thunks, so each read
+  # is guarded rather than hoped for. For the same reason the *report* is a JSON string and not an
+  # attribute set: the derivation below must not walk a NixOS configuration to build its message.
   results = lib.mapAttrs
     (name: case:
       let
         outcome = builtins.tryEval (
           if case ? config then case.expect case.config else case.expect case.attempt
         );
-        passed = outcome.success && outcome.value;
+        verdict = builtins.tryEval (outcome.success && outcome.value == true);
+        passed = verdict.success && verdict.value;
       in
       { inherit name passed; })
     (buildCases // systemCases);

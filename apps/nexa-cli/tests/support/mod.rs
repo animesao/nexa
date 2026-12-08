@@ -319,7 +319,12 @@ command_timeout_secs = 60
     ///
     /// The layout mirrors the real one (`system-<n>-link`, `nixos-version`, a `system` symlink),
     /// so `nexa system generations` is exercised against the structure it reads in production.
-    pub fn fake_nixos(&self, declaration: &str, generations: &[u64], active: u64) -> Vec<(String, String)> {
+    pub fn fake_nixos(
+        &self,
+        declaration: &str,
+        generations: &[u64],
+        active: u64,
+    ) -> Vec<(String, String)> {
         let profile = self.root.join("nixos/profiles");
         std::fs::create_dir_all(&profile).expect("profile dir");
         for number in generations {

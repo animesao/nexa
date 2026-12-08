@@ -16,7 +16,12 @@ mod support;
 
 use support::Fixture;
 
-fn env(fixture: &Fixture, declaration: &str, generations: &[u64], active: u64) -> Vec<(String, String)> {
+fn env(
+    fixture: &Fixture,
+    declaration: &str,
+    generations: &[u64],
+    active: u64,
+) -> Vec<(String, String)> {
     fixture.fake_nixos(declaration, generations, active)
 }
 
@@ -59,7 +64,11 @@ fn status_without_a_nixos_layout_says_so_without_failing() {
     assert_eq!(parsed["nixos"], false);
     assert_eq!(parsed["declared"], false);
     let problems = parsed["problems"].as_array().expect("array");
-    assert!(problems.iter().any(|p| p.as_str().unwrap_or("").contains("NixOS")));
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.as_str().unwrap_or("").contains("NixOS"))
+    );
 }
 
 #[test]
@@ -190,7 +199,11 @@ fn rollback_names_a_generation_that_does_not_exist() {
         "{}",
         rollback.stderr
     );
-    assert!(rollback.stderr.contains("available: 2, 1"), "{}", rollback.stderr);
+    assert!(
+        rollback.stderr.contains("available: 2, 1"),
+        "{}",
+        rollback.stderr
+    );
 }
 
 #[test]

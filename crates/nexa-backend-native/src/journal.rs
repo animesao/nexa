@@ -46,11 +46,7 @@ impl Entry {
     /// A human sentence for `nexa doctor` and the CLI's interruption warning.
     #[must_use]
     pub fn describe(&self) -> String {
-        let what = if self.dry_run {
-            "a plan"
-        } else {
-            "a change"
-        };
+        let what = if self.dry_run { "a plan" } else { "a change" };
         format!(
             "{} was interrupted while running {} on {what} for {}",
             self.id,
@@ -207,7 +203,13 @@ mod tests {
     fn a_finished_run_leaves_nothing_behind() {
         let (_dir, journal) = journal();
         let id = journal
-            .begin(BackendId::Apt, "apt-get", &["install".into()], &["bash".into()], false)
+            .begin(
+                BackendId::Apt,
+                "apt-get",
+                &["install".into()],
+                &["bash".into()],
+                false,
+            )
             .expect("journal entry");
         assert_eq!(journal.pending().0.len(), 1);
         journal.finish(&id);

@@ -279,7 +279,11 @@ fn an_interrupted_change_is_reported_by_doctor_and_can_be_forgotten() {
     // A guessed id is refused, and the real entry survives.
     let wrong = fixture.run(&["backend", "forget", "1-1"]);
     assert_ne!(wrong.status, 0);
-    assert!(wrong.stderr.contains("no interrupted operation"), "{}", wrong.stderr);
+    assert!(
+        wrong.stderr.contains("no interrupted operation"),
+        "{}",
+        wrong.stderr
+    );
     assert!(journal.join(format!("{id}.json")).exists());
 
     let forgotten = fixture.run(&["backend", "forget", id]);

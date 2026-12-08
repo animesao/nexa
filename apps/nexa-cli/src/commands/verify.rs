@@ -160,6 +160,21 @@ async fn native_absent(ctx: &Context) -> (Vec<String>, Vec<String>) {
             vec!["the ledger could not be read, so native installs were not checked".to_string()],
         );
     };
+    // An install a confirmed `nexa remove` has since taken away is not something to ask the
+    // manager about: asking kept reporting a package Nexa had itself removed as absent, which made
+    // a clean machine look broken. The live apt job caught it.
+    let records = match ctx.state().removals() {
+        Ok(removals) => nexa_state::still_installed(records, &removals),
+        Err(error) => {
+            return (
+                Vec::new(),
+                vec![format!(
+                    "the ledger's removals could not be read, so native installs were not checked: \
+                     {error}"
+                )],
+            );
+        }
+    };
     let privilege = crate::platform_report().platform.privilege;
     let privileged = privilege.is_root || privilege.unprivileged_package_management;
     // Backend -> the names Nexa recorded for it. `InstallRecord.package` is the identifier in

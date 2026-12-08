@@ -729,10 +729,11 @@ pub fn ownership(
     listing: &[String],
 ) -> Result<Ownership> {
     let records = ctx.state().install_records_for(backend, identifier)?;
+    let removals = ctx.state().removals()?;
     let listed = listing.iter().any(|entry| {
         nexa_exec::matches_identifier(&SystemPackage::named(entry.clone()), identifier)
     });
     Ok(nexa_state::classify_one(
-        backend, identifier, listed, &records,
+        backend, identifier, listed, &records, &removals,
     ))
 }

@@ -31,5 +31,7 @@ pub use history::{
     Scope, StoredOperation,
 };
 pub use migrations::{LATEST_SCHEMA, apply_migrations, schema_version};
-pub use ownership::{InstallRecord, Ownership, classify, classify_one};
+pub use ownership::{
+    InstallRecord, Ownership, RemovalRecord, classify, classify_one, still_installed,
+};
 pub use store::StateStore;

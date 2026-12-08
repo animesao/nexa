@@ -12,7 +12,7 @@ use crate::history::{
     Scope, StoredOperation,
 };
 use crate::migrations;
-use crate::ownership::InstallRecord;
+use crate::ownership::{InstallRecord, RemovalRecord};
 
 /// A SQLite-backed store.
 ///
@@ -491,6 +491,25 @@ impl StateStore {
             .install_records()?
             .into_iter()
             .filter(|record| record.backend == backend && record.package == identifier)
+            .collect())
+    }
+
+    /// Every confirmed removal, in the backend's own vocabulary.
+    ///
+    /// The other half of the ownership question and of `verify`: an install a later removal has
+    /// superseded is history, not something to ask the manager about.
+    ///
+    /// # Errors
+    /// Propagates SQL failures.
+    pub fn removals(&self) -> Result<Vec<RemovalRecord>, StateError> {
+        Ok(self
+            .removed_items()?
+            .into_iter()
+            .map(|(backend, package, operation)| RemovalRecord {
+                backend,
+                package,
+                operation,
+            })
             .collect())
     }
 

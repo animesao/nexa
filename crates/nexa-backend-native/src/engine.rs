@@ -259,7 +259,7 @@ impl Engine {
         let child = command.spawn().map_err(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
                 BackendError::NotInstalled {
-                    binary: program.to_string(),
+                    binary: program.clone(),
                     hint: format!("install `{program}` or select another backend"),
                 }
             } else {
@@ -269,7 +269,7 @@ impl Engine {
         let output = tokio::time::timeout(self.config.timeout, child.wait_with_output())
             .await
             .map_err(|_| BackendError::Timeout {
-                program: program.to_string(),
+                program: program.clone(),
                 timeout: self.config.timeout,
             })?
             .map_err(|error| BackendError::io(PathBuf::from(&executable), error))?;
@@ -287,7 +287,7 @@ impl Engine {
             });
         }
         Err(BackendError::CommandFailed {
-            program: program.to_string(),
+            program: program.clone(),
             args: args.to_vec(),
             code: output.status.code().unwrap_or(-1),
             stderr: tail(&stderr, 2000),

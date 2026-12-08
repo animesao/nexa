@@ -44,12 +44,17 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
     let format = Format::from_flag(cli.global.json);
 
     // Resolve the path once: `--config` must be honoured by every message that names a file.
-    let config_path = cli
-        .global
-        .config
-        .clone()
-        .map_or_else(PathsConfig::default_config_file, Ok)?;
-    let config = Config::discover(Some(&config_path))?;
+    //
+    // The distinction between "the user named a file" and "this is where the default file would
+    // be" is kept here rather than collapsed: only the first may be an error when missing. Nexa
+    // has to run on a machine that has never been configured, and `nexa platform` is the command
+    // most likely to be run first.
+    let explicit_config = cli.global.config.clone();
+    let config_path = match &explicit_config {
+        Some(path) => path.clone(),
+        None => PathsConfig::default_config_file()?,
+    };
+    let config = Config::discover(explicit_config.as_deref())?;
     let profile = cli
         .global
         .profile

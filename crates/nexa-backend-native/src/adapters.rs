@@ -318,7 +318,7 @@ impl SystemBackend for ManagerBackend {
         self.require(&[Capability::PackageInstall])?;
         let mut outcome = self.engine.change(request, self.spec.install, sink).await?;
         if outcome.applied {
-            outcome.installed = request.packages.clone();
+            outcome.installed.clone_from(&request.packages);
         }
         Ok(outcome)
     }
@@ -331,7 +331,7 @@ impl SystemBackend for ManagerBackend {
         self.require(&[Capability::PackageRemove])?;
         let mut outcome = self.engine.change(request, self.spec.remove, sink).await?;
         if outcome.applied {
-            outcome.removed = request.packages.clone();
+            outcome.removed.clone_from(&request.packages);
         }
         Ok(outcome)
     }

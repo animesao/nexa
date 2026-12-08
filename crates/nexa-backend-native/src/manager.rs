@@ -546,8 +546,16 @@ mod tests {
     }
 
     #[test]
-    fn every_manager_declares_its_lock_files() {
-        for spec in ALL {
+    fn lock_files_are_absolute_and_only_listed_when_presence_means_contention() {
+        // apt declares none, deliberately: dpkg keeps both of its lock files on an idle machine,
+        // so presence answers nothing and the manager's own stderr is the authority instead. Every
+        // other manager creates its lock while it runs.
+        assert!(
+            APT.locks.is_empty(),
+            "apt must not declare presence-based locks"
+        );
+        assert!(APT.lock_in_stderr, "apt must report contention on stderr");
+        for spec in ALL.iter().filter(|spec| spec.id != APT.id) {
             assert!(!spec.locks.is_empty(), "{}: no lock files", spec.id);
             for lock in spec.locks {
                 assert!(

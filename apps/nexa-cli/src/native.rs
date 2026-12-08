@@ -558,7 +558,9 @@ pub async fn remove(
         .changes
         .first()
         .map_or_else(|| id.to_string(), |change| change.identifier.clone());
-    let verdict = ownership(ctx, &backend_name, id, &identifier, &listed)?;
+    // No Nexa id here on purpose: ownership is a question about the manager's identifier, and
+    // accepting both spellings is what let the wrong one be passed.
+    let verdict = ownership(ctx, &backend_name, &identifier, &listed)?;
     if !verdict.may_remove_without_asking() && !take_over {
         let why = verdict.refusal().unwrap_or_else(|| {
             format!(
@@ -707,22 +709,20 @@ pub fn print_outcome(outcome: &Outcome, format: Format) -> Result<()> {
 
 /// The ownership verdict for one package, from the ledger and the backend's listing.
 ///
-/// The records are read for this `(backend, package)` pair only, so a verdict for `apt` can never
-/// be influenced by a row written for `flatpak`.
+/// Both sides of the comparison are in the manager's vocabulary: the ledger stores the identifier
+/// it was installed under (migration 7) and the listing holds the manager's own names. Passing the
+/// Nexa id here instead made a package Nexa had just installed look like somebody else's — the
+/// live apt job found that too, as a refusal to remove.
 ///
 /// # Errors
 /// State failures.
 pub fn ownership(
     ctx: &Context,
     backend: &str,
-    package: &str,
     identifier: &str,
     listing: &[String],
 ) -> Result<Ownership> {
-    // The ledger is keyed by the package id the user typed; the listing by the identifier the
-    // manager uses. `classify_one` takes the listing's answer as a boolean for that reason — a
-    // comparison between the two vocabularies would be a comparison of spellings.
-    let records = ctx.state().install_records_for(backend, package)?;
+    let records = ctx.state().install_records_for(backend, identifier)?;
     let listed = listing.iter().any(|entry| {
         nexa_exec::matches_identifier(&SystemPackage::named(entry.clone()), identifier)
     });

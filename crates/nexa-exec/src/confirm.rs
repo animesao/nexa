@@ -11,6 +11,7 @@
 
 use async_trait::async_trait;
 use nexa_backend::{BackendError, SystemBackend, SystemPackage};
+use serde::Serialize;
 
 /// What the backend lists, reduced to what the comparison needs.
 #[async_trait]
@@ -32,7 +33,8 @@ impl<T: SystemBackend + ?Sized> SystemLister for T {
 }
 
 /// Whether one package is present, absent, or the question could not be answered.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "presence", rename_all = "kebab-case")]
 pub enum PackagePresence {
     /// The backend lists it.
     Present,
@@ -299,9 +301,9 @@ pub fn concluded(confirm: &Confirm, presence: &PackagePresence) -> Option<bool> 
     match (confirm, presence) {
         (Confirm::Nothing, _) => None,
         (Confirm::Present { .. }, PackagePresence::Present) => Some(true),
-        (Confirm::Absent, PackagePresence::Absent) => Some(true),
+        (Confirm::Absent { .. }, PackagePresence::Absent) => Some(true),
         (Confirm::Present { .. }, PackagePresence::Absent)
-        | (Confirm::Absent, PackagePresence::Present) => Some(false),
+        | (Confirm::Absent { .. }, PackagePresence::Present) => Some(false),
         (_, PackagePresence::Unknown { .. }) => None,
     }
 }

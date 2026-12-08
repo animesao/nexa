@@ -16,6 +16,7 @@ nexa-router.workspace = true
 nexa-state.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 

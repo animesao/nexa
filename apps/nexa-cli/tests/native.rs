@@ -308,7 +308,7 @@ fn json_install_is_one_document_not_two() {
         "the outcome is not part of the document: {document}"
     );
     // And exactly once: `from_str` would have accepted a prefix, so count the opening brace.
-    assert_eq!(output.stdout.trim().matches('\n{').count(), 0, "{}", output.stdout);
+    assert_eq!(output.stdout.trim().matches("\n{").count(), 0, "{}", output.stdout);
 }
 
 #[test]

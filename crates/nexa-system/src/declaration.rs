@@ -14,7 +14,7 @@ use nexa_manifest::Channel;
 use crate::error::SystemError;
 
 /// A system-wide Nexa declaration.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Declaration {
     /// Format version. A newer format is refused rather than partially understood.
@@ -106,7 +106,7 @@ impl Declaration {
             detail,
         };
         for id in &self.system_packages {
-            if nexa_manifest::PackageId::parse(id).is_err() {
+            if nexa_manifest::PackageId::new(id.clone()).is_err() {
                 return Err(refuse(format!("`{id}` is not a valid package id")));
             }
         }
@@ -174,6 +174,23 @@ pub const DECLARATION_PATH: &str = "/etc/nexa/system.toml";
 #[must_use]
 pub fn default_path() -> PathBuf {
     PathBuf::from(DECLARATION_PATH)
+}
+
+impl Default for Declaration {
+    fn default() -> Self {
+        Self {
+            format: DECLARATION_FORMAT,
+            enable: false,
+            channel: Channel::Stable,
+            repositories: BTreeMap::new(),
+            enabled_repositories: Vec::new(),
+            system_packages: Vec::new(),
+            cache: None,
+            use_cache: true,
+            allow_rebuild: false,
+            systems: Vec::new(),
+        }
+    }
 }
 
 #[cfg(test)]

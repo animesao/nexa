@@ -154,7 +154,7 @@ fn read_kernel(generation: &Path) -> Option<String> {
     target
         .file_name()
         .and_then(|name| name.to_str())
-        .map(std::string::ToString::to_string)
+        .map(ToString::to_string)
 }
 
 #[cfg(test)]

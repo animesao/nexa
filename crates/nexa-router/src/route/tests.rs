@@ -187,7 +187,10 @@ fn request<'a>(manifest: &'a ManifestV2) -> Request<'a> {
 }
 
 #[test]
-fn debian_gets_apt_and_the_reason_is_data() {
+fn debian_gets_a_debian_route_and_the_reason_is_data() {
+    // The fixture's `debian` variant has priority 10 and `nix` has -5, so on a machine where both
+    // backends work the distribution's own package wins on priority — which is the documented
+    // rule, and the reason must be the one that actually decided it.
     let manifest = manifest(MANIFEST);
     let route = router(debian_facts())
         .route(&request(&manifest))
@@ -206,14 +209,15 @@ fn debian_gets_apt_and_the_reason_is_data() {
     assert_eq!(route.capabilities, vec![Capability::PackageInstall]);
     assert!(route.needs_privilege);
     assert!(!route.explicit);
-    // Nix was considered and lost on priority, not on availability: it is installed here, so
-    // saying "nix is not installed" would be false.
-    let nix = route
+    // Fedora's variant is rejected because this is Debian, and flatpak's because flatpak is not
+    // installed. The Nix variant is *not* rejected: it is usable here, it simply lost the ranking,
+    // and it is offered as an alternative instead of being called a failure.
+    let fedora = route
         .rejected
         .iter()
-        .find(|row| row.variant == "nix")
-        .expect("nix was considered");
-    assert_eq!(nix.check, "manifest_priority");
+        .find(|row| row.variant == "fedora")
+        .expect("fedora was considered");
+    assert_eq!(fedora.check, "distribution");
     let flatpak = route
         .rejected
         .iter()
@@ -221,7 +225,54 @@ fn debian_gets_apt_and_the_reason_is_data() {
         .expect("flatpak was considered");
     assert_eq!(flatpak.check, "backend_availability");
     assert!(flatpak.reason.contains("not installed"), "{flatpak:?}");
+    assert!(!route.rejected.iter().any(|row| row.variant == "nix"));
     assert_eq!(route.order.len(), nexa_backend::select::RULES.len());
+}
+
+#[test]
+fn an_explicit_backend_that_is_worse_by_priority_is_honoured_and_reported_as_such() {
+    let manifest = manifest(MANIFEST);
+    let mut request = request(&manifest);
+    request.strictness = Strictness::Restricted(Override {
+        backend: Some("nix".into()),
+        variant: None,
+    });
+    let route = router(debian_facts())
+        .route(&request)
+        .expect("nix is installed and the variant is described");
+    assert_eq!(route.backend, "nix");
+    assert_eq!(route.variant, "nix");
+    assert!(route.explicit);
+}
+
+#[test]
+fn without_a_flag_the_better_priority_wins_even_when_nix_is_available() {
+    let manifest = manifest(MANIFEST);
+    let route = router(debian_facts())
+        .route(&request(&manifest))
+        .expect("apt");
+    assert_eq!(route.backend, "apt");
+    assert!(!route.explicit);
+}
+
+#[test]
+fn the_alternatives_are_offered_separately_from_the_refusals() {
+    let manifest = manifest(MANIFEST);
+    let decision = router(debian_facts())
+        .decide(&request(&manifest))
+        .expect("apt");
+    assert_eq!(decision.route.backend, "apt");
+    // Nix is usable, so it is an alternative the fallback procedure could offer.
+    assert_eq!(decision.alternatives.len(), 1);
+    assert_eq!(decision.alternatives[0].variant, "nix");
+    assert_eq!(decision.alternatives[0].check, "viable");
+    // Fedora and Flatpak are not usable here, so they are refusals, not alternatives.
+    let refused: Vec<&str> = decision
+        .refused
+        .iter()
+        .map(|row| row.variant.as_str())
+        .collect();
+    assert_eq!(refused, vec!["fedora", "flatpak"]);
 }
 
 #[test]
@@ -308,21 +359,6 @@ fn a_schema_one_manifest_routes_through_nix_and_says_what_it_will_build() {
 }
 
 #[test]
-fn an_explicit_backend_wins_over_the_better_priority() {
-    let manifest = manifest(MANIFEST);
-    let mut request = request(&manifest);
-    request.strictness = Strictness::Restricted(Override {
-        backend: Some("nix".into()),
-        variant: None,
-    });
-    let route = router(debian_facts())
-        .route(&request)
-        .expect("nix is installed and the variant is described");
-    assert_eq!(route.backend, "nix");
-    assert!(route.explicit);
-}
-
-#[test]
 fn an_explicit_variant_that_the_manifest_lacks_is_refused_by_name() {
     let manifest = manifest(MANIFEST);
     let mut request = request(&manifest);
@@ -339,6 +375,7 @@ fn an_explicit_variant_that_the_manifest_lacks_is_refused_by_name() {
         } => {
             assert_eq!(wanted, "fedora");
             assert_eq!(available, vec!["debian", "fedora", "flatpak", "nix"]);
+            assert!(error.to_string().contains("has no variant `fedora`"));
         }
         other => panic!("expected UnknownVariant, got {other:?}"),
     }
@@ -564,7 +601,19 @@ fn a_pinned_route_that_cannot_be_used_is_a_structural_error() {
     let error = router(debian_facts())
         .route_pinned(&request(&manifest), "flatpak", "flatpak")
         .expect_err("flatpak is not installed here");
-    assert!(matches!(error, RouteError::NoVariant { .. }));
+    // The variant exists and names a backend Nexa can drive, so this is a selection failure: the
+    // same one `nexa install --variant flatpak` would report.
+    let failure = error.failure().expect("a selection failure");
+    let row = failure
+        .rejected
+        .iter()
+        .find(|rejected| rejected.name == "flatpak")
+        .expect("flatpak was considered");
+    assert!(matches!(
+        row.rejection,
+        Rejection::BackendUnavailable { .. }
+    ));
+    assert!(row.rejection.explain().contains("not usable here"), "{row:?}");
 }
 
 #[test]
@@ -596,7 +645,7 @@ fn the_route_serialises_with_every_field_the_docs_promise() {
     assert_eq!(value["operation"], "install");
     assert_eq!(value["source"]["kind"], "native");
     assert_eq!(value["source"]["backend"], "apt");
-    assert_eq!(value["rejected"][0]["check"], "manifest_priority");
+    assert_eq!(value["rejected"][0]["check"], "distribution");
     assert!(value["rejected"][0]["reason"].is_string());
 }
 

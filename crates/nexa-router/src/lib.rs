@@ -40,8 +40,8 @@ pub mod variants;
 
 pub use error::{RouteError, SelectionFailure};
 pub use route::{
-    Operation, Override, RejectionRow, Request, Route, Router, Source, Strictness, Warnings,
-    needed_capabilities,
+    Decision, Operation, Override, RejectionRow, Request, Route, Router, Source, Strictness,
+    Warnings, needed_capabilities,
 };
 pub use target::{
     canonical, claimed_capabilities, facts_of, is_known_backend, known_backends, system_of,

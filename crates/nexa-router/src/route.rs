@@ -314,6 +314,33 @@ impl Route {
     }
 }
 
+/// A route, and what else the machine could have done.
+///
+/// Returned by [`Router::decide`] so a caller can present the alternatives and only then commit:
+/// the fallback procedure offers one of these, and `nexa install` prints them when the flags are
+/// free and the user has a preference recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Decision {
+    /// The choice the rules made.
+    pub route: Route,
+    /// Other variants that are usable here, ranked, best first.
+    pub alternatives: Vec<RejectionRow>,
+    /// Variants that are not usable here, and why. The same list as `route.rejected`.
+    pub refused: Vec<RejectionRow>,
+}
+
+impl Decision {
+    /// The route, discarding the alternatives.
+    ///
+    /// # Errors
+    /// Never: the route was already decided. This exists so the type can be used where only the
+    /// answer is wanted, and reads as a conversion rather than a `unwrap`.
+    #[must_use]
+    pub fn into_route(self) -> Result<Route, RouteError> {
+        Ok(self.route)
+    }
+}
+
 /// One rejected variant, as the route reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RejectionRow {
@@ -432,6 +459,20 @@ impl Router {
     /// variant cannot be represented as a candidate, or when the user named a variant or backend
     /// the manifest does not offer.
     pub fn route(&self, request: &Request<'_>) -> Result<Route, RouteError> {
+        self.decide(request)?.into_route()
+    }
+
+    /// The decision, before it is committed to.
+    ///
+    /// Everything that can fail has already failed by the time this returns: an explicit variant
+    /// that does not exist, a manifest that names a backend Nexa cannot drive, a selection with no
+    /// winner. What is left is choosing between the winner and, when the flags allow it, the
+    /// alternatives — which [`Decision`] exposes so a caller can ask the user before anything is
+    /// executed.
+    ///
+    /// # Errors
+    /// As [`Self::route`].
+    pub fn decide(&self, request: &Request<'_>) -> Result<Decision, RouteError> {
         let mut warnings = Warnings::default();
         let variants = request.manifest.all_variants();
         if variants.is_empty() {
@@ -510,12 +551,13 @@ impl Router {
                 }),
             });
         }
-        let chosen = ordered(evaluation.viable, &preferences)
-            .into_iter()
-            .next()
-            .ok_or_else(|| RouteError::NoVariants {
-                package: request.package.to_string(),
-            })?;
+        // Ranked once: the head is the answer and the tail is the list of alternatives, so the
+        // two can never disagree about the order.
+        let mut ranked = ordered(evaluation.viable, &preferences);
+        let chosen = ranked.first().cloned().ok_or_else(|| RouteError::NoVariants {
+            package: request.package.to_string(),
+        })?;
+        ranked.remove(0);
 
         let variant =
             variant_of(&variants, &chosen.name).ok_or_else(|| RouteError::NoVariants {
@@ -543,31 +585,46 @@ impl Router {
             Strictness::Restricted(over) => !over.is_empty(),
             Strictness::Only(_) => true,
         };
+        // What the user could have had instead, for the fallback procedure to offer: the usable
+        // variants ranked the way the selection ranked them, with the chosen one taken out.
+        let rejected: Vec<RejectionRow> = evaluation
+            .rejected
+            .iter()
+            .map(|rejected| RejectionRow {
+                variant: rejected.name.clone(),
+                check: check_name(&rejected.rejection).to_string(),
+                reason: rejected.rejection.explain(),
+            })
+            .collect();
+        let alternatives = ranked
+            .into_iter()
+            .map(|candidate| RejectionRow {
+                variant: candidate.name.clone(),
+                check: "viable".to_string(),
+                reason: format!("usable here: {} via {}", candidate.kind, candidate.backend),
+            })
+            .collect();
 
-        Ok(Route {
-            package: request.package.to_string(),
-            operation: request.operation,
-            variant: chosen.name.clone(),
-            kind: chosen.kind.clone(),
-            backend: chosen.backend.clone(),
-            identifier,
-            source,
-            version: request.manifest.package.version.to_string(),
-            capabilities: needed,
-            available_capabilities: available.iter().collect(),
-            needs_privilege: self.needs_privilege(&chosen.backend),
-            warnings,
-            rejected: evaluation
-                .rejected
-                .iter()
-                .map(|rejected| RejectionRow {
-                    variant: rejected.name.clone(),
-                    check: check_name(&rejected.rejection).to_string(),
-                    reason: rejected.rejection.explain(),
-                })
-                .collect(),
-            order: request.rules(),
-            explicit,
+        Ok(Decision {
+            alternatives,
+            refused: rejected.clone(),
+            route: Route {
+                package: request.package.to_string(),
+                operation: request.operation,
+                variant: chosen.name.clone(),
+                kind: chosen.kind.clone(),
+                backend: chosen.backend.clone(),
+                identifier,
+                source,
+                version: request.manifest.package.version.to_string(),
+                capabilities: needed,
+                available_capabilities: available.iter().collect(),
+                needs_privilege: self.needs_privilege(&chosen.backend),
+                warnings,
+                rejected,
+                order: request.rules(),
+                explicit,
+            },
         })
     }
 
@@ -603,6 +660,16 @@ impl Router {
         Ok(route)
     }
 
+    /// Validate an explicit choice, naming the flag the user typed.
+    ///
+    /// Two separate questions, and the message differs because the remedies do:
+    ///
+    /// - **Does the manifest have it?** `--variant fedora` against a package with no `fedora`
+    ///   variant is a typo or a misunderstanding about *this package*, and the answer is the list
+    ///   of variants it does have.
+    /// - **Can this machine use it?** `--variant fedora` on a Debian box is a variant that exists
+    ///   and cannot be used, which is a selection failure — the same one the user would have seen
+    ///   without the flag, now naming the variant they asked for.
     fn check_override(
         &self,
         request: &Request<'_>,

@@ -70,7 +70,22 @@ pub struct ManagerSpec {
     /// trusts, and xbps does not claim `dry_run` (D-046).
     pub dry_run: Option<&'static [&'static str]>,
     /// Lock files that mean "another operation is running". Read, never touched.
+    ///
+    /// Only list a lock whose *presence* means contention. Debian's `/var/lib/dpkg/lock` and
+    /// `/var/lib/dpkg/lock-frontend` are the opposite — dpkg creates them on first use and keeps
+    /// them, so an idle machine has both — and listing them made Nexa refuse every apt command as
+    /// "busy". apt has no entry here; its own stderr is the authority instead
+    /// ([`Self::lock_in_stderr`]), which is why every manager gets its stderr checked now.
     pub locks: &'static [&'static str],
+    /// Whether a lock is reported through the manager's own error output.
+    ///
+    /// When a manager keeps its lock files for its whole life, "the file exists" cannot answer
+    /// "is somebody running", and a non-blocking `flock` probe is only available from Rust 1.89
+    /// while the workspace's MSRV is 1.85. The manager knows: it prints "Could not get lock",
+    /// "another app is currently holding the yum lock", and so on, and Nexa already looks for
+    /// those phrases in [`crate::engine::is_lock_contention`]. So the refusal happens *after* the
+    /// attempt, from a message the manager wrote, rather than before it from a guess.
+    pub lock_in_stderr: bool,
     /// The output dialect of [`Self::list_installed`].
     pub listing: Listing,
 }
@@ -175,7 +190,11 @@ specs! {
         verify: Command { program: "dpkg", args: &["--verify"] },
         refresh: Command { program: "apt-get", args: &["update"] },
         dry_run: Some(&["--simulate", "--quiet", "--no-download"]),
-        locks: &["/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock"],
+        // Deliberately empty: dpkg leaves both of its lock files on an idle machine. Contention
+        // arrives as "Could not get lock /var/lib/dpkg/lock-frontend" on stderr, which
+        // `is_lock_contention` recognises, and that is a fact rather than an inference.
+        locks: &[],
+        lock_in_stderr: true,
         listing: Listing::TabSeparated,
     };
 
@@ -202,6 +221,7 @@ specs! {
         refresh: Command { program: "dnf", args: &["makecache"] },
         dry_run: Some(&["--downloadonly"]),
         locks: &["/var/lib/rpm/.rpm.lock", "/var/lib/dnf/rpmdb_lock.pid"],
+        lock_in_stderr: false,
         listing: Listing::TabSeparated,
     };
 
@@ -223,6 +243,7 @@ specs! {
         refresh: Command { program: "pacman", args: &["-Sy"] },
         dry_run: Some(&["--print"]),
         locks: &["/var/lib/pacman/db.lck"],
+        lock_in_stderr: false,
         listing: Listing::Delimited(' '),
     };
 
@@ -246,6 +267,7 @@ specs! {
         refresh: Command { program: "zypper", args: &["--non-interactive", "refresh"] },
         dry_run: Some(&["--dry-run"]),
         locks: &["/var/run/zypp.pid"],
+        lock_in_stderr: false,
         listing: Listing::Delimited('|'),
     };
 
@@ -266,6 +288,7 @@ specs! {
         refresh: Command { program: "apk", args: &["update"] },
         dry_run: Some(&["--simulate"]),
         locks: &["/lib/apk/db/lock"],
+        lock_in_stderr: false,
         listing: Listing::SpaceSeparated,
     };
 
@@ -288,6 +311,7 @@ specs! {
         // xbps has no simulation flag Nexa trusts; saying so is better than improvising.
         dry_run: None,
         locks: &["/var/db/xbps/.xbps_install_plist.lock"],
+        lock_in_stderr: false,
         listing: Listing::SpaceSeparated,
     };
 
@@ -311,6 +335,7 @@ specs! {
         refresh: Command { program: "emerge", args: &["--sync"] },
         dry_run: Some(&["--pretend"]),
         locks: &["/var/lib/portage/.emerge.lock"],
+        lock_in_stderr: false,
         listing: Listing::SpaceSeparated,
     };
 }

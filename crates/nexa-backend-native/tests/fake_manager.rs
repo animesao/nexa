@@ -232,22 +232,27 @@ async fn lock_contention_in_stderr_is_reported_as_busy_not_as_a_generic_failure(
 }
 
 #[tokio::test]
-async fn an_existing_lock_file_stops_the_manager_from_running_at_all() {
+async fn apts_permanent_lock_files_do_not_stop_a_real_install() {
+    // Debian keeps `/var/lib/dpkg/lock-frontend` on an idle machine and guards it with `flock`.
+    // Reading its presence as a running operation made Nexa refuse every apt command — the live
+    // apt job found it, and the symptom was an install reported as unconfirmed. The lock files are
+    // written here exactly as debian:12 has them, and the install must go ahead.
     let fake = FakeBin::new();
     let config = fake.config(true);
-    let lock = config.root.path("/var/lib/dpkg/lock-frontend");
-    std::fs::create_dir_all(lock.parent().unwrap()).expect("lock dir");
-    std::fs::write(&lock, "").expect("lock");
+    for name in ["/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock"] {
+        let lock = config.root.path(name);
+        std::fs::create_dir_all(lock.parent().unwrap()).expect("lock dir");
+        std::fs::write(&lock, "").expect("lock");
+    }
     let backend = ManagerBackend::new(
         nexa_backend_native::spec_for(BackendId::Apt).unwrap(),
         native_config_with(&fake, true),
     );
     let request = SystemRequest::new(vec!["bash".to_string()], Confirmation::Confirmed);
-    let error = backend.install(&request, &()).await.unwrap_err();
-    assert!(matches!(error, BackendError::Busy { .. }), "{error}");
-    // The fake never ran, and the lock is untouched.
-    assert!(!fake.dir.path().join("apt-get.argv").exists());
-    assert!(lock.exists());
+    backend.install(&request, &()).await.expect("install ran");
+    // The manager really ran, and the lock files are untouched.
+    assert!(fake.dir.path().join("apt-get.argv").exists());
+    assert!(config.root.path("/var/lib/dpkg/lock-frontend").exists());
 }
 
 fn native_config_with(fake: &FakeBin, privileged: bool) -> EngineConfig {

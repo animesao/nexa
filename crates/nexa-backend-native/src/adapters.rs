@@ -60,9 +60,10 @@ impl ManagerBackend {
     }
 
     async fn listed(&self) -> Result<Vec<SystemPackage>, BackendError> {
+        // A reading command: `run_read`, so a momentary lock never turns into "cannot tell".
         let text = self
             .engine
-            .run(self.spec.list_installed, &[], false)
+            .run_read(self.spec.list_installed, &[])
             .await?;
         Ok(output::parse_listing(&text, self.spec.listing))
     }
@@ -71,7 +72,7 @@ impl ManagerBackend {
     async fn searched(&self, query: &str) -> Result<Vec<SystemPackage>, BackendError> {
         let text = self
             .engine
-            .run(self.spec.search, &[query.to_string()], false)
+            .run_read(self.spec.search, &[query.to_string()])
             .await?;
         Ok(match self.spec.id {
             BackendId::Apt => output::parse_apt_search(&text),
@@ -289,7 +290,7 @@ impl SystemBackend for ManagerBackend {
         self.require(&[Capability::PackageInfo])?;
         let text = self
             .engine
-            .run(self.spec.info, &[name.to_string()], false)
+            .run_read(self.spec.info, &[name.to_string()])
             .await?;
         let parsed = match self.spec.id {
             BackendId::Apt => output::parse_deb822(&text),
@@ -374,7 +375,7 @@ impl SystemBackend for ManagerBackend {
         } else {
             packages.to_vec()
         };
-        let text = self.engine.run(self.spec.verify, &names, false).await?;
+        let text = self.engine.run_read(self.spec.verify, &names).await?;
         // A manager that exits zero has verified everything it was asked about. Its output is
         // reported as detail rather than paraphrased into a claim Nexa cannot check.
         Ok(text.lines().map(str::to_string).collect())

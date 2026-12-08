@@ -54,9 +54,17 @@ let
         type = lib.types.listOf lib.types.raw;
         default = [ ];
       };
-      nix.settings = lib.mkOption {
-        type = lib.types.attrs;
-        default = { };
+      # The two settings the module touches, typed the way NixOS types them: lists, so a value the
+      # module merely *adds to* cannot be confused with one it replaced.
+      nix.settings = {
+        substituters = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+        };
+        trusted-public-keys = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+        };
       };
       assertions = lib.mkOption {
         type = lib.types.listOf lib.types.raw;
@@ -283,8 +291,9 @@ let
         };
       };
       expect = config:
-        assert lib.elem "https://cache.example.org/" (config.nix.settings.substituters or [ ]);
-        assert !(config.nix.settings ? trusted-public-keys);
+        assert config.nix.settings.substituters == [ "https://cache.example.org/" ];
+        # A key that arrives with the cache it authenticates authenticates nothing.
+        assert config.nix.settings.trusted-public-keys == [ ];
         true;
     };
 

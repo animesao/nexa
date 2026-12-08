@@ -14,6 +14,11 @@
 //! 6. source presence — the backend must be able to find the named package
 //! 7. user priority, then the manifest's own priority, then name order for determinism
 //!
+//! One deliberate exception to that numbering: a backend the user excluded is rejected *first*,
+//! before any machine fact, so the explanation a user reads is their own refusal rather than a
+//! platform detail that happens to be true as well. An excluded backend is therefore never chosen
+//! by any path.
+//!
 //! Steps 5 and 6 cannot be answered from the manifest alone, so they are represented as inputs:
 //! the caller passes what each backend reported. A backend that said "not found" produces a
 //! rejection with that reason.
@@ -290,64 +295,81 @@ pub const RULES: &[&str] = &[
     "manifest_priority",
 ];
 
-/// Select a variant.
+/// Everything the checks concluded, before anybody decides what to do about it.
 ///
-/// # Errors
-/// - [`BackendError::NoVariant`] when no candidate fits and at least one names a backend.
-/// - [`BackendError::PlatformMismatch`] when every candidate was rejected on platform grounds,
-///   which is a different (and more actionable) failure than "this machine lacks apt".
-pub fn select(
-    package: &str,
+/// [`select`] answers "which variant?"; this is the evidence behind the answer. They are
+/// separated so a caller that must *show* the rejections (the CLI's router does) can do so without
+/// re-running the checks or parsing a sentence out of an error. Both go through the same
+/// [`check`], so there is exactly one implementation of the rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evaluation {
+    /// Candidates that passed every check, in manifest order, unranked.
+    pub viable: Vec<Candidate>,
+    /// Every candidate that did not, with the single check it failed.
+    pub rejected: Vec<RejectedCandidate>,
+    /// How many candidates were examined.
+    pub considered: usize,
+}
+
+impl Evaluation {
+    /// Whether every candidate was rejected on platform grounds.
+    ///
+    /// That is a different failure from "this machine lacks apt": it says the package cannot run
+    /// here at all, whatever is installed.
+    #[must_use]
+    pub fn platform_only(&self) -> bool {
+        self.considered != 0
+            && self.rejected.len() == self.considered
+            && self
+                .rejected
+                .iter()
+                .all(|rejected| matches!(rejected.rejection, Rejection::Platform { .. }))
+    }
+
+    /// The rejections as one sentence, for an error message.
+    #[must_use]
+    pub fn explain(&self) -> String {
+        self.rejected
+            .iter()
+            .map(|rejected| format!("{}: {}", rejected.name, rejected.rejection.explain()))
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+}
+
+/// Run every check on every candidate, reporting all of it.
+#[must_use]
+pub fn evaluate(
     candidates: &[Candidate],
     target: &Target,
     facts: &BackendFacts,
     needed: &[Capability],
     preferences: &Preferences,
-) -> Result<Selection, BackendError> {
+) -> Evaluation {
     let mut rejected = Vec::new();
     let mut viable = Vec::new();
-    let mut platform_rejections = 0usize;
-
     for candidate in candidates {
         match check(candidate, target, facts, needed, preferences) {
             Ok(()) => viable.push(candidate.clone()),
-            Err(rejection) => {
-                if matches!(rejection, Rejection::Platform { .. }) {
-                    platform_rejections += 1;
-                }
-                rejected.push(RejectedCandidate {
-                    name: candidate.name.clone(),
-                    rejection,
-                });
-            }
+            Err(rejection) => rejected.push(RejectedCandidate {
+                name: candidate.name.clone(),
+                rejection,
+            }),
         }
     }
-
-    if viable.is_empty() {
-        if platform_rejections == candidates.len() && !candidates.is_empty() {
-            return Err(BackendError::PlatformMismatch {
-                package: package.to_string(),
-                available: format!("{}/{}", target.system, target.libc),
-                explanation: rejected
-                    .iter()
-                    .map(|r| format!("{}: {}", r.name, r.rejection.explain()))
-                    .collect::<Vec<_>>()
-                    .join("; "),
-            });
-        }
-        let explanation = rejected
-            .iter()
-            .map(|r| format!("{}: {}", r.name, r.rejection.explain()))
-            .collect::<Vec<_>>()
-            .join("; ");
-        return Err(BackendError::NoVariant {
-            package: package.to_string(),
-            backend: format!("none fits ({explanation})"),
-        });
+    Evaluation {
+        viable,
+        rejected,
+        considered: candidates.len(),
     }
+}
 
-    // Deterministic ordering: user preference first, then manifest priority, then the name, so two
-    // runs on the same data always pick the same variant.
+/// Rank candidates by the preference rules, most preferred first.
+///
+/// Deterministic: user preference first, then manifest priority, then the name, so two runs on the
+/// same data always pick the same variant.
+#[must_use]
+pub fn ordered(mut viable: Vec<Candidate>, preferences: &Preferences) -> Vec<Candidate> {
     viable.sort_by(|a, b| {
         let rank = |candidate: &Candidate| {
             preferences
@@ -369,11 +391,48 @@ pub fn select(
             .then(b.priority.cmp(&a.priority))
             .then(a.name.cmp(&b.name))
     });
+    viable
+}
 
+/// Select a variant.
+///
+/// # Errors
+/// - [`BackendError::NoVariant`] when no candidate fits and at least one names a backend.
+/// - [`BackendError::PlatformMismatch`] when every candidate was rejected on platform grounds,
+///   which is a different (and more actionable) failure than "this machine lacks apt".
+pub fn select(
+    package: &str,
+    candidates: &[Candidate],
+    target: &Target,
+    facts: &BackendFacts,
+    needed: &[Capability],
+    preferences: &Preferences,
+) -> Result<Selection, BackendError> {
+    let evaluation = evaluate(candidates, target, facts, needed, preferences);
+    if evaluation.viable.is_empty() {
+        if evaluation.platform_only() {
+            return Err(BackendError::PlatformMismatch {
+                package: package.to_string(),
+                available: format!(
+                    "{}/{}/{}",
+                    target.system,
+                    target.libc,
+                    target.distribution.as_deref().unwrap_or("unknown distribution")
+                ),
+                explanation: evaluation.explain(),
+            });
+        }
+        return Err(BackendError::NoVariant {
+            package: package.to_string(),
+            backend: format!("none fits ({})", evaluation.explain()),
+        });
+    }
+
+    let mut viable = ordered(evaluation.viable, preferences);
     Ok(Selection {
         chosen: viable.remove(0),
-        rejected,
-        considered: candidates.len(),
+        rejected: evaluation.rejected,
+        considered: evaluation.considered,
         order: RULES.iter().map(|rule| (*rule).to_string()).collect(),
     })
 }
@@ -828,6 +887,67 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.to_string().contains("excluded by configuration"));
+    }
+
+    #[test]
+    fn the_rejections_are_available_as_data_not_only_as_prose() {
+        let mut dnf = native("fedora", "dnf", "firefox");
+        dnf.distributions = vec!["fedora".to_string()];
+        let candidates = [dnf, native("debian", "apt", "firefox-esr")];
+        let evaluation = evaluate(
+            &candidates,
+            &target(),
+            &facts(),
+            &[Capability::PackageInstall],
+            &Preferences::default(),
+        );
+        assert_eq!(evaluation.considered, 2);
+        assert_eq!(evaluation.viable.len(), 1);
+        assert_eq!(evaluation.viable[0].name, "debian");
+        assert_eq!(evaluation.rejected.len(), 1);
+        assert_eq!(evaluation.rejected[0].name, "fedora");
+        assert!(matches!(
+            evaluation.rejected[0].rejection,
+            Rejection::Distribution { .. }
+        ));
+        // The error `select` would have produced says the same thing, because it is built from
+        // this evaluation rather than from a second pass.
+        let error = select(
+            "firefox",
+            &candidates,
+            &target(),
+            &facts(),
+            &[Capability::PackageInstall],
+            &Preferences::default(),
+        )
+        .unwrap();
+        assert_eq!(error.chosen.name, "debian");
+        assert!(error.explain().contains("fedora"));
+    }
+
+    #[test]
+    fn an_empty_candidate_list_is_not_a_platform_failure() {
+        let evaluation = evaluate(&[], &target(), &facts(), &[], &Preferences::default());
+        assert!(!evaluation.platform_only());
+        assert_eq!(evaluation.considered, 0);
+    }
+
+    #[test]
+    fn ranking_is_stable_for_identical_inputs() {
+        let candidates = vec![
+            native("zeta", "apt", "firefox-esr"),
+            native("alpha", "apt", "firefox-esr"),
+            native("mid", "apt", "firefox-esr"),
+        ];
+        let preferences = Preferences::default();
+        let ranked = ordered(candidates.clone(), &preferences);
+        let names: Vec<&str> = ranked.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, vec!["alpha", "mid", "zeta"]);
+        let again = ordered(candidates, &preferences);
+        assert_eq!(
+            again.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            names
+        );
     }
 
     #[test]

@@ -35,7 +35,8 @@ pub use model::{
 };
 pub use process::{CommandOutcome, ProcessRunner};
 pub use select::{
-    BackendFacts, Candidate, Preferences, RejectedCandidate, Rejection, Selection, Target, select,
+    BackendFacts, Candidate, Evaluation, Preferences, RejectedCandidate, Rejection, Selection,
+    Target, evaluate, ordered, select,
 };
 pub use system::{
     Confirmation, HealthReport, SystemBackend, SystemOutcome, SystemPackage, SystemRequest,

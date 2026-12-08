@@ -531,6 +531,35 @@ impl Router {
             self.check_override(request, &pairs, over)?;
         }
 
+        // An exclusively pinned choice narrows the field instead of merely preferring: with a
+        // single candidate left, the selection either picks exactly that pair or fails with the
+        // reason that pair cannot be used. Preferring alone would let a better-ranked variant win
+        // and then have to be refused, which says less than the real reason.
+        let candidates = match &request.strictness {
+            Strictness::Only(over) => candidates
+                .into_iter()
+                .filter(|candidate| {
+                    over.backend
+                        .as_ref()
+                        .is_none_or(|backend| &candidate.backend == backend)
+                        && over
+                            .variant
+                            .as_ref()
+                            .is_none_or(|variant| &candidate.name == variant)
+                })
+                .collect(),
+            Strictness::Free | Strictness::Restricted(_) => candidates,
+        };
+        if candidates.is_empty() {
+            if let Strictness::Only(over) = &request.strictness {
+                return Err(RouteError::PinnedUnavailable {
+                    package: request.package.to_string(),
+                    backend: over.backend.clone().unwrap_or_default(),
+                    variant: over.variant.clone().unwrap_or_default(),
+                });
+            }
+        }
+
         let preferences = self.preferences(request);
         let needed = self.required(request.operation);
         let evaluation = evaluate(
@@ -637,8 +666,11 @@ impl Router {
     /// alternative it proposes, and it must not then choose a different one.
     ///
     /// # Errors
-    /// [`RouteError::PinnedUnavailable`] when that exact pair cannot be used, or anything
-    /// [`Self::route`] returns.
+    /// Anything [`Self::route`] returns: pinning narrows the field, so an unusable pair is
+    /// reported as the selection failure naming *that* pair's reason, and a pair the manifest does
+    /// not describe is [`RouteError::UnknownVariant`] or [`RouteError::UnknownBackend`]. The
+    /// [`RouteError::PinnedUnavailable`] guard at the end exists so a future change to the
+    /// ranking cannot silently return something the caller did not pin.
     pub fn route_pinned(
         &self,
         request: &Request<'_>,

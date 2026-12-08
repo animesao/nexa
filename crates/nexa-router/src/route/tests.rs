@@ -364,19 +364,19 @@ fn an_explicit_variant_that_the_manifest_lacks_is_refused_by_name() {
     let mut request = request(&manifest);
     request.strictness = Strictness::Restricted(Override {
         backend: None,
-        variant: Some("fedora".into()),
+        variant: Some("arch".into()),
     });
     let error = router(debian_facts())
         .route(&request)
-        .expect_err("there is no fedora variant");
+        .expect_err("there is no arch variant");
     let message = error.to_string();
     match error {
         RouteError::UnknownVariant {
             wanted, available, ..
         } => {
-            assert_eq!(wanted, "fedora");
+            assert_eq!(wanted, "arch");
             assert_eq!(available, vec!["debian", "fedora", "flatpak", "nix"]);
-            assert!(message.contains("has no variant `fedora`"), "{message}");
+            assert!(message.contains("has no variant `arch`"), "{message}");
         }
         other => panic!("expected UnknownVariant, got {other:?}"),
     }
@@ -602,8 +602,8 @@ fn a_pinned_route_that_cannot_be_used_is_a_structural_error() {
     let error = router(debian_facts())
         .route_pinned(&request(&manifest), "flatpak", "flatpak")
         .expect_err("flatpak is not installed here");
-    // The variant exists and names a backend Nexa can drive, so this is a selection failure: the
-    // same one `nexa install --variant flatpak` would report.
+    // Pinning narrows the field to that one variant, so the failure is the reason *it* cannot be
+    // used — not "something else was better".
     let failure = error.failure().expect("a selection failure");
     let row = failure
         .rejected

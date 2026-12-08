@@ -157,10 +157,17 @@ impl Manager {
         self.tools.first()
     }
 
-    /// A version to report, from the primary tool.
+    /// A version to report.
+    ///
+    /// Not necessarily the primary tool's: xbps splits `--version` (which answers) from the
+    /// programs that change state (which do not), and reporting "no version" for a working manager
+    /// because the version lives one program over would be misleading. The first tool that
+    /// answered is used, and the tool it came from is still visible in `tools`.
     #[must_use]
     pub fn version(&self) -> Option<&str> {
-        self.primary().and_then(|tool| tool.version.as_deref())
+        self.tools
+            .iter()
+            .find_map(|tool| tool.version.as_deref())
     }
 }
 
@@ -496,6 +503,29 @@ mod tests {
             .unwrap();
         assert!(pacman.available(), "{pacman:?}");
         assert_eq!(pacman.version(), Some("6.0.2"));
+    }
+
+    #[test]
+    fn a_version_found_on_a_secondary_tool_is_still_reported() {
+        // Void's `xbps-install` has no `--version`; `xbps-query` answers. The backend is usable and
+        // its version is known, so reporting "no version" would be a false blank.
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("usr/bin")).unwrap();
+        for (name, body) in [
+            ("xbps-install", "#!/bin/sh\ncase \"$1\" in --version) exit 1;; esac\nexit 0\n"),
+            ("xbps-query", "#!/bin/sh\necho 'XBPS: 0.60.7 API: 20250629 GIT: UNSET'\n"),
+        ] {
+            let tool = root.path().join("usr/bin").join(name);
+            std::fs::write(&tool, body).unwrap();
+            std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let managers = discover(root.path());
+        let xbps = managers
+            .iter()
+            .find(|manager| manager.backend == BackendId::Xbps)
+            .unwrap();
+        assert!(xbps.available(), "{xbps:?}");
+        assert_eq!(xbps.version(), Some("0.60.7"));
     }
 
     #[test]

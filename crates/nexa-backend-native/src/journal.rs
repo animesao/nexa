@@ -263,7 +263,10 @@ mod tests {
         let (entries, problems) = journal.pending();
         assert!(entries.is_empty());
         assert_eq!(problems.len(), 1);
-        assert!(problems[0].contains("broken.json"), "{problems:?}");
+        assert!(
+            problems.first().is_some_and(|p| p.contains("broken.json")),
+            "{problems:?}"
+        );
     }
 
     #[test]

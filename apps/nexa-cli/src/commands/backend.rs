@@ -4,6 +4,8 @@
 //! whose manager will not answer is listed with the reason, and a capability it lacks is a line of
 //! output rather than a runtime surprise.
 
+use std::fmt::Write as _;
+
 use anyhow::Result;
 use nexa_platform::{BackendId, Detector, Manager};
 use serde::Serialize;
@@ -249,17 +251,15 @@ pub fn forget(ctx: &Context, id: &str, format: Format) -> Result<()> {
         if pending.is_empty() {
             message.push_str("; the journal is empty");
         } else {
-            message.push_str(&format!(
-                "; recorded ids: {}",
-                pending
-                    .iter()
-                    .map(|entry| entry.id.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
+            let ids = pending
+                .iter()
+                .map(|entry| entry.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = write!(message, "; recorded ids: {ids}");
         }
         for problem in problems {
-            message.push_str(&format!("\nnote: {problem}"));
+            let _ = write!(message, "\nnote: {problem}");
         }
         return Err(anyhow::anyhow!(message));
     }

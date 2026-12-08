@@ -1,4 +1,8 @@
 //! `nexa info <package>` - show a package manifest.
+//!
+//! Read through the schema-2 view, the same one the router and `install` use. A manifest whose only
+//! variants are `native`/`flatpak`/`snap` has no `[build]` at all, so a schema-1 reader cannot even
+//! parse it — `info` would fail on exactly the packages the native path installs.
 
 use anyhow::{Result, bail};
 use serde::Serialize;
@@ -27,10 +31,12 @@ pub struct Info {
     pub repository: String,
     /// Runtime/dependency edges as `(id, kind, requirement)`.
     pub dependencies: Vec<(String, String, Option<String>)>,
-    /// Pinned flake reference.
-    pub flake: String,
-    /// Nix attribute path.
-    pub attribute: String,
+    /// Pinned flake reference, when the package has a `[build]` recipe.
+    pub flake: Option<String>,
+    /// Nix attribute path, when the package has a `[build]` recipe.
+    pub attribute: Option<String>,
+    /// Variants as the manifest declares them: `(name, kind, identifier)`.
+    pub variants: Vec<(String, String, String)>,
     /// Maintainer.
     pub maintainer: String,
     /// Categories.
@@ -100,7 +106,10 @@ pub fn run(
     };
     let entry = (*entry).clone();
     let channel = *channel;
-    let manifest = registry.manifest(&entry)?;
+    // The schema-2 reader shares one digest-verified path with `manifest`, and it is the only
+    // reader that can parse a package with no `[build]` — which is every package that installs
+    // through a manager.
+    let manifest = registry.manifest_v2(entry)?;
 
     let mut info = Info {
         id: manifest.package.id.to_string(),
@@ -122,8 +131,24 @@ pub fn run(
                 )
             })
             .collect(),
-        flake: manifest.build.flake.raw.clone(),
-        attribute: manifest.build.attribute.clone(),
+        flake: manifest.build.as_ref().map(|build| build.flake.raw.clone()),
+        attribute: manifest.build.as_ref().map(|build| build.attribute.clone()),
+        variants: manifest
+            .all_variants()
+            .iter()
+            .map(|variant| {
+                (
+                    variant.name.clone(),
+                    variant.source.kind.to_string(),
+                    variant
+                        .source
+                        .id
+                        .clone()
+                        .or_else(|| variant.source.package.clone())
+                        .unwrap_or_else(|| "-".to_string()),
+                )
+            })
+            .collect(),
         maintainer: manifest.metadata.maintainer.clone(),
         categories: manifest
             .metadata
@@ -158,7 +183,18 @@ pub fn run(
     output::line(format!("  licence     {}", info.license));
     output::line(format!("  systems     {}", info.systems.join(", ")));
     output::line(format!("  installs    {}", info.route));
-    output::line(format!("  build       {}#{}", info.flake, info.attribute));
+    match (&info.flake, &info.attribute) {
+        (Some(flake), Some(attribute)) => {
+            output::line(format!("  build       {flake}#{attribute}"));
+        }
+        _ => output::line("  build       none: no `[build]` recipe, the variants are enough"),
+    }
+    if info.variants.len() > 1 {
+        output::line("  variants");
+        for (name, kind, identifier) in &info.variants {
+            output::line(format!("    {name:<10} {kind:<8} {identifier}"));
+        }
+    }
     output::line(format!("  maintainer  {}", info.maintainer));
     if !info.categories.is_empty() {
         output::line(format!("  categories  {}", info.categories.join(", ")));

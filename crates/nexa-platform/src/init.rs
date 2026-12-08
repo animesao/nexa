@@ -70,9 +70,9 @@ impl InitSystem {
     /// Reported as a pair because they are genuinely different: a container usually has a user
     /// session bus without a system manager, and a WSL distribution can have the reverse.
     #[must_use]
-    pub fn detect_systemd(this: InitSystem) -> SystemdAvailability {
+    pub fn detect_systemd(this: Self) -> SystemdAvailability {
         SystemdAvailability {
-            system: this == InitSystem::Systemd,
+            system: this == Self::Systemd,
             user: std::env::var_os("XDG_RUNTIME_DIR")
                 .is_some_and(|dir| std::path::Path::new(&dir).join("systemd/private").exists())
                 || std::env::var_os("DBUS_SESSION_BUS_ADDRESS")

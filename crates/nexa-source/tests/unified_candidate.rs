@@ -277,11 +277,8 @@ fn a_signature_is_recorded_without_raising_trust() {
     // validation or ranking. This one begins from the lowest level and proves the two properties
     // that actually matter.
     let source = candidate("github:owner/repo", "x86_64", TrustLevel::Untrusted, None);
-    let mut converted = UnifiedCandidate::from_source(
-        &source,
-        SourceKind::Github,
-        MetadataOrigin::SourceApi,
-    );
+    let mut converted =
+        UnifiedCandidate::from_source(&source, SourceKind::Github, MetadataOrigin::SourceApi);
     assert_eq!(converted.provenance.trust, TrustLevel::Untrusted);
 
     converted.metadata.signature = Some(Signature {

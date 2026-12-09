@@ -373,7 +373,13 @@ fn a_supported_source_that_answered_is_never_reported_as_skipped() {
     let fixture = Fixture::new();
     let report = json(
         &fixture,
-        &["--json", "resolve", "nothing-matches-this", "--source", "nixpkgs"],
+        &[
+            "--json",
+            "resolve",
+            "nothing-matches-this",
+            "--source",
+            "nixpkgs",
+        ],
     );
     assert!(
         report["skipped_sources"]
@@ -413,7 +419,9 @@ fn a_search_error_is_reported_as_failed_and_never_as_skipped() {
         failed.iter().any(|row| row["source"] == "nixpkgs"),
         "a source that was asked and broke belongs in failed_sources: {report}"
     );
-    let skipped = report["skipped_sources"].as_array().expect("skipped_sources");
+    let skipped = report["skipped_sources"]
+        .as_array()
+        .expect("skipped_sources");
     assert!(
         skipped.is_empty(),
         "a failure is not a skip: it supports search and was asked: {skipped:?}"
@@ -427,13 +435,7 @@ fn one_skipped_source_does_not_discard_the_answers_of_the_others() {
     let report = json(
         &fixture,
         &[
-            "--json",
-            "resolve",
-            "firefox",
-            "--source",
-            "nixpkgs",
-            "--source",
-            "github",
+            "--json", "resolve", "firefox", "--source", "nixpkgs", "--source", "github",
         ],
     );
 
@@ -442,7 +444,9 @@ fn one_skipped_source_does_not_discard_the_answers_of_the_others() {
         accepted.iter().any(|row| row["source"] == "nixpkgs"),
         "nixpkgs answered and its answer must survive: {report}"
     );
-    let skipped = report["skipped_sources"].as_array().expect("skipped_sources");
+    let skipped = report["skipped_sources"]
+        .as_array()
+        .expect("skipped_sources");
     assert!(
         skipped.iter().any(|row| row["source"] == "github"),
         "and github is still reported as skipped: {report}"
@@ -450,12 +454,7 @@ fn one_skipped_source_does_not_discard_the_answers_of_the_others() {
 
     // And the run succeeds, because a search did happen.
     let text = fixture.run(&[
-        "resolve",
-        "firefox",
-        "--source",
-        "nixpkgs",
-        "--source",
-        "github",
+        "resolve", "firefox", "--source", "nixpkgs", "--source", "github",
     ]);
     assert_eq!(text.status, 0, "stderr:\n{}", text.stderr);
 }
@@ -498,7 +497,9 @@ fn a_source_the_user_did_not_select_is_absent_rather_than_skipped() {
         &fixture,
         &["--json", "resolve", "firefox", "--source", "nixpkgs"],
     );
-    let skipped = report["skipped_sources"].as_array().expect("skipped_sources");
+    let skipped = report["skipped_sources"]
+        .as_array()
+        .expect("skipped_sources");
     assert!(
         skipped.is_empty(),
         "sources nobody selected are not skipped, they are absent: {skipped:?}"

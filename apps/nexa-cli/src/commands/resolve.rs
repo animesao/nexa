@@ -447,17 +447,21 @@ fn build_report(
 /// `Resolution::explanation` only knows about candidates and refusals, so it answers "no source
 /// returned a candidate" - true but useless when the reason is that no source was asked. Only that
 /// case is overridden; every other sentence is the resolver's own.
-fn explanation_for(resolution: &Resolution, failed: &[FailedRow], skipped: &[SkippedRow]) -> String {
+fn explanation_for(
+    resolution: &Resolution,
+    failed: &[FailedRow],
+    skipped: &[SkippedRow],
+) -> String {
     if resolution.accepted.is_empty()
         && resolution.rejected.is_empty()
         && failed.is_empty()
         && !skipped.is_empty()
     {
-        let names: Vec<String> = skipped.iter().map(|row| format!("`{}`", row.source)).collect();
-        return format!(
-            "not searched: {} cannot answer a query",
-            names.join(", ")
-        );
+        let names: Vec<String> = skipped
+            .iter()
+            .map(|row| format!("`{}`", row.source))
+            .collect();
+        return format!("not searched: {} cannot answer a query", names.join(", "));
     }
     resolution.explanation()
 }
@@ -604,10 +608,7 @@ fn print_text(report: &Report) {
             let capability = row
                 .capability
                 .map_or_else(String::new, |name| format!(" ({name})"));
-            output::line(format!(
-                "  {:<12} {}{capability}",
-                row.source, row.reason
-            ));
+            output::line(format!("  {:<12} {}{capability}", row.source, row.reason));
             output::note(&row.detail);
         }
     }

@@ -10,7 +10,7 @@
 //! | empty differs from absent | same | an empty list writes `[]` |
 //! | readable formatting cannot change bytes | pretty vs compact differ | one encoder, no whitespace at all |
 //! | no float fields | a `f64` serialises as `1.0`/`1` depending on serde | the value type has no float constructors |
-//! | deterministic ordering of unordered collections | `HashMap` iteration order | every collection becomes a [`Value::List`] ordered by [`canonical_key`] |
+//! | deterministic ordering of unordered collections | `HashMap` iteration order | every collection becomes a `Value::List` ordered by `canonical_key` |
 //!
 //! The value type is deliberately tiny and closed. There is no way to represent a number with a
 //! fractional part, no way to represent a map (which would reintroduce key ordering questions), and
@@ -20,7 +20,7 @@
 //!
 //! A derive cannot forget a field; a hand-written encoder can, and the omission is invisible
 //! because the output is still valid. That risk is covered by tests rather than by comments:
-//! [`crate::install_plan::tests`] has a per-field sensitivity test that changes one field at a time
+//! `crate::install_plan::tests` has a per-field sensitivity test that changes one field at a time
 //! and asserts the digest moves, so a field omitted from this module turns a test red instead of
 //! silently leaving the digest blind to it.
 

@@ -8,10 +8,10 @@
 //!
 //! The builder is deterministic: the same candidate, compatibility, machine, policy, backend and
 //! intent always produce the same plan and the same digest. It does not install anything and does
-//! not claim that installing would succeed — [`Verdict::permits_install`] on the compatibility
+//! not claim that installing would succeed — `Verdict::permits_install` on the compatibility
 //! verdict is the installability signal, and nothing here upgrades it.
 //!
-//! All boundary checks live on [`InstallPlanV1::from_resolver`];
+//! All boundary checks live on `InstallPlanV1::from_resolver`;
 //! this builder is the public, project-style wrapper around it.
 //
 //! Test helpers construct valid input directly, so they use `unwrap`/`expect` for brevity,

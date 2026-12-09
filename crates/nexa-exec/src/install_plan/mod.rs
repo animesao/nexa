@@ -15,8 +15,8 @@
 //!   from artifact digests, checksums, signatures and consent.
 //! - [`integrity`] — typed integrity validation ([`PlanError`], [`UnverifiedPlan`],
 //!   [`SerialisedPlan`], [`IntegrityResult`]).
-//! - [`model`] — the [`InstallPlanV1`] data model and its canonical encoding ([`to_canonical`]).
-//! - [`tests`] — Stage C test groups A–G (`cfg(test)` only).
+//! - [`model`] — the [`InstallPlanV1`] data model and its canonical encoding (`to_canonical`).
+//! - `tests` — Stage C test groups A–G (`cfg(test)` only).
 //!
 //! # What this module is not
 //!

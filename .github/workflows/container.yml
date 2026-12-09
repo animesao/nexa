@@ -61,9 +61,13 @@ jobs:
           mkdir -p dist
           cp target/release/nexa dist/nexa
 
+      - name: debug secret exists
+        run: |
+          if [ -z "${{ secrets.NEXA_PAT }}" ]; then echo "NEXA_PAT is EMPTY"; else echo "NEXA_PAT is set"; fi
+
       - name: log in to ghcr.io
         run: |
-          echo "${{ secrets.NEXA_PAT }}" | docker login ghcr.io -u animesao --password-stdin
+          docker login ghcr.io -u animesao -p "${{ secrets.NEXA_PAT }}"
 
       - name: build and push
         run: |

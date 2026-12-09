@@ -169,6 +169,22 @@ NEXA_INSECURE=1 curl -fsSL ... | sh
 The script detects your OS and architecture from `uname`, picks the matching release asset,
 verifies the checksum, and falls back to `~/.local/bin` when `/usr/local/bin` is not writable.
 
+## 8.1 Docker image (GitHub Packages)
+
+Nexa is also published as a Docker image to **GitHub Packages** (`ghcr.io/animesao/nexa`):
+
+```sh
+# Run without installing anything
+docker run ghcr.io/animesao/nexa:0.1.0 --version
+
+# Or use the installer with --docker to get a `nexa` wrapper on PATH
+curl -fsSL https://raw.githubusercontent.com/animesao/nexa/main/scripts/install.sh | sh -s -- --docker
+```
+
+The image is built automatically on every version tag and on pushes to `main` via
+`.github/workflows/container.yml`, and is available at
+https://github.com/animesao/nexa/packages.
+
 ## 9. Future packaging
 
 The single-tarball install path is intentional for now. Later packaging options:

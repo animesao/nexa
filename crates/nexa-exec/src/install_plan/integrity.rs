@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::install_plan::canonical;
 use crate::install_plan::digest::PlanDigest;
-use crate::install_plan::model::{DigestAlgorithm, InstallPlanV1, PlanVersion};
+use crate::install_plan::model::{DigestAlgorithm, InstallPlanV1};
 
 /// Every way an install plan can fail integrity or structural validation.
 ///
@@ -397,7 +397,7 @@ mod tests {
 
     fn make_plan() -> InstallPlanV1 {
         InstallPlanV1 {
-            plan_version: PlanVersion::V1,
+            plan_version: crate::install_plan::model::PlanVersion::V1,
             name: "firefox".to_string(),
             version: "128.0".to_string(),
             package_type: nexa_source::PackageType::Artifact,

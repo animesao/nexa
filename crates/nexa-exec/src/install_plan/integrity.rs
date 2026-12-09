@@ -284,7 +284,7 @@ mod tests {
     fn missing_digest_is_typed_not_panicked() {
         let plan = make_plan();
         let serialised = SerialisedPlan::from_plan(&plan);
-        let mut bytes = serialised.to_bytes();
+        let bytes = serialised.to_bytes();
         // Replace only the top-level `"digest":"sha256:<hex>"` field of `SerialisedPlan` with null,
         // not the artifact's `digest` field nested inside `plan`.
         let text = String::from_utf8_lossy(&bytes);
@@ -304,7 +304,7 @@ mod tests {
     /// the plan digest is never equal to the artifact digest string it contains.
     #[test]
     fn plan_digest_is_domain_separated_from_artifact_digest() {
-        let mut plan_a = make_plan();
+        let plan_a = make_plan();
         let mut plan_b = plan_a.clone();
         plan_b.artifact.as_mut().unwrap().digest = "0".repeat(64);
 
@@ -338,7 +338,7 @@ mod tests {
         assert!(result.is_err());
         assert!(matches!(
             result.unwrap_err(),
-            PlanError::PlanDigestMismatch { expected, actual }
+            PlanError::PlanDigestMismatch { expected, actual: _ }
             if expected == original.to_hex()
         ));
     }
@@ -347,7 +347,7 @@ mod tests {
     fn unknown_version_is_rejected_typed() {
         let plan = make_plan();
         let serialised = SerialisedPlan::from_plan(&plan);
-        let mut bytes = serialised.to_bytes();
+        let bytes = serialised.to_bytes();
         let text = String::from_utf8_lossy(&bytes);
         let text = text.replace("\"plan_version\":1", "\"plan_version\":99");
         let result = UnverifiedPlan::new(text.into_bytes()).verify();
@@ -382,7 +382,7 @@ mod tests {
             backend_id: "nix".to_string(),
             artifact: Some(crate::install_plan::model::PlanArtifact {
                 format: nexa_source::ArtifactFormat::TarGz,
-                digest_algorithm: DigestAlgorithm::Sha256.as_str().to_string(),
+                digest_algorithm: "sha256".to_string(),
                 digest: "abc123".to_string(),
                 size: Some(1000),
             }),

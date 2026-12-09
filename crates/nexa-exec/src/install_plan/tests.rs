@@ -295,7 +295,6 @@ fn c_plan_version_changes_digest_different_schema_domain() {
     let base = build_plan(minimal_input());
     let base_digest = digest_of(&base);
 
-    let mut changed = minimal_input();
     // We cannot set plan_version directly through the builder (it is fixed to V1), so we mutate
     // the built plan. The digest is over canonical bytes, which include plan_version.
     let mut mutated = base.clone();
@@ -395,7 +394,7 @@ fn c_trust_level_changes_digest_consent_gate() {
     let base = digest_of(&build_plan(minimal_input()));
     let mut input = minimal_input();
     input.candidate.provenance.trust = TrustLevel::Unsigned;
-    let changed = digest_of(&build_plan(input));
+    let _changed = digest_of(&build_plan(input));
     // Unsigned fails the trust floor so building errors; test the encoding directly instead.
     let mut plan = build_plan(minimal_input());
     plan.trust_level = TrustLevel::Unsigned;
@@ -470,7 +469,7 @@ fn d_tampering_any_serialised_field_changes_digest_and_fails_verification() {
             && *b != b'['
             && *b != b']'
         {
-            *b = b ^ 0x01;
+            *b = *b ^ 0x01;
             break;
         }
     }

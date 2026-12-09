@@ -257,7 +257,7 @@ mod tests {
     fn canonical_bytes_match_independent_vector_sorted_list() {
         let value = Value::object([(
             "items",
-            Value::sorted_list([Value::str("b"), Value::str("a"), Value::str("c")]),
+            sorted_list([Value::str("b"), Value::str("a"), Value::str("c")]),
         )]);
         assert_eq!(encode(&value), r#"{"items":["a","b","c"]}"#);
     }
@@ -311,8 +311,8 @@ mod tests {
                 Value::object([
                     ("verdict", Value::str("compatible")),
                     ("permits_install", Value::str("true")),
-                    ("unmet_fields", Value::sorted_list([])),
-                    ("unmodelled", Value::sorted_list([])),
+                    ("unmet_fields", sorted_list([])),
+                    ("unmodelled", sorted_list([])),
                 ]),
             ),
             ("trust_level", Value::str("official")),

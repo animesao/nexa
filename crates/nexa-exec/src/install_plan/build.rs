@@ -8,20 +8,25 @@
 //!
 //! The builder is deterministic: the same candidate, compatibility, machine, policy, backend and
 //! intent always produce the same plan and the same digest. It does not install anything and does
-//! not claim that installing would succeed — [`Verdict::permits_install`] on the compatibility
+//! not claim that installing would succeed — `Verdict::permits_install` on the compatibility
 //! verdict is the installability signal, and nothing here upgrades it.
 //!
-//! All boundary checks live on [`InstallPlanV1::from_resolver`];
+//! All boundary checks live on `InstallPlanV1::from_resolver`;
 //! this builder is the public, project-style wrapper around it.
 //
 //! Test helpers construct valid input directly, so they use `unwrap`/`expect` for brevity,
 //! matching the project's existing test style (`crates/nexa-exec/src/plan/tests.rs`).
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 use crate::install_plan::digest::PlanDigest;
 use crate::install_plan::integrity::PlanError;
-use crate::install_plan::model::{InstallPlanV1, PlanAction, PlanIntent, PlanVersion};
-use nexa_source::{Compatibility, MachineContext, Policy, UnifiedCandidate, Verdict};
+use crate::install_plan::model::{InstallPlanV1, PlanIntent};
+use nexa_source::{Compatibility, MachineContext, Policy, UnifiedCandidate};
 
 /// The input to a plan build: everything the boundary checks need, and nothing more.
 #[derive(Debug, Clone)]
@@ -47,9 +52,17 @@ pub struct PlanInput {
 /// ```no_run
 /// # use nexa_exec::install_plan::build::PlanInput;
 /// # use nexa_exec::install_plan::build::InstallPlanBuilder;
-/// # let input = PlanInput { /* ... */ };
+/// # let input = PlanInput {
+/// #     candidate: todo!(),
+/// #     compatibility: todo!(),
+/// #     machine: todo!(),
+/// #     policy: todo!(),
+/// #     backend_id: todo!(),
+/// #     intent: todo!(),
+/// # };
 /// # let plan = InstallPlanBuilder::from(input).build();
 /// ```
+#[derive(Debug)]
 pub struct InstallPlanBuilder {
     input: PlanInput,
 }
@@ -95,16 +108,14 @@ impl InstallPlanBuilder {
             return None;
         }
         let trust_level = input.candidate.provenance.trust;
-        if trust_level < input.policy.trust_floor() {
+        if trust_level < Policy::trust_floor() {
             return None;
         }
         if !input.candidate.package_type.has_mechanism() {
             return None;
         }
         if let Some(a) = &input.candidate.artifact {
-            if a.sha256.is_none() {
-                return None;
-            }
+            a.sha256.as_ref()?;
         }
 
         // Reconstruct the plan the builder would produce, then digest its canonical bytes.
@@ -125,6 +136,8 @@ impl InstallPlanBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::install_plan::model::{PlanAction, PlanVersion};
+    use nexa_source::{Check, CompatibilityField, Verdict};
 
     fn minimal_input() -> PlanInput {
         PlanInput {
@@ -146,12 +159,16 @@ mod tests {
                     artifact_origin: None,
                     trust: nexa_source::TrustLevel::OfficialTrusted,
                 },
-                compatibility: nexa_source::Compatibility {
-                    verdict: nexa_source::Verdict::Compatible,
-                    checks: Vec::new(),
+                compatibility: Compatibility {
+                    verdict: Verdict::Compatible,
+                    checks: vec![Check::satisfied(
+                        CompatibilityField::Architecture,
+                        "x86_64",
+                        Some("x86_64".to_string()),
+                    )],
                     unmodelled: Vec::new(),
                 },
-                metadata: Default::default(),
+                metadata: nexa_source::PackageMetadata::default(),
                 artifact: Some(nexa_source::model::Artifact {
                     file_name: "firefox-128.0.tar.gz".to_string(),
                     url: "https://example.com/firefox-128.0.tar.gz".to_string(),
@@ -164,12 +181,19 @@ mod tests {
                 channel: "stable".to_string(),
                 warnings: Vec::new(),
             },
-            compatibility: nexa_source::Compatibility {
-                verdict: nexa_source::Verdict::Compatible,
-                checks: Vec::new(),
+            compatibility: Compatibility {
+                verdict: Verdict::Compatible,
+                checks: vec![Check::satisfied(
+                    CompatibilityField::Architecture,
+                    "x86_64",
+                    Some("x86_64".to_string()),
+                )],
                 unmodelled: Vec::new(),
             },
-            machine: Default::default(),
+            machine: MachineContext {
+                architecture: Some("x86_64".to_string()),
+                ..Default::default()
+            },
             policy: Policy::default(),
             backend_id: "nix".to_string(),
             intent: PlanIntent {
@@ -193,8 +217,7 @@ mod tests {
     #[test]
     fn unknown_compatibility_is_rejected() {
         let mut input = minimal_input();
-        input.candidate.compatibility.verdict = nexa_source::Verdict::Unknown;
-        input.compatibility.verdict = nexa_source::Verdict::Unknown;
+        input.compatibility.checks = Vec::new();
         let builder = InstallPlanBuilder::from(input);
         assert!(matches!(
             builder.build(),
@@ -206,8 +229,8 @@ mod tests {
     fn below_trust_floor_is_rejected() {
         let mut input = minimal_input();
         input.candidate.provenance.trust = nexa_source::TrustLevel::Untrusted;
-        input.candidate.compatibility.verdict = nexa_source::Verdict::Compatible;
-        input.compatibility.verdict = nexa_source::Verdict::Compatible;
+        input.candidate.compatibility.verdict = Verdict::Compatible;
+        input.compatibility.verdict = Verdict::Compatible;
         let builder = InstallPlanBuilder::from(input);
         assert!(matches!(
             builder.build(),
@@ -219,8 +242,8 @@ mod tests {
     fn no_mechanism_is_rejected() {
         let mut input = minimal_input();
         input.candidate.package_type = nexa_source::PackageType::Unknown;
-        input.candidate.compatibility.verdict = nexa_source::Verdict::Compatible;
-        input.compatibility.verdict = nexa_source::Verdict::Compatible;
+        input.candidate.compatibility.verdict = Verdict::Compatible;
+        input.compatibility.verdict = Verdict::Compatible;
         let builder = InstallPlanBuilder::from(input);
         assert!(matches!(
             builder.build(),
@@ -257,12 +280,12 @@ mod tests {
         let first = InstallPlanBuilder::from(input.clone()).build().unwrap();
         let second = InstallPlanBuilder::from(input).build().unwrap();
         assert_eq!(first, second);
-        let d1 = PlanDigest::compute(
-            &crate::install_plan::canonical::to_bytes(&first.to_canonical()),
-        );
-        let d2 = PlanDigest::compute(
-            &crate::install_plan::canonical::to_bytes(&second.to_canonical()),
-        );
+        let d1 = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
+            &first.to_canonical(),
+        ));
+        let d2 = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
+            &second.to_canonical(),
+        ));
         assert_eq!(d1, d2);
     }
 

@@ -10,7 +10,7 @@
 //! | empty differs from absent | same | an empty list writes `[]` |
 //! | readable formatting cannot change bytes | pretty vs compact differ | one encoder, no whitespace at all |
 //! | no float fields | a `f64` serialises as `1.0`/`1` depending on serde | the value type has no float constructors |
-//! | deterministic ordering of unordered collections | `HashMap` iteration order | every collection becomes a [`Value::List`] ordered by [`canonical_key`] |
+//! | deterministic ordering of unordered collections | `HashMap` iteration order | every collection becomes a `Value::List` ordered by `canonical_key` |
 //!
 //! The value type is deliberately tiny and closed. There is no way to represent a number with a
 //! fractional part, no way to represent a map (which would reintroduce key ordering questions), and
@@ -20,7 +20,7 @@
 //!
 //! A derive cannot forget a field; a hand-written encoder can, and the omission is invisible
 //! because the output is still valid. That risk is covered by tests rather than by comments:
-//! [`crate::install_plan::tests`] has a per-field sensitivity test that changes one field at a time
+//! `crate::install_plan::tests` has a per-field sensitivity test that changes one field at a time
 //! and asserts the digest moves, so a field omitted from this module turns a test red instead of
 //! silently leaving the digest blind to it.
 
@@ -64,11 +64,18 @@ impl Value {
     }
 
     /// A list of strings.
+    #[allow(dead_code)]
     pub(crate) fn strings(items: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        Self::List(items.into_iter().map(|item| Self::Str(item.into())).collect())
+        Self::List(
+            items
+                .into_iter()
+                .map(|item| Self::Str(item.into()))
+                .collect(),
+        )
     }
 
     /// A list of already-built values.
+    #[allow(dead_code)]
     pub(crate) fn list(items: impl IntoIterator<Item = Self>) -> Self {
         Self::List(items.into_iter().collect())
     }
@@ -196,7 +203,10 @@ mod tests {
     fn empty_is_not_absent() {
         assert_eq!(encode(&Value::opt_str(Some(""))), r#""""#);
         assert_eq!(encode(&Value::opt_str(Some("x"))), r#""x""#);
-        assert_ne!(encode(&Value::opt_str(Some(""))), encode(&Value::opt_str(None)));
+        assert_ne!(
+            encode(&Value::opt_str(Some(""))),
+            encode(&Value::opt_str(None))
+        );
     }
 
     #[test]
@@ -207,7 +217,7 @@ mod tests {
 
     #[test]
     fn an_empty_list_is_written_rather_than_omitted() {
-        let value = Value::object([("a", Value::strings([]))]);
+        let value = Value::object([("a", Value::strings(std::iter::empty::<String>()))]);
         assert_eq!(encode(&value), r#"{"a":[]}"#);
     }
 
@@ -219,126 +229,117 @@ mod tests {
         assert_eq!(encode(&forwards), r#"["a","b","c"]"#);
     }
 
-#[test]
-fn sorting_is_by_bytes_so_two_lists_with_different_elements_differ() {
-    let one = sorted_list([Value::str("a"), Value::str("b")]);
-    let two = sorted_list([Value::str("a"), Value::str("b"), Value::str("b")]);
-    assert_ne!(encode(&one), encode(&two));
-}
+    #[test]
+    fn sorting_is_by_bytes_so_two_lists_with_different_elements_differ() {
+        let one = sorted_list([Value::str("a"), Value::str("b")]);
+        let two = sorted_list([Value::str("a"), Value::str("b"), Value::str("b")]);
+        assert_ne!(encode(&one), encode(&two));
+    }
 
-/// Independent canonical byte vectors with hardcoded expected values. These do NOT
-/// self-consistently compare two calls to the same encoder — they assert exact bytes,
-/// so a misconfigured encoder cannot pass them by agreeing with itself.
-#[test]
-fn canonical_bytes_match_independent_vector_simple_object() {
-    let value = Value::object([
-        ("a", Value::Uint(1)),
-        ("b", Value::str("hello")),
-    ]);
-    assert_eq!(encode(&value), r#"{"a":1,"b":"hello"}"#);
-}
+    /// Independent canonical byte vectors with hardcoded expected values. These do NOT
+    /// self-consistently compare two calls to the same encoder — they assert exact bytes,
+    /// so a misconfigured encoder cannot pass them by agreeing with itself.
+    #[test]
+    fn canonical_bytes_match_independent_vector_simple_object() {
+        let value = Value::object([("a", Value::Uint(1)), ("b", Value::str("hello"))]);
+        assert_eq!(encode(&value), r#"{"a":1,"b":"hello"}"#);
+    }
 
-#[test]
-fn canonical_bytes_match_independent_vector_null_and_empty() {
-    let value = Value::object([
-        ("absent", Value::opt_str(None)),
-        ("empty", Value::opt_str(Some(""))),
-        ("list", Value::strings([])),
-    ]);
-    assert_eq!(encode(&value), r#"{"absent":null,"empty":"","list":[]}"#);
-}
+    #[test]
+    fn canonical_bytes_match_independent_vector_null_and_empty() {
+        let value = Value::object([
+            ("absent", Value::opt_str(None)),
+            ("empty", Value::opt_str(Some(""))),
+            ("list", Value::strings(std::iter::empty::<String>())),
+        ]);
+        assert_eq!(encode(&value), r#"{"absent":null,"empty":"","list":[]}"#);
+    }
 
-#[test]
-fn canonical_bytes_match_independent_vector_sorted_list() {
-    let value = Value::object([
-        ("items", Value::sorted_list([
-            Value::str("b"),
-            Value::str("a"),
-            Value::str("c"),
-        ])),
-    ]);
-    assert_eq!(encode(&value), r#"{"items":["a","b","c"]}"#);
-}
+    #[test]
+    fn canonical_bytes_match_independent_vector_sorted_list() {
+        let value = Value::object([(
+            "items",
+            sorted_list([Value::str("b"), Value::str("a"), Value::str("c")]),
+        )]);
+        assert_eq!(encode(&value), r#"{"items":["a","b","c"]}"#);
+    }
 
-#[test]
-fn canonical_bytes_match_independent_vector_unicode_utf8() {
-    // Non-ASCII characters are written as raw UTF-8 bytes, not escaped.
-    // café = c a f \xc3\xa9 (U+00E9 encoded as UTF-8)
-    let value = Value::object([("name", Value::str("caf\u{e9}"))]);
-    assert_eq!(
-        encode(&value).into_bytes(),
-        b"{\"name\":\"caf\xc3\xa9\"}"
-    );
-}
+    #[test]
+    fn canonical_bytes_match_independent_vector_unicode_utf8() {
+        // Non-ASCII characters are written as raw UTF-8 bytes, not escaped.
+        // café = c a f \xc3\xa9 (U+00E9 encoded as UTF-8)
+        let value = Value::object([("name", Value::str("caf\u{e9}"))]);
+        assert_eq!(encode(&value).into_bytes(), b"{\"name\":\"caf\xc3\xa9\"}");
+    }
 
-#[test]
-fn canonical_bytes_match_independent_vector_emoji() {
-    // Emoji are written as raw UTF-8 bytes. 🎉 = \xf0\x9f\x8e\x89 (U+1F389)
-    let value = Value::object([("name", Value::str("\u{1f389}"))]);
-    assert_eq!(
-        encode(&value).into_bytes(),
-        b"{\"name\":\"\xf0\x9f\x8e\x89\"}"
-    );
-}
+    #[test]
+    fn canonical_bytes_match_independent_vector_emoji() {
+        // Emoji are written as raw UTF-8 bytes. 🎉 = \xf0\x9f\x8e\x89 (U+1F389)
+        let value = Value::object([("name", Value::str("\u{1f389}"))]);
+        assert_eq!(
+            encode(&value).into_bytes(),
+            b"{\"name\":\"\xf0\x9f\x8e\x89\"}"
+        );
+    }
 
-#[test]
-fn canonical_bytes_match_independent_vector_escaped_string() {
-    let value = Value::str("a\"b\\c");
-    assert_eq!(encode(&value), "\"a\\\"b\\\\c\"");
-}
+    #[test]
+    fn canonical_bytes_match_independent_vector_escaped_string() {
+        let value = Value::str("a\"b\\c");
+        assert_eq!(encode(&value), "\"a\\\"b\\\\c\"");
+    }
 
-#[test]
-fn canonical_bytes_match_independent_vector_control_chars() {
-    // Control characters U+0000-U+001F are escaped as \u00XX.
-    // U+007f (DEL) is NOT < 0x20, so it is written as-is (raw byte 0x7f).
-    let value = Value::str("a\u{1}b\u{7f}c");
-    assert_eq!(encode(&value).into_bytes(), b"\"a\\u0001b\x7fc\"");
-}
+    #[test]
+    fn canonical_bytes_match_independent_vector_control_chars() {
+        // Control characters U+0000-U+001F are escaped as \u00XX.
+        // U+007f (DEL) is NOT < 0x20, so it is written as-is (raw byte 0x7f).
+        let value = Value::str("a\u{1}b\u{7f}c");
+        assert_eq!(encode(&value).into_bytes(), b"\"a\\u0001b\x7fc\"");
+    }
 
-/// Full plan-shaped canonical encoding: every field in documented order, with
-/// `None` encoded as `null` and empty collections as `[]`.
-#[test]
-fn canonical_bytes_match_independent_vector_plan_shape() {
-    let value = Value::object([
-        ("plan_version", Value::Uint(1)),
-        ("name", Value::str("firefox")),
-        ("version", Value::str("128.0")),
-        ("package_type", Value::str("artifact")),
-        ("source_id", Value::str("github")),
-        ("source_kind", Value::str("github")),
-        ("provenance_fingerprint", Value::str("git:github/")),
-        (
-            "compatibility",
-            Value::object([
-                ("verdict", Value::str("compatible")),
-                ("permits_install", Value::str("true")),
-                ("unmet_fields", Value::sorted_list([])),
-                ("unmodelled", Value::sorted_list([])),
-            ]),
-        ),
-        ("trust_level", Value::str("official")),
-        (
-            "trust_basis",
-            Value::object([
-                ("metadata_origin", Value::str("source-api")),
-                ("trust_floor_met", Value::str("true")),
-                ("consent_required", Value::str("false")),
-            ]),
-        ),
-        ("backend_id", Value::str("nix")),
-        ("artifact", Value::Null),
-        (
-            "intent",
-            Value::object([
-                ("action", Value::str("install")),
-                ("version_constraint", Value::opt_str(None)),
-                ("source_constraint", Value::opt_str(None)),
-            ]),
-        ),
-    ]);
-    assert_eq!(
-        encode(&value),
-        r#"{"plan_version":1,"name":"firefox","version":"128.0","package_type":"artifact","source_id":"github","source_kind":"github","provenance_fingerprint":"git:github/","compatibility":{"verdict":"compatible","permits_install":"true","unmet_fields":[],"unmodelled":[]},"trust_level":"official","trust_basis":{"metadata_origin":"source-api","trust_floor_met":"true","consent_required":"false"},"backend_id":"nix","artifact":null,"intent":{"action":"install","version_constraint":null,"source_constraint":null}}"#
-    );
-}
+    /// Full plan-shaped canonical encoding: every field in documented order, with
+    /// `None` encoded as `null` and empty collections as `[]`.
+    #[test]
+    fn canonical_bytes_match_independent_vector_plan_shape() {
+        let value = Value::object([
+            ("plan_version", Value::Uint(1)),
+            ("name", Value::str("firefox")),
+            ("version", Value::str("128.0")),
+            ("package_type", Value::str("artifact")),
+            ("source_id", Value::str("github")),
+            ("source_kind", Value::str("github")),
+            ("provenance_fingerprint", Value::str("git:github/")),
+            (
+                "compatibility",
+                Value::object([
+                    ("verdict", Value::str("compatible")),
+                    ("permits_install", Value::str("true")),
+                    ("unmet_fields", sorted_list([])),
+                    ("unmodelled", sorted_list([])),
+                ]),
+            ),
+            ("trust_level", Value::str("official")),
+            (
+                "trust_basis",
+                Value::object([
+                    ("metadata_origin", Value::str("source-api")),
+                    ("trust_floor_met", Value::str("true")),
+                    ("consent_required", Value::str("false")),
+                ]),
+            ),
+            ("backend_id", Value::str("nix")),
+            ("artifact", Value::Null),
+            (
+                "intent",
+                Value::object([
+                    ("action", Value::str("install")),
+                    ("version_constraint", Value::opt_str(None)),
+                    ("source_constraint", Value::opt_str(None)),
+                ]),
+            ),
+        ]);
+        assert_eq!(
+            encode(&value),
+            r#"{"plan_version":1,"name":"firefox","version":"128.0","package_type":"artifact","source_id":"github","source_kind":"github","provenance_fingerprint":"git:github/","compatibility":{"verdict":"compatible","permits_install":"true","unmet_fields":[],"unmodelled":[]},"trust_level":"official","trust_basis":{"metadata_origin":"source-api","trust_floor_met":"true","consent_required":"false"},"backend_id":"nix","artifact":null,"intent":{"action":"install","version_constraint":null,"source_constraint":null}}"#
+        );
+    }
 }

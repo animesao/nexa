@@ -45,10 +45,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::install_plan::canonical;
 use crate::install_plan::canonical::Value;
 use nexa_source::{
-    ArtifactFormat, CompatibilityField, MachineContext, MetadataOrigin, PackageType, SourceKind,
-    TrustLevel, UnifiedCandidate, Verdict,
+    ArtifactFormat, CompatibilityField, MachineContext, MetadataOrigin, PackageType, Policy,
+    SourceKind, TrustLevel, UnifiedCandidate, Verdict,
 };
 
 /// The plan schema version. Only [`PlanVersion::V1`] exists today; anything else is rejected
@@ -62,7 +63,7 @@ pub struct PlanVersion {
 
 impl PlanVersion {
     /// The only version this implementation understands.
-    pub const V1: PlanVersion = PlanVersion { value: 1 };
+    pub const V1: Self = Self { value: 1 };
 
     /// Whether this version can be planned, digested and validated by this build.
     #[must_use]
@@ -77,9 +78,10 @@ impl std::fmt::Display for PlanVersion {
     }
 }
 
-/// One digest algorithm. SHA-256 is the only algorithm in use; the enum exists so a future
-/// algorithm can be added and rejected explicitly rather than silently producing a different
-/// digest under the same name.
+/// One digest algorithm.
+///
+/// SHA-256 is the only algorithm in use; the enum exists so a future algorithm can be added
+/// and rejected explicitly rather than silently producing a different digest under the same name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DigestAlgorithm {
@@ -91,13 +93,13 @@ impl DigestAlgorithm {
     /// The algorithm this implementation uses, and the only one that validates.
     #[must_use]
     pub fn current() -> Self {
-        DigestAlgorithm::Sha256
+        Self::Sha256
     }
 
     /// Whether this build can compute and verify digests with this algorithm.
     #[must_use]
     pub fn is_supported(self) -> bool {
-        matches!(self, DigestAlgorithm::Sha256)
+        matches!(self, Self::Sha256)
     }
 
     /// Parse an algorithm from its string form, returning `None` for algorithms this build does
@@ -138,7 +140,7 @@ impl PlanAction {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            PlanAction::Install => "install",
+            Self::Install => "install",
         }
     }
 }
@@ -149,9 +151,10 @@ impl std::fmt::Display for PlanAction {
     }
 }
 
-/// The expected artifact, when the package is an artifact the backend fetches rather than a
-/// package a manager installs. `None` means the source installs through a manager instead, so
-/// there is no artifact digest to verify — that is a real answer, not a missing one.
+/// The expected artifact, when the package is an artifact rather than a manager install.
+///
+/// `None` means the source installs through a manager instead, so there is no artifact digest
+/// to verify — that is a real answer, not a missing one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanArtifact {
     /// The container format.
@@ -167,9 +170,10 @@ pub struct PlanArtifact {
     pub size: Option<u64>,
 }
 
-/// The trust basis on which this plan was built: where the trust came from and how it compared
-/// against the policy floor. All of these are derived data — nothing here is consent given, and
-/// nothing here can be flipped to make an untrusted plan look trusted.
+/// The trust basis on which this plan was built.
+///
+/// Derived data — nothing here is consent given, and nothing here can be flipped to make an
+/// untrusted plan look trusted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanTrustBasis {
     /// Where the metadata establishing this trust level came from.
@@ -181,9 +185,11 @@ pub struct PlanTrustBasis {
     pub consent_required: bool,
 }
 
-/// A snapshot of the compatibility evaluation that produced this plan's verdict. Stored as a
-/// summary rather than the full [`nexa_source::Compatibility`] so the canonical encoding stays in
-/// this module's control, while keeping everything a user needs to understand *why*.
+/// A snapshot of the compatibility evaluation that produced this plan's verdict.
+///
+/// Stored as a summary rather than the full [`nexa_source::Compatibility`] so the canonical
+/// encoding stays in this module's control, while keeping everything a user needs to understand
+/// *why*.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanCompatibility {
     /// The overall verdict.
@@ -238,7 +244,10 @@ impl InstallPlanV1 {
     pub fn identity(&self) -> String {
         format!(
             "{}@{} ({}) from {}",
-            self.name, self.version, self.package_type.as_str(), self.source_id
+            self.name,
+            self.version,
+            self.package_type.as_str(),
+            self.source_id
         )
     }
 
@@ -262,7 +271,10 @@ impl InstallPlanV1 {
             ("package_type", Value::str(self.package_type.as_str())),
             ("source_id", Value::str(&self.source_id)),
             ("source_kind", Value::str(self.source_kind.as_str())),
-            ("provenance_fingerprint", Value::str(&self.provenance_fingerprint)),
+            (
+                "provenance_fingerprint",
+                Value::str(&self.provenance_fingerprint),
+            ),
             (
                 "compatibility",
                 Value::object([
@@ -277,7 +289,7 @@ impl InstallPlanV1 {
                     ),
                     (
                         "unmet_fields",
-                        Value::sorted_list(
+                        canonical::sorted_list(
                             self.compatibility
                                 .unmet_fields
                                 .iter()
@@ -286,7 +298,7 @@ impl InstallPlanV1 {
                     ),
                     (
                         "unmodelled",
-                        Value::sorted_list(
+                        canonical::sorted_list(
                             self.compatibility
                                 .unmodelled
                                 .iter()
@@ -299,7 +311,10 @@ impl InstallPlanV1 {
             (
                 "trust_basis",
                 Value::object([
-                    ("metadata_origin", Value::str(self.trust_basis.metadata_origin.as_str())),
+                    (
+                        "metadata_origin",
+                        Value::str(self.trust_basis.metadata_origin.as_str()),
+                    ),
                     (
                         "trust_floor_met",
                         Value::str(if self.trust_basis.trust_floor_met {
@@ -326,7 +341,10 @@ impl InstallPlanV1 {
                         ("format", Value::str(artifact.format.as_str())),
                         ("digest_algorithm", Value::str(&artifact.digest_algorithm)),
                         ("digest", Value::str(&artifact.digest)),
-                        ("size", Value::opt_str(artifact.size.map(|s| s.to_string()).as_deref())),
+                        (
+                            "size",
+                            Value::opt_str(artifact.size.map(|s| s.to_string()).as_deref()),
+                        ),
                     ]),
                     None => Value::Null,
                 },
@@ -362,7 +380,7 @@ impl InstallPlanV1 {
         candidate: &UnifiedCandidate,
         compatibility: &nexa_source::Compatibility,
         machine: &MachineContext,
-        policy: &nexa_source::Policy,
+        _policy: &Policy,
         backend_id: &str,
         intent: PlanIntent,
     ) -> Result<Self, crate::install_plan::integrity::PlanError> {
@@ -386,7 +404,7 @@ impl InstallPlanV1 {
         }
 
         let trust_level = candidate.provenance.trust;
-        let trust_floor = policy.trust_floor();
+        let trust_floor = Policy::trust_floor();
         let trust_floor_met = trust_level >= trust_floor;
         if !trust_floor_met {
             return Err(crate::install_plan::integrity::PlanError::BelowTrustFloor {
@@ -396,27 +414,22 @@ impl InstallPlanV1 {
             });
         }
 
-        let unmet_fields: Vec<CompatibilityField> = verdict
-            .unmet()
-            .iter()
-            .map(|check| check.field)
-            .collect();
-        let unmodelled: Vec<String> = verdict
-            .unmodelled
-            .iter()
-            .map(|s| s.clone())
-            .collect();
+        let unmet_fields: Vec<CompatibilityField> =
+            verdict.unmet().iter().map(|check| check.field).collect();
+        let unmodelled: Vec<String> = verdict.unmodelled.clone();
 
         let artifact = match &candidate.artifact {
             Some(a) => {
                 let Some(digest) = &a.sha256 else {
-                    return Err(crate::install_plan::integrity::PlanError::NoArtifactDigest {
-                        identity: candidate.id.to_string(),
-                    });
+                    return Err(
+                        crate::install_plan::integrity::PlanError::NoArtifactDigest {
+                            identity: candidate.id.to_string(),
+                        },
+                    );
                 };
                 Some(PlanArtifact {
                     format: a.format,
-                    digest_algorithm: DigestAlgorithm::Sha256.as_str().to_string(),
+                    digest_algorithm: "sha256".to_string(),
                     digest: digest.clone(),
                     size: a.size,
                 })

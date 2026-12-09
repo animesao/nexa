@@ -36,7 +36,10 @@ fn json(fixture: &Fixture, args: &[&str]) -> Value {
 #[test]
 fn resolve_reports_candidates_with_their_source_and_type() {
     let fixture = Fixture::new();
-    let report = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
+    let report = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "nixpkgs"],
+    );
     let accepted = report["accepted"]
         .as_array()
         .expect("an array of accepted candidates");
@@ -62,7 +65,10 @@ fn resolve_reports_candidates_with_their_source_and_type() {
 #[test]
 fn resolve_explains_the_choice_rather_than_just_listing_it() {
     let fixture = Fixture::new();
-    let report = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
+    let report = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "nixpkgs"],
+    );
     let explanation = report["explanation"].as_str().expect("an explanation");
     assert!(!explanation.is_empty());
     // The ranking keys are exposed so the sentence can be checked against them.
@@ -76,7 +82,10 @@ fn resolve_explains_the_choice_rather_than_just_listing_it() {
 #[test]
 fn resolve_states_the_machine_it_ranked_against() {
     let fixture = Fixture::new();
-    let report = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
+    let report = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "nixpkgs"],
+    );
     let machine = &report["machine"];
     // Whatever the runner is, the report says what it is - it never omits the context the verdict
     // depends on.
@@ -90,8 +99,14 @@ fn resolve_states_the_machine_it_ranked_against() {
 #[test]
 fn resolve_keeps_the_order_stable_across_runs() {
     let fixture = Fixture::new();
-    let first = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
-    let second = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
+    let first = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "nixpkgs"],
+    );
+    let second = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "nixpkgs"],
+    );
     let ids = |report: &Value| -> Vec<String> {
         report["accepted"]
             .as_array()
@@ -106,7 +121,10 @@ fn resolve_keeps_the_order_stable_across_runs() {
 #[test]
 fn asking_one_source_asks_only_that_source() {
     let fixture = Fixture::new();
-    let report = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
+    let report = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "nixpkgs"],
+    );
     // Only nixpkgs was asked, so only nixpkgs can appear - as an answer or as a failure. The AUR
     // must not appear at all, which is the property that keeps this test off the network.
     let failed = report["failed_sources"].as_array().expect("failed sources");

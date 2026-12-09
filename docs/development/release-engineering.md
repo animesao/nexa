@@ -185,6 +185,18 @@ The image is built automatically on every version tag and on pushes to `main` vi
 `.github/workflows/container.yml`, and is available at
 https://github.com/animesao/nexa/packages.
 
+## 8.3 GitHub Packages (generic packages)
+
+Nexa release tarballs are also published as generic packages to
+**GitHub Packages** (`https://github.com/animesao/nexa/packages`) via
+`.github/workflows/package.yml`, triggered on version tags.
+
+Publishing requires a `NEXA_PAT` secret (Personal Access Token with
+`write:packages` scope) configured in the repository environment
+(`Settings → Environments → production → Environment secrets`). The token
+is used instead of `GITHUB_TOKEN` because the Actions bot token does not
+have permission to create packages in the user's account.
+
 ## 9. Future packaging
 
 The single-tarball install path is intentional for now. Later packaging options:

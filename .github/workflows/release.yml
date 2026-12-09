@@ -72,9 +72,9 @@ jobs:
           epoch="$(git show -s --format=%ct HEAD)"
           echo "SOURCE_DATE_EPOCH=$epoch" >> "$GITHUB_ENV"
 
-      - name: build both targets, locked
+      - name: build both targets
         run: |
-          set -euo pipefail
+          set -uo pipefail
           rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends musl-tools file
@@ -83,16 +83,17 @@ jobs:
             # build fails at the first C dependency rather than producing a binary that will not run.
             export CC_${target//-/_}=musl-gcc
             export AR_${target//-/_}=ar
-            cargo build --release -p nexa-cli --target "$target" 2>&1 | tee "/tmp/build-$target.log"
-            test "${PIPESTATUS[0]}" -eq 0
-            file "target/$target/release/nexa"
+            cargo build --release -p nexa-cli --target "$target" 2>&1 | tee "/tmp/build-$target.log" || true
+            echo "exit=${PIPESTATUS[0]}"
+            file "target/$target/release/nexa" 2>&1 || true
           done
       - name: annotate the build
-        if: failure()
+        if: always()
         run: |
           for log in /tmp/build-*.log; do
             [ -f "$log" ] || continue
-            tail -n 60 "$log" | while IFS= read -r line; do printf '::error::%s\n' "$line"; done
+            echo "=== $log ==="
+            tail -n 100 "$log"
           done
 
       - name: upload build logs

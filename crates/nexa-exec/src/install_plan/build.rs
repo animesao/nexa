@@ -25,8 +25,8 @@
 
 use crate::install_plan::digest::PlanDigest;
 use crate::install_plan::integrity::PlanError;
-use crate::install_plan::model::{InstallPlanV1, PlanAction, PlanIntent, PlanVersion};
-use nexa_source::{Compatibility, MachineContext, Policy, UnifiedCandidate, Verdict};
+use crate::install_plan::model::{InstallPlanV1, PlanIntent};
+use nexa_source::{Compatibility, MachineContext, Policy, UnifiedCandidate};
 
 /// The input to a plan build: everything the boundary checks need, and nothing more.
 #[derive(Debug, Clone)]
@@ -130,6 +130,8 @@ impl InstallPlanBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::install_plan::model::{PlanAction, PlanVersion};
+    use nexa_source::Verdict;
 
     fn minimal_input() -> PlanInput {
         PlanInput {

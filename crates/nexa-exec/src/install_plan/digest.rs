@@ -26,7 +26,7 @@ use std::fmt::Write as _;
 
 use nexa_security::hash::Digest as SecurityDigest;
 use serde::de::Error as _;
-use serde::{Deserialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 
 /// A plan digest: a SHA-256 digest over canonical plan bytes, carried as an opaque typed value.
 ///

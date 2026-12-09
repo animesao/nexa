@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::install_plan::canonical;
 use crate::install_plan::digest::PlanDigest;
-use crate::install_plan::model::{DigestAlgorithm, InstallPlanV1, PlanVersion};
+use crate::install_plan::model::{DigestAlgorithm, InstallPlanV1};
 
 /// Every way an install plan can fail integrity or structural validation.
 ///

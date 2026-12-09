@@ -63,7 +63,7 @@ pub struct PlanVersion {
 
 impl PlanVersion {
     /// The only version this implementation understands.
-    pub const V1: PlanVersion = PlanVersion { value: 1 };
+    pub const V1: Self = Self { value: 1 };
 
     /// Whether this version can be planned, digested and validated by this build.
     #[must_use]
@@ -78,9 +78,10 @@ impl std::fmt::Display for PlanVersion {
     }
 }
 
-/// One digest algorithm. SHA-256 is the only algorithm in use; the enum exists so a future
-/// algorithm can be added and rejected explicitly rather than silently producing a different
-/// digest under the same name.
+/// One digest algorithm.
+///
+/// SHA-256 is the only algorithm in use; the enum exists so a future algorithm can be added
+/// and rejected explicitly rather than silently producing a different digest under the same name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DigestAlgorithm {
@@ -415,7 +416,7 @@ impl InstallPlanV1 {
 
         let unmet_fields: Vec<CompatibilityField> =
             verdict.unmet().iter().map(|check| check.field).collect();
-        let unmodelled: Vec<String> = verdict.unmodelled.iter().cloned().collect();
+        let unmodelled: Vec<String> = verdict.unmodelled.to_vec();
 
         let artifact = match &candidate.artifact {
             Some(a) => {

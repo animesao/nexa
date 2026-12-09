@@ -108,9 +108,7 @@ impl InstallPlanBuilder {
             return None;
         }
         if let Some(a) = &input.candidate.artifact {
-            if a.sha256.is_none() {
-                return None;
-            }
+            a.sha256.as_ref()?;
         }
 
         // Reconstruct the plan the builder would produce, then digest its canonical bytes.

@@ -61,13 +61,9 @@ jobs:
           mkdir -p dist
           cp target/release/nexa dist/nexa
 
-      - name: debug secret exists
-        run: |
-          if [ -z "${{ secrets.NEXA_PAT }}" ]; then echo "NEXA_PAT is EMPTY"; else echo "NEXA_PAT is set"; fi
-
       - name: log in to ghcr.io
         run: |
-          docker login ghcr.io -u animesao -p "${{ secrets.NEXA_PAT }}"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
       - name: build and push
         run: |
@@ -92,3 +88,7 @@ jobs:
             echo "=== pushing $tag ==="
             docker push "$tag"
           done
+
+      - name: log out of ghcr.io
+        if: always()
+        run: docker logout ghcr.io

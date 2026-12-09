@@ -18,4 +18,4 @@ alternatives and the migration path. Accepted RFCs are implemented in the code t
 | [009](009-publishing-pipeline.md) | Package publishing pipeline | accepted |
 | [010](010-nixos-integration.md) | NixOS integration and `nexa system` | accepted and implemented |
 | [011](011-cross-distribution.md) | Cross-distribution support: detection, native backends, variants | accepted and implemented |
-| [012](012-unified-install-transaction.md) | Unified install transaction | **proposed — Stage A (candidate + resolver) implemented** |
+| [012](012-unified-install-transaction.md) | Unified install transaction | **proposed — Stages A–C (candidate, resolver, install plan) implemented** |

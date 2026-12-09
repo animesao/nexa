@@ -417,27 +417,43 @@ New type in `nexa-exec`, deliberately separate from the existing `Plan` (which d
 manifest-driven changes). Sharing one type would force `Plan` to grow fields that are meaningless
 for registry installs and vice versa.
 
+Stage C builds a minimal, read-only [`InstallPlanV1`](crate::install_plan::model::InstallPlanV1).
+The fuller draft below is the long-term target; fields marked **deferred** belong to later stages
+(D consent, E journal, F adapters) and are **not** part of Stage C.
+
 ```rust
-pub struct InstallPlan {
-    pub transaction: TransactionId,
-    pub candidate: Candidate,          // the chosen one, verbatim
-    pub installer: InstallerKind,      // Nix | Manager(backend) | Artifact(strategy)
-    pub before_snapshot: Snapshot,     // what the machine had (D-041 "before")
-    pub expected_after: String,        // the transition that will be verified
-    pub changes: Vec<PlannedEffect>,   // files, profile links, manager actions
-    pub privileges: Privileges,        // None | Root(why) | Prompt(why)
-    pub consent_required: Vec<ConsentReason>,
-    pub compatibility: Compatibility,
-    pub integrity: Integrity,          // digest, verified: bool (see §16)
-    pub risks: Vec<String>,
-    pub rollback: RollbackOutlook,     // §8 — per installer, not per hope
-    pub constraints: Vec<String>,      // "may span one backend" etc.
-    pub digest: String,
+// Stage C (built): the fields below exist in InstallPlanV1.
+// --- deferred (Stage D/E/F): transaction, before_snapshot, privileges, consent_required,
+//    expected_after, changes, risks, rollback ---
+pub struct InstallPlanV1 {
+    pub plan_version: u64,                                    // schema domain
+    pub name: String,                                         // identity
+    pub version: String,                                      // identity
+    pub package_type: PackageType,                            // identity + mechanism
+    pub source_id: String,                                    // identity
+    pub source_kind: SourceKind,                              // transport
+    pub provenance_fingerprint: String,                       // origin
+    pub compatibility: PlanCompatibility,                     // verdict + evidence
+    pub trust_level: TrustLevel,                              // consent gate
+    pub trust_basis: PlanTrustBasis,                          // floor result, informational
+    pub backend_id: String,                                   // one mechanism only
+    pub artifact: Option<PlanArtifact>,                       // expected digest + format
+    pub intent: PlanIntent,                                   // user action + constraints
+    // digest is computed over the canonical bytes, stored alongside the plan, never inside it
 }
 ```
 
-Determinism: every field is derived from `(candidate, before_snapshot, policy, nexa_version)`.
-`risks` and `constraints` are **ordered literals**, not collected from a `HashMap`.
+Determinism: every field is derived from the resolver result `(candidate, compatibility, machine,
+policy, backend_id, intent)`. Unordered collections are ordered by their canonical bytes, never
+collected from a `HashMap`.
+
+**Deferred fields and their stage:**
+- `transaction` / `before_snapshot` / `expected_after` / `changes` — transaction state (Stage E)
+- `privileges` / `consent_required` — consent (Stage D)
+- `risks` / `rollback` — per-installer outlook (Stage F; rollback is Nix-only, D-043)
+- `consent_required` as a *binding* — Stage D; this stage records `consent_required` as
+  informational data only (`PlanTrustBasis.consent_required`), never a granted consent.
+
 
 ### 7.3 Consent
 
@@ -1073,18 +1089,20 @@ search path. **Stage B.1 fixed it** — see §21.9.
 ### 21.8 Verification run
 
 `cargo` is **not** available in the environment these changes were made in, so nothing was compiled
-locally and no local result is claimed. The checks ran on CI, which is the only compiler available:
-run `48244592783` on branch `arena/dbef1378-nexa`.
+locally and no local result is claimed. The CI results below (run `48244592783`) cover the Stage B
+state of branch `arena/dbef1378-nexa` **before** Stage C was implemented. Stage C code
+(`crates/nexa-exec/src/install_plan/`) has not yet been compiled or tested by CI.
 
-| Job | Result | Steps |
+| Job | Result | Scope |
 |---|---|---|
-| `rustfmt` | success | `cargo fmt --all -- --check` |
-| `check-test-clippy` | success | `cargo check`, `cargo test`, `cargo clippy -D warnings`, `cargo test --doc`, `cargo build --release` |
-| `msrv (1.85)` | success | `cargo check` on 1.85.0 |
-| `aarch64 (build and test)` | success | `cargo test`, `cargo clippy` on aarch64 |
+| `rustfmt` | success | Stage B baseline only |
+| `check-test-clippy` | success | Stage B baseline only |
+| `msrv (1.85)` | success | Stage B baseline only |
+| `aarch64 (build and test)` | success | Stage B baseline only |
 
-`cargo doc --workspace --no-deps` is not a separate CI step; doc comments are compiled by
-`cargo test --doc`, which passed.
+Stage C remains pending CI verification: `cargo check`, `cargo test`, `cargo clippy -D warnings`,
+`cargo test --doc`, `cargo doc --workspace --no-deps` (`RUSTDOCFLAGS=-D warnings`), and
+`cargo build --release` all still need to pass against the install_plan module.
 
 ### 21.9 `resolve` accounts for every source it did not ask — **Fixed in Stage B.1**
 

@@ -1,0 +1,85 @@
+# Publish Nexa binary package to GitHub Packages (generic packages).
+#
+# Triggered by version tags (`v*`). Uploads the release tarball as a generic
+# package to https://github.com/animesao/nexa/packages.
+#
+# Tags:
+#   generic/nexa:0.1.0
+
+name: Package
+
+"on":
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: publish generic package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: decide version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: generate Cargo.lock
+        run: |
+          cargo generate-lockfile
+
+      - name: build the binary
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p nexa-cli
+          target/release/nexa --version
+
+      - name: package the binary
+        run: |
+          set -euo pipefail
+          version="${{ steps.version.outputs.version }}"
+          mkdir -p dist
+          target="x86_64-unknown-linux-gnu"
+          stage="dist/nexa-${version}-${target}"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+          install -m755 target/release/nexa "$stage/nexa"
+          install -m644 README.md CHANGELOG.md "$stage/"
+          tar --sort=name --owner=0 --group=0 --numeric-owner \
+              -czf "dist/nexa-${version}-${target}.tar.gz" -C dist "nexa-${version}-${target}"
+          sha256sum "dist/nexa-${version}-${target}.tar.gz" > "dist/nexa-${version}-${target}.sha256"
+
+      - name: publish to GitHub Packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.version.outputs.version }}"
+          target="x86_64-unknown-linux-gnu"
+          package_file="dist/nexa-${version}-${target}.tar.gz"
+          package_name="nexa"
+          package_version="${version}"
+
+          # GitHub Packages generic API: PUT the package file
+          api_url="https://api.github.com/users/animesao/packages/generic/${package_name}/${package_version}/${package_file##*/}"
+
+          echo "publishing $package_file to $api_url"
+          curl -fsSL -X PUT "$api_url" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @"$package_file" \
+            || { echo "failed to publish package" >&2; exit 1; }
+
+          echo "package published successfully"

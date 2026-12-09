@@ -35,9 +35,7 @@ mod tests;
 
 pub use build::{InstallPlanBuilder, PlanInput};
 pub use digest::PlanDigest;
-pub use integrity::{
-    IntegrityResult, PlanError, SerialisedPlan, UnverifiedPlan,
-};
+pub use integrity::{IntegrityResult, PlanError, SerialisedPlan, UnverifiedPlan};
 pub use model::{
     DigestAlgorithm, InstallPlanV1, PlanAction, PlanArtifact, PlanCompatibility, PlanIntent,
     PlanTrustBasis, PlanVersion,

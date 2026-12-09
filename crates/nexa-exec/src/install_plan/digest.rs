@@ -25,8 +25,8 @@
 use std::fmt::Write as _;
 
 use nexa_security::hash::Digest as SecurityDigest;
-use serde::{Deserialize, Serializer};
 use serde::de::Error as _;
+use serde::{Deserialize, Serializer};
 
 /// A plan digest: a SHA-256 digest over canonical plan bytes, carried as an opaque typed value.
 ///
@@ -113,15 +113,24 @@ mod tests {
     fn sha256_matches_independent_reference_vectors() {
         // SHA-256("") = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
         let empty = PlanDigest::compute(b"");
-        assert_eq!(empty.to_hex(), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        assert_eq!(
+            empty.to_hex(),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
 
         // SHA-256("abc") = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
         let abc = PlanDigest::compute(b"abc");
-        assert_eq!(abc.to_hex(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            abc.to_hex(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
 
         // SHA-256("nexa") = e73975ed917ecd161b0495eb8d186c8ee93ccc33caf99dbc9e8c4e829a84870d
         let nexa = PlanDigest::compute(b"nexa");
-        assert_eq!(nexa.to_hex(), "e73975ed917ecd161b0495eb8d186c8ee93ccc33caf99dbc9e8c4e829a84870d");
+        assert_eq!(
+            nexa.to_hex(),
+            "e73975ed917ecd161b0495eb8d186c8ee93ccc33caf99dbc9e8c4e829a84870d"
+        );
     }
 
     /// Domain separation: a plan digest and an artifact digest are different types and cannot be

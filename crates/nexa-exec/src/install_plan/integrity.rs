@@ -10,15 +10,18 @@
 //!
 //! Test helpers in this file construct valid input directly, so they use `unwrap`/`expect` for
 //! brevity, matching the project's existing test style (`crates/nexa-exec/src/plan/tests.rs`).
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 use serde::{Deserialize, Serialize};
 
 use crate::install_plan::canonical;
 use crate::install_plan::digest::PlanDigest;
-use crate::install_plan::model::{
-    DigestAlgorithm, InstallPlanV1, PlanVersion,
-};
+use crate::install_plan::model::{DigestAlgorithm, InstallPlanV1, PlanVersion};
 
 /// Every way an install plan can fail integrity or structural validation.
 ///
@@ -66,10 +69,7 @@ pub enum PlanError {
 
     /// The stored digest does not match a recomputation over the canonical bytes.
     #[error("plan digest mismatch: expected {expected}, recomputed {actual}")]
-    PlanDigestMismatch {
-        expected: String,
-        actual: String,
-    },
+    PlanDigestMismatch { expected: String, actual: String },
 
     /// A structural invariant the digest alone cannot prove is violated.
     #[error("plan invariant violated: {detail}")]
@@ -152,8 +152,8 @@ impl UnverifiedPlan {
     /// Returns [`PlanError`] on any integrity or structural failure. A successful return means
     /// `valid == true` and the plan matches its stored digest.
     pub fn verify(self) -> Result<IntegrityResult, PlanError> {
-        let serialised: SerialisedPlan = serde_json::from_slice(&self.bytes)
-            .map_err(|e| PlanError::InvalidPlan {
+        let serialised: SerialisedPlan =
+            serde_json::from_slice(&self.bytes).map_err(|e| PlanError::InvalidPlan {
                 detail: format!("plan is not valid JSON: {e}"),
             })?;
 
@@ -202,8 +202,8 @@ impl UnverifiedPlan {
     /// Returns [`PlanError::InvalidPlan`] or [`PlanError::UnsupportedPlanVersion`]; the digest is
     /// deliberately not verified here.
     pub fn structure_only(self) -> Result<InstallPlanV1, PlanError> {
-        let serialised: SerialisedPlan = serde_json::from_slice(&self.bytes)
-            .map_err(|e| PlanError::InvalidPlan {
+        let serialised: SerialisedPlan =
+            serde_json::from_slice(&self.bytes).map_err(|e| PlanError::InvalidPlan {
                 detail: format!("plan is not valid JSON: {e}"),
             })?;
 
@@ -296,10 +296,7 @@ mod tests {
         assert!(result.is_err());
         // A `null` top-level digest cannot be deserialised as `PlanDigest`, so serde reports it
         // as `InvalidPlan`. Digest absence is a typed error, never a panic.
-        assert!(matches!(
-            result.unwrap_err(),
-            PlanError::InvalidPlan { .. }
-        ));
+        assert!(matches!(result.unwrap_err(), PlanError::InvalidPlan { .. }));
     }
 
     /// Domain separation: the plan digest is distinct from the artifact digest it references.
@@ -322,7 +319,10 @@ mod tests {
         // The plan digest is never equal to the artifact digest string it contains.
         let artifact_digest_hex = plan_a.artifact.as_ref().unwrap().digest.clone();
         assert_ne!(digest_a.to_hex(), artifact_digest_hex);
-        assert_ne!(digest_a.to_string(), format!("sha256:{}", artifact_digest_hex));
+        assert_ne!(
+            digest_a.to_string(),
+            format!("sha256:{}", artifact_digest_hex)
+        );
     }
 
     /// The digest field is excluded from its own hashed data: serialising a plan, changing

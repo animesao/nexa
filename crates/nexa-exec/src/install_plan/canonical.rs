@@ -65,7 +65,12 @@ impl Value {
 
     /// A list of strings.
     pub(crate) fn strings(items: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        Self::List(items.into_iter().map(|item| Self::Str(item.into())).collect())
+        Self::List(
+            items
+                .into_iter()
+                .map(|item| Self::Str(item.into()))
+                .collect(),
+        )
     }
 
     /// A list of already-built values.
@@ -196,7 +201,10 @@ mod tests {
     fn empty_is_not_absent() {
         assert_eq!(encode(&Value::opt_str(Some(""))), r#""""#);
         assert_eq!(encode(&Value::opt_str(Some("x"))), r#""x""#);
-        assert_ne!(encode(&Value::opt_str(Some(""))), encode(&Value::opt_str(None)));
+        assert_ne!(
+            encode(&Value::opt_str(Some(""))),
+            encode(&Value::opt_str(None))
+        );
     }
 
     #[test]
@@ -231,10 +239,7 @@ mod tests {
     /// so a misconfigured encoder cannot pass them by agreeing with itself.
     #[test]
     fn canonical_bytes_match_independent_vector_simple_object() {
-        let value = Value::object([
-            ("a", Value::Uint(1)),
-            ("b", Value::str("hello")),
-        ]);
+        let value = Value::object([("a", Value::Uint(1)), ("b", Value::str("hello"))]);
         assert_eq!(encode(&value), r#"{"a":1,"b":"hello"}"#);
     }
 
@@ -250,13 +255,10 @@ mod tests {
 
     #[test]
     fn canonical_bytes_match_independent_vector_sorted_list() {
-        let value = Value::object([
-            ("items", Value::sorted_list([
-                Value::str("b"),
-                Value::str("a"),
-                Value::str("c"),
-            ])),
-        ]);
+        let value = Value::object([(
+            "items",
+            Value::sorted_list([Value::str("b"), Value::str("a"), Value::str("c")]),
+        )]);
         assert_eq!(encode(&value), r#"{"items":["a","b","c"]}"#);
     }
 
@@ -265,10 +267,7 @@ mod tests {
         // Non-ASCII characters are written as raw UTF-8 bytes, not escaped.
         // café = c a f \xc3\xa9 (U+00E9 encoded as UTF-8)
         let value = Value::object([("name", Value::str("caf\u{e9}"))]);
-        assert_eq!(
-            encode(&value).into_bytes(),
-            b"{\"name\":\"caf\xc3\xa9\"}"
-        );
+        assert_eq!(encode(&value).into_bytes(), b"{\"name\":\"caf\xc3\xa9\"}");
     }
 
     #[test]

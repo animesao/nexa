@@ -12,14 +12,17 @@
 //
 //! Test helpers construct valid input directly, so they use `unwrap`/`expect` for brevity,
 //! matching the project's existing test style (`crates/nexa-exec/src/plan/tests.rs`).
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 use crate::install_plan::build::{InstallPlanBuilder, PlanInput};
 use crate::install_plan::digest::PlanDigest;
 use crate::install_plan::integrity::{PlanError, SerialisedPlan, UnverifiedPlan};
-use crate::install_plan::model::{
-    InstallPlanV1, PlanAction, PlanIntent, PlanVersion,
-};
+use crate::install_plan::model::{InstallPlanV1, PlanAction, PlanIntent, PlanVersion};
 use nexa_source::{
     Compatibility, MachineContext, MetadataOrigin, PackageType, Policy, SourceKind, TrustLevel,
     UnifiedCandidate, Verdict,
@@ -82,7 +85,9 @@ fn minimal_input() -> PlanInput {
 }
 
 fn build_plan(input: PlanInput) -> InstallPlanV1 {
-    InstallPlanBuilder::from(input).build().expect("a valid input must build")
+    InstallPlanBuilder::from(input)
+        .build()
+        .expect("a valid input must build")
 }
 
 // -----------------------------------------------------------------------------
@@ -100,10 +105,7 @@ fn a_builds_installable_plan_with_all_fields_preserved() {
     assert_eq!(plan.package_type, PackageType::Artifact);
     assert_eq!(plan.source_id, "github");
     assert_eq!(plan.source_kind, SourceKind::Github);
-    assert_eq!(
-        plan.provenance_fingerprint,
-        "git:github/".to_string()
-    );
+    assert_eq!(plan.provenance_fingerprint, "git:github/".to_string());
     assert!(plan.is_installable());
     assert_eq!(plan.compatibility.verdict, Verdict::Compatible);
     assert_eq!(plan.trust_level, TrustLevel::OfficialTrusted);
@@ -123,10 +125,7 @@ fn a_rejects_unknown_compatibility_verdict() {
     input.candidate.compatibility.verdict = Verdict::Unknown;
     input.compatibility.verdict = Verdict::Unknown;
     let result = InstallPlanBuilder::from(input).build();
-    assert!(matches!(
-        result,
-        Err(PlanError::NotInstallable { .. })
-    ));
+    assert!(matches!(result, Err(PlanError::NotInstallable { .. })));
 }
 
 #[test]
@@ -135,10 +134,7 @@ fn a_rejects_incompatible_verdict() {
     input.candidate.compatibility.verdict = Verdict::Incompatible;
     input.compatibility.verdict = Verdict::Incompatible;
     let result = InstallPlanBuilder::from(input).build();
-    assert!(matches!(
-        result,
-        Err(PlanError::NotInstallable { .. })
-    ));
+    assert!(matches!(result, Err(PlanError::NotInstallable { .. })));
 }
 
 #[test]
@@ -146,10 +142,7 @@ fn a_rejects_below_trust_floor() {
     let mut input = minimal_input();
     input.candidate.provenance.trust = TrustLevel::Untrusted;
     let result = InstallPlanBuilder::from(input).build();
-    assert!(matches!(
-        result,
-        Err(PlanError::BelowTrustFloor { .. })
-    ));
+    assert!(matches!(result, Err(PlanError::BelowTrustFloor { .. })));
 }
 
 #[test]
@@ -157,10 +150,7 @@ fn a_rejects_package_type_without_mechanism() {
     let mut input = minimal_input();
     input.candidate.package_type = PackageType::Unknown;
     let result = InstallPlanBuilder::from(input).build();
-    assert!(matches!(
-        result,
-        Err(PlanError::NoMechanism { .. })
-    ));
+    assert!(matches!(result, Err(PlanError::NoMechanism { .. })));
 }
 
 #[test]
@@ -171,10 +161,7 @@ fn a_rejects_artifact_without_digest() {
         ..input.candidate.artifact.unwrap()
     });
     let result = InstallPlanBuilder::from(input).build();
-    assert!(matches!(
-        result,
-        Err(PlanError::NoArtifactDigest { .. })
-    ));
+    assert!(matches!(result, Err(PlanError::NoArtifactDigest { .. })));
 }
 
 #[test]
@@ -435,8 +422,7 @@ fn c_backend_id_changes_digest_affects_action() {
 fn c_artifact_digest_changes_digest_expected_fingerprint() {
     let base = digest_of(&build_plan(minimal_input()));
     let mut input = minimal_input();
-    input.candidate.artifact.as_mut().unwrap().sha256 =
-        Some("e".repeat(64));
+    input.candidate.artifact.as_mut().unwrap().sha256 = Some("e".repeat(64));
     let changed = digest_of(&build_plan(input));
     assert_ne!(base, changed);
     // Reason: the artifact digest is the expected artifact fingerprint.
@@ -476,7 +462,13 @@ fn d_tampering_any_serialised_field_changes_digest_and_fails_verification() {
     // Any change to the canonical bytes must break the digest match; the exact variant depends on
     // which byte landed where, so we assert an error rather than a specific variant.
     for b in &mut bytes {
-        if *b != b'"' && *b != b',' && *b != b'{' && *b != b'}' && *b != b':' && *b != b'[' && *b != b']'
+        if *b != b'"'
+            && *b != b','
+            && *b != b'{'
+            && *b != b'}'
+            && *b != b':'
+            && *b != b'['
+            && *b != b']'
         {
             *b = b ^ 0x01;
             break;
@@ -491,8 +483,7 @@ fn d_tampering_any_serialised_field_changes_digest_and_fails_verification() {
 fn d_digest_substitution_is_detected() {
     let plan = build_plan(minimal_input());
     let serialised = SerialisedPlan::from_plan(&plan);
-    let mut text =
-        String::from_utf8(serde_json::to_vec(&serialised).unwrap()).unwrap();
+    let mut text = String::from_utf8(serde_json::to_vec(&serialised).unwrap()).unwrap();
 
     // Replace the stored digest with a different one. The digest serialises as `sha256:<hex>`.
     text = text.replace(
@@ -512,8 +503,7 @@ fn d_digest_substitution_is_detected() {
 fn d_digest_absence_is_a_typed_error_not_a_panic() {
     let plan = build_plan(minimal_input());
     let serialised = SerialisedPlan::from_plan(&plan);
-    let mut text =
-        String::from_utf8(serde_json::to_vec(&serialised).unwrap()).unwrap();
+    let mut text = String::from_utf8(serde_json::to_vec(&serialised).unwrap()).unwrap();
 
     // Target the top-level `"digest":"sha256:<hex>"` field of `SerialisedPlan`, not the
     // artifact's `digest` field nested inside `plan`.
@@ -527,18 +517,14 @@ fn d_digest_absence_is_a_typed_error_not_a_panic() {
     // A `null` digest value cannot be deserialised as a `PlanDigest`, so serde reports it as
     // `InvalidPlan`. Digest absence is a typed error, never a panic.
     assert!(result.is_err());
-    assert!(matches!(
-        result.unwrap_err(),
-        PlanError::InvalidPlan { .. }
-    ));
+    assert!(matches!(result.unwrap_err(), PlanError::InvalidPlan { .. }));
 }
 
 #[test]
 fn d_unknown_digest_algorithm_is_rejected() {
     let plan = build_plan(minimal_input());
     let serialised = SerialisedPlan::from_plan(&plan);
-    let mut text =
-        String::from_utf8(serde_json::to_vec(&serialised).unwrap()).unwrap();
+    let mut text = String::from_utf8(serde_json::to_vec(&serialised).unwrap()).unwrap();
 
     text = text.replace(
         "\"digest_algorithm\":\"sha256\"",
@@ -560,28 +546,21 @@ fn d_unknown_digest_algorithm_is_rejected() {
 fn d_bad_json_does_not_panic() {
     let result = UnverifiedPlan::new(b"{not valid json".to_vec()).verify();
     assert!(result.is_err());
-    assert!(matches!(
-        result.unwrap_err(),
-        PlanError::InvalidPlan { .. }
-    ));
+    assert!(matches!(result.unwrap_err(), PlanError::InvalidPlan { .. }));
 }
 
 #[test]
 fn d_empty_bytes_do_not_panic() {
     let result = UnverifiedPlan::new(Vec::new()).verify();
     assert!(result.is_err());
-    assert!(matches!(
-        result.unwrap_err(),
-        PlanError::InvalidPlan { .. }
-    ));
+    assert!(matches!(result.unwrap_err(), PlanError::InvalidPlan { .. }));
 }
 
 #[test]
 fn d_unknown_plan_version_is_typed_not_panicked() {
     let plan = build_plan(minimal_input());
     let serialised = SerialisedPlan::from_plan(&plan);
-    let mut text =
-        String::from_utf8(serde_json::to_vec(&serialised).unwrap()).unwrap();
+    let mut text = String::from_utf8(serde_json::to_vec(&serialised).unwrap()).unwrap();
 
     text = text.replace("\"plan_version\":1", "\"plan_version\":99");
 
@@ -643,8 +622,7 @@ fn e_no_auto_execution_after_deserialization() {
     // plan and no side effect from deserializing.
     let plan = build_plan(minimal_input());
     let serialised = SerialisedPlan::from_plan(&plan);
-    let _restored: InstallPlanV1 =
-        serde_json::from_slice(&serialised.to_bytes()).unwrap();
+    let _restored: InstallPlanV1 = serde_json::from_slice(&serialised.to_bytes()).unwrap();
     // If we got here, nothing ran — the test's success is the absence of any execution.
     let _ = plan.plan_version;
 }
@@ -698,7 +676,14 @@ fn g_all_tests_use_in_memory_data_no_network() {
     let input = minimal_input();
     assert_eq!(input.candidate.id.name(), "firefox");
     assert_eq!(input.backend_id, "nix");
-    assert!(input.candidate.artifact.unwrap().url.starts_with("https://example.com"));
+    assert!(
+        input
+            .candidate
+            .artifact
+            .unwrap()
+            .url
+            .starts_with("https://example.com")
+    );
     // The URL is a fixture; it is never fetched.
 }
 

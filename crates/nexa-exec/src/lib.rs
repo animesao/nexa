@@ -38,6 +38,6 @@ pub use plan::{Plan, PlanAction, PlanError, PlannedChange, plan_for};
 pub use record::{Recorded, kind_of, record_failure, record_outcome, scope_of};
 
 pub use install_plan::{
-    IntegrityResult, InstallPlanBuilder, InstallPlanV1, PlanDigest, PlanInput, SerialisedPlan,
+    InstallPlanBuilder, InstallPlanV1, IntegrityResult, PlanDigest, PlanInput, SerialisedPlan,
     UnverifiedPlan,
 };

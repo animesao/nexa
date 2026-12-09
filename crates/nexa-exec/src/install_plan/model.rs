@@ -240,7 +240,10 @@ impl InstallPlanV1 {
     pub fn identity(&self) -> String {
         format!(
             "{}@{} ({}) from {}",
-            self.name, self.version, self.package_type.as_str(), self.source_id
+            self.name,
+            self.version,
+            self.package_type.as_str(),
+            self.source_id
         )
     }
 
@@ -264,7 +267,10 @@ impl InstallPlanV1 {
             ("package_type", Value::str(self.package_type.as_str())),
             ("source_id", Value::str(&self.source_id)),
             ("source_kind", Value::str(self.source_kind.as_str())),
-            ("provenance_fingerprint", Value::str(&self.provenance_fingerprint)),
+            (
+                "provenance_fingerprint",
+                Value::str(&self.provenance_fingerprint),
+            ),
             (
                 "compatibility",
                 Value::object([
@@ -301,7 +307,10 @@ impl InstallPlanV1 {
             (
                 "trust_basis",
                 Value::object([
-                    ("metadata_origin", Value::str(self.trust_basis.metadata_origin.as_str())),
+                    (
+                        "metadata_origin",
+                        Value::str(self.trust_basis.metadata_origin.as_str()),
+                    ),
                     (
                         "trust_floor_met",
                         Value::str(if self.trust_basis.trust_floor_met {
@@ -328,7 +337,10 @@ impl InstallPlanV1 {
                         ("format", Value::str(artifact.format.as_str())),
                         ("digest_algorithm", Value::str(&artifact.digest_algorithm)),
                         ("digest", Value::str(&artifact.digest)),
-                        ("size", Value::opt_str(artifact.size.map(|s| s.to_string()).as_deref())),
+                        (
+                            "size",
+                            Value::opt_str(artifact.size.map(|s| s.to_string()).as_deref()),
+                        ),
                     ]),
                     None => Value::Null,
                 },
@@ -398,23 +410,18 @@ impl InstallPlanV1 {
             });
         }
 
-        let unmet_fields: Vec<CompatibilityField> = verdict
-            .unmet()
-            .iter()
-            .map(|check| check.field)
-            .collect();
-        let unmodelled: Vec<String> = verdict
-            .unmodelled
-            .iter()
-            .map(|s| s.clone())
-            .collect();
+        let unmet_fields: Vec<CompatibilityField> =
+            verdict.unmet().iter().map(|check| check.field).collect();
+        let unmodelled: Vec<String> = verdict.unmodelled.iter().map(|s| s.clone()).collect();
 
         let artifact = match &candidate.artifact {
             Some(a) => {
                 let Some(digest) = &a.sha256 else {
-                    return Err(crate::install_plan::integrity::PlanError::NoArtifactDigest {
-                        identity: candidate.id.to_string(),
-                    });
+                    return Err(
+                        crate::install_plan::integrity::PlanError::NoArtifactDigest {
+                            identity: candidate.id.to_string(),
+                        },
+                    );
                 };
                 Some(PlanArtifact {
                     format: a.format,

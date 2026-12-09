@@ -16,7 +16,12 @@
 //
 //! Test helpers construct valid input directly, so they use `unwrap`/`expect` for brevity,
 //! matching the project's existing test style (`crates/nexa-exec/src/plan/tests.rs`).
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 use crate::install_plan::digest::PlanDigest;
 use crate::install_plan::integrity::PlanError;
@@ -257,12 +262,12 @@ mod tests {
         let first = InstallPlanBuilder::from(input.clone()).build().unwrap();
         let second = InstallPlanBuilder::from(input).build().unwrap();
         assert_eq!(first, second);
-        let d1 = PlanDigest::compute(
-            &crate::install_plan::canonical::to_bytes(&first.to_canonical()),
-        );
-        let d2 = PlanDigest::compute(
-            &crate::install_plan::canonical::to_bytes(&second.to_canonical()),
-        );
+        let d1 = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
+            &first.to_canonical(),
+        ));
+        let d2 = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
+            &second.to_canonical(),
+        ));
         assert_eq!(d1, d2);
     }
 

@@ -26,9 +26,7 @@
 use crate::install_plan::digest::PlanDigest;
 use crate::install_plan::integrity::PlanError;
 use crate::install_plan::model::{InstallPlanV1, PlanIntent};
-use nexa_source::{
-    Check, Compatibility, CompatibilityField, MachineContext, Policy, UnifiedCandidate,
-};
+use nexa_source::{Compatibility, MachineContext, Policy, UnifiedCandidate};
 
 /// The input to a plan build: everything the boundary checks need, and nothing more.
 #[derive(Debug, Clone)]

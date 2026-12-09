@@ -70,6 +70,35 @@ fn make(
     UnifiedCandidate::from_source(&source, kind, MetadataOrigin::SourceApi)
 }
 
+/// Build a candidate whose `architecture` field is exactly what is passed, so a test can express
+/// "the source said `unknown`" rather than falling back to `any` the way an artifact-less
+/// candidate otherwise would.
+fn stating(arch: &str, id: &str, kind: SourceKind, trust: TrustLevel, source_id: &str) -> UnifiedCandidate {
+    let source = Candidate {
+        id: id.parse().expect("an identifier"),
+        version: "1.0.0".to_string(),
+        summary: "a tool".to_string(),
+        architecture: arch.to_string(),
+        trust,
+        artifact: None,
+        source_id: source_id.to_string(),
+        channel: "stable".to_string(),
+        warnings: Vec::new(),
+    };
+    UnifiedCandidate::from_source(&source, kind, MetadataOrigin::SourceApi)
+}
+
+/// A candidate that confirms nothing: the source stated an architecture of `unknown`.
+fn silent() -> UnifiedCandidate {
+    stating(
+        "unknown",
+        "nexa:silent",
+        SourceKind::Nexa,
+        TrustLevel::UserTrusted,
+        "nexa-mine",
+    )
+}
+
 fn nixpkgs(version: &str) -> UnifiedCandidate {
     make(
         "nixpkgs:firefox",
@@ -286,21 +315,9 @@ fn a_wrong_architecture_is_refused_and_cannot_be_argued_with() {
 
 #[test]
 fn unknown_compatibility_is_a_refusal_by_default() {
-    // A Nix candidate states `any`, so it is compatible; a candidate that states nothing is not.
-    let silent = make(
-        "github:owner/repo",
-        SourceKind::Github,
-        "1.0",
-        TrustLevel::UserTrusted,
-        "github",
-        // A bare `.bin` states nothing: no architecture, no libc, and (unlike an AppImage) no
-        // implied OS. Every check is therefore unstated, and nothing is confirmed.
-        Some(Artifact {
-            architecture: String::new(),
-            ..artifact("x86_64", ArtifactFormat::Binary)
-        }),
-    );
-    let result = resolve::rank(vec![silent], &machine(), &permissive(), &[]);
+    // `any` is a claim and `unknown` is not: a candidate that states nothing checkable confirms
+    // nothing, and must not be presented as installable.
+    let result = resolve::rank(vec![silent()], &machine(), &permissive(), &[]);
     assert!(
         result.accepted.is_empty(),
         "unknown must not be offered as installable"
@@ -318,7 +335,7 @@ fn unknown_compatibility_can_be_offered_when_the_policy_allows_it() {
         allow_unknown_compatibility: true,
         ..permissive()
     };
-    let result = resolve::rank(vec![silent], &machine(), &policy, &[]);
+    let result = resolve::rank(vec![silent()], &machine(), &policy, &[]);
     assert_eq!(result.accepted.len(), 1);
     // It is offered *carrying* the doubt rather than being called compatible.
     assert_ne!(
@@ -621,7 +638,11 @@ fn conflict_groups_report_shared_names_without_merging_them() {
     let groups = conflict_groups(&result.accepted);
     assert_eq!(groups.len(), 1, "one name is shared by several candidates");
     assert_eq!(groups[0].0, "firefox");
-    assert_eq!(groups[0].1.len(), 3);
+    // Two, not three: the GitHub candidate's name in its source's vocabulary is `mozilla/firefox`,
+    // which is a different string. The grouping uses the *name as the source spells it*, so a
+    // repository path and a package name are not conflated into one "firefox".
+    assert_eq!(groups[0].1.len(), 2);
+    assert!(groups[0].1.iter().any(|id| id == "github:mozilla/firefox"));
 }
 
 #[test]

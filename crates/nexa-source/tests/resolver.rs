@@ -508,7 +508,12 @@ fn the_tie_break_is_total_so_equal_candidates_have_one_order() {
     assert_eq!(one.install_identity(), two.install_identity());
     assert_ne!(one.provenance.fingerprint(), two.provenance.fingerprint());
 
-    let forward = resolve::rank(vec![one.clone(), two.clone()], &machine(), &permissive(), &[]);
+    let forward = resolve::rank(
+        vec![one.clone(), two.clone()],
+        &machine(),
+        &permissive(),
+        &[],
+    );
     let reverse = resolve::rank(vec![two, one], &machine(), &permissive(), &[]);
     assert_eq!(forward.accepted.len(), 2);
     assert_eq!(reverse.accepted.len(), 2);
@@ -524,7 +529,11 @@ fn the_tie_break_is_total_so_equal_candidates_have_one_order() {
         .map(|r| r.candidate.provenance.source_id.as_str())
         .collect();
 
-    assert_eq!(forward_ids, ["aaa", "bbb"], "the tie-break is not the identity");
+    assert_eq!(
+        forward_ids,
+        ["aaa", "bbb"],
+        "the tie-break is not the identity"
+    );
     assert_eq!(
         forward_ids, reverse_ids,
         "reversing the input reversed the order, so the comparison is not total"

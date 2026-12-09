@@ -492,8 +492,13 @@ fn amd64_and_x86_64_are_the_same_architecture() {
 
 #[test]
 fn an_unknown_architecture_is_not_assumed_compatible() {
-    // The failure this whole module exists to prevent.
-    let converted = unified("nixpkgs:firefox", SourceKind::Nixpkgs, None);
+    // The failure this whole module exists to prevent. The fixture must state `unknown`: a
+    // candidate with `architecture: "any"` has made a real claim ("I work anywhere") and is
+    // correctly compatible, which is a different case and is tested separately below.
+    let mut source = candidate("nexa:silent", "unknown", TrustLevel::UserTrusted, None);
+    source.source_id = "nexa-mine".to_string();
+    let converted =
+        UnifiedCandidate::from_source(&source, SourceKind::Nexa, MetadataOrigin::SourceApi);
     let evaluated = converted.compatibility.evaluate(&machine());
     assert_ne!(
         evaluated.verdict,
@@ -501,6 +506,17 @@ fn an_unknown_architecture_is_not_assumed_compatible() {
         "a candidate that states nothing must not be called compatible"
     );
     assert_eq!(evaluated.verdict, Verdict::Unknown);
+}
+
+#[test]
+fn architecture_any_is_a_claim_and_is_therefore_compatible() {
+    // The other half of the rule above, asserted so the distinction cannot quietly collapse: a
+    // Nix or AUR candidate says `any` because a derivation or a recipe is architecture-neutral,
+    // and that is a confirmed check rather than a missing one.
+    let converted = unified("nixpkgs:firefox", SourceKind::Nixpkgs, None);
+    let evaluated = converted.compatibility.evaluate(&machine());
+    assert_eq!(evaluated.verdict, Verdict::Compatible);
+    assert!(evaluated.verdict.permits_install());
 }
 
 #[test]

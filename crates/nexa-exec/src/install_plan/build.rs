@@ -163,7 +163,7 @@ mod tests {
                     )],
                     unmodelled: Vec::new(),
                 },
-                metadata: Default::default(),
+                metadata: nexa_source::PackageMetadata::default(),
                 artifact: Some(nexa_source::model::Artifact {
                     file_name: "firefox-128.0.tar.gz".to_string(),
                     url: "https://example.com/firefox-128.0.tar.gz".to_string(),

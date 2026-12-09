@@ -295,7 +295,7 @@ mod tests {
         let base = make_plan();
         let base_digest = SerialisedPlan::from_plan(&base).digest;
 
-        let mut changed = base.clone();
+        let mut changed = base;
         changed.version = "9.9.9".to_string();
         let changed_digest = SerialisedPlan::from_plan(&changed).digest;
         assert_ne!(base_digest, changed_digest);
@@ -326,7 +326,7 @@ mod tests {
         // not the artifact's `digest` field nested inside `plan`.
         let text = String::from_utf8_lossy(&bytes);
         let text = text.replace(
-            &format!("\"digest\":\"{}\"", serialised.digest.to_string()),
+            &format!("\"digest\":\"{}\"", serialised.digest),
             "\"digest\":null",
         );
         let result = UnverifiedPlan::new(text.into_bytes()).verify();

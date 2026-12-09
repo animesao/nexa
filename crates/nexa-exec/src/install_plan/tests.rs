@@ -24,8 +24,8 @@ use crate::install_plan::digest::PlanDigest;
 use crate::install_plan::integrity::{PlanError, SerialisedPlan, UnverifiedPlan};
 use crate::install_plan::model::{InstallPlanV1, PlanAction, PlanIntent, PlanVersion};
 use nexa_source::{
-    Check, Compatibility, CompatibilityField, MachineContext, MetadataOrigin, PackageType, Policy,
-    SourceKind, TrustLevel, UnifiedCandidate, Verdict,
+    Check, Compatibility, CompatibilityField, MachineContext, MetadataOrigin, PackageMetadata,
+    PackageType, Policy, SourceKind, TrustLevel, UnifiedCandidate, Verdict,
 };
 
 /// A minimal, fully installable plan input. Every field is set explicitly so the test is not
@@ -59,7 +59,7 @@ fn minimal_input() -> PlanInput {
                 )],
                 unmodelled: Vec::new(),
             },
-            metadata: Default::default(),
+            metadata: PackageMetadata::default(),
             artifact: Some(nexa_source::model::Artifact {
                 file_name: "firefox-128.0.tar.gz".to_string(),
                 url: "https://example.com/firefox-128.0.tar.gz".to_string(),
@@ -236,7 +236,7 @@ fn b_none_and_some_differ_in_canonical_bytes_and_digest() {
 fn b_empty_and_absent_differ() {
     // An explicitly-empty version constraint is not the same as no constraint at all.
     let mut empty = minimal_input();
-    empty.intent.version_constraint = Some("".to_string());
+    empty.intent.version_constraint = Some(String::new());
     let mut absent = minimal_input();
     absent.intent.version_constraint = None;
 
@@ -492,7 +492,7 @@ fn d_digest_substitution_is_detected() {
 
     // Replace the stored digest with a different one. The digest serialises as `sha256:<hex>`.
     text = text.replace(
-        &format!("\"digest\":\"{}\"", serialised.digest.to_string()),
+        &format!("\"digest\":\"{}\"", serialised.digest),
         "\"digest\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\"",
     );
 
@@ -513,7 +513,7 @@ fn d_digest_absence_is_a_typed_error_not_a_panic() {
     // Target the top-level `"digest":"sha256:<hex>"` field of `SerialisedPlan`, not the
     // artifact's `digest` field nested inside `plan`.
     text = text.replace(
-        &format!(",\"digest\":\"{}\"", serialised.digest.to_string()),
+        &format!(",\"digest\":\"{}\"", serialised.digest),
         ",\"digest\":null",
     );
 

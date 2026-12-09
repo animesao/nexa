@@ -146,8 +146,8 @@ mod tests {
         let _hex: String = plan_digest.to_hex();
         // `PlanDigest` is not `nexa_security::hash::Digest` — they are distinct types.
         // Compilation of this test is the check that no implicit conversion exists.
-        let _rendered = plan_digest.to_string();
-        assert!(_rendered.starts_with("sha256:"));
-        assert_eq!(_rendered.len(), "sha256:".len() + 64);
+        let rendered = plan_digest.to_string();
+        assert!(rendered.starts_with("sha256:"));
+        assert_eq!(rendered.len(), "sha256:".len() + 64);
     }
 }

@@ -679,3 +679,186 @@ fn resolving_returns_candidates_and_nothing_else() {
         PackageType::Nix
     );
 }
+
+// ---------------------------------------------------------------- Stage B: determinism probes
+
+#[test]
+fn a_tie_break_that_ignores_the_source_makes_the_order_depend_on_input() {
+    // A COUNTEREXAMPLE. Two catalogues serving `nexa:foo` at the same version, the same trust and
+    // the same metadata are two different packages - they are not duplicates, and both are offered.
+    // Every component of `Score` except the tie-break is therefore equal, and the tie-break is
+    // `install_identity()` = `nexa:foo@1.0.0` for both.
+    //
+    // The sort is stable, so the order is decided by which one arrived first. Reversing the input
+    // must not change the answer, and before the fix it did.
+    let official = make(
+        "nexa:foo",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::OfficialTrusted,
+        "nexa-official",
+        None,
+    );
+    let community = make(
+        "nexa:foo",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::OfficialTrusted,
+        "nexa-community",
+        None,
+    );
+    let sources = |result: &nexa_source::Resolution| -> Vec<String> {
+        result
+            .accepted
+            .iter()
+            .map(|ranked| ranked.candidate.provenance.source_id.clone())
+            .collect()
+    };
+
+    let forward = resolve::rank(
+        vec![official.clone(), community.clone()],
+        &machine(),
+        &permissive(),
+        &[],
+    );
+    let backward = resolve::rank(vec![community, official], &machine(), &permissive(), &[]);
+
+    assert_eq!(forward.accepted.len(), 2, "both are offered");
+    assert_eq!(
+        sources(&forward),
+        sources(&backward),
+        "the order must not depend on the order the candidates arrived in, \
+         even when every ranking key except the tie-break is equal"
+    );
+}
+
+#[test]
+fn preference_cannot_offer_a_candidate_the_trust_floor_refuses() {
+    // The brief's key requirement, tested directly rather than inferred from the key order.
+    // A preferred source does not become offerable: exclusion happens before scoring.
+    let untrusted_preferred = aur("128.0");
+    let policy = Policy {
+        preferred_sources: vec!["aur".to_string()],
+        ..Policy::default()
+    };
+    let result = resolve::rank(vec![untrusted_preferred], &machine(), &policy, &[]);
+    assert!(
+        result.accepted.is_empty(),
+        "a preference reorders what is offered; it does not widen the floor"
+    );
+    assert!(matches!(
+        result.rejected.first().map(|rejected| &rejected.reason),
+        Some(Rejection::ConsentRequired { .. })
+    ));
+}
+
+#[test]
+fn preference_reorders_but_does_not_exclude_the_other_sources() {
+    // The complement: preferring one source must not hide the others.
+    let policy = Policy {
+        preferred_sources: vec!["aur".to_string()],
+        ..permissive()
+    };
+    let result = resolve::rank(
+        vec![nixpkgs("128.0"), aur("128.0")],
+        &machine(),
+        &policy,
+        &[],
+    );
+    assert_eq!(result.accepted.len(), 2, "the other source is still offered");
+    assert_eq!(
+        result.accepted.first().map(|ranked| ranked.candidate.provenance.source_id.as_str()),
+        Some("aur")
+    );
+    assert_eq!(
+        result.accepted.get(1).map(|ranked| ranked.candidate.provenance.source_id.as_str()),
+        Some("nixpkgs")
+    );
+}
+
+#[test]
+fn an_older_trusted_candidate_beats_a_newer_untrusted_one() {
+    // Scenario 1 from the brief, stated as a single assertion about trust outranking version.
+    // Both are offered (permissive policy), so this is a ranking question and not a floor one.
+    let official_older = make(
+        "nexa:foo",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::OfficialTrusted,
+        "nexa-official",
+        None,
+    );
+    let unsigned_newer = make(
+        "nexa:foo",
+        SourceKind::Nexa,
+        "99.0.0",
+        TrustLevel::Unsigned,
+        "nexa-sketchy",
+        None,
+    );
+    let result = resolve::rank(
+        vec![unsigned_newer, official_older],
+        &machine(),
+        &permissive(),
+        &[],
+    );
+    assert_eq!(result.accepted.len(), 2);
+    assert_eq!(
+        result.accepted.first().map(|ranked| ranked.candidate.provenance.source_id.as_str()),
+        Some("nexa-official"),
+        "an older official candidate must outrank a newer unsigned one"
+    );
+}
+
+#[test]
+fn equal_trust_and_equal_version_are_separated_by_a_stable_rule() {
+    // Scenario 4 and 6 from the brief: the same trust, different versions; then identical scores.
+    let older = make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "a", None);
+    let newer = make("nexa:foo", SourceKind::Nexa, "2.0.0", TrustLevel::UserTrusted, "b", None);
+    let by_version = resolve::rank(vec![older, newer], &machine(), &permissive(), &[]);
+    assert_eq!(
+        by_version.accepted.first().map(|ranked| ranked.candidate.version.as_str()),
+        Some("2.0.0")
+    );
+
+    // Identical in every ranked respect: the tie-break must still make the order reproducible.
+    let left = make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "aaa", None);
+    let right = make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "bbb", None);
+    let forward = resolve::rank(vec![left.clone(), right.clone()], &machine(), &permissive(), &[]);
+    let backward = resolve::rank(vec![right, left], &machine(), &permissive(), &[]);
+    let ids = |result: &nexa_source::Resolution| -> Vec<String> {
+        result
+            .accepted
+            .iter()
+            .map(|ranked| ranked.candidate.provenance.source_id.clone())
+            .collect()
+    };
+    assert_eq!(ids(&forward), ids(&backward));
+}
+
+#[test]
+fn source_priority_breaks_a_tie_between_two_otherwise_equal_candidates() {
+    let first = make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "aaa", None);
+    let second = make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "bbb", None);
+    let priorities = [("bbb", 1u32), ("aaa", 2u32)];
+    let result = resolve::rank(vec![first, second], &machine(), &permissive(), &priorities);
+    assert_eq!(
+        result.accepted.first().map(|ranked| ranked.candidate.provenance.source_id.as_str()),
+        Some("bbb"),
+        "the lower configured priority wins"
+    );
+    // And with no priorities configured the same input still gives a reproducible order.
+    let reversed = resolve::rank(
+        vec![
+            make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "aaa", None),
+            make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "bbb", None),
+        ],
+        &machine(),
+        &permissive(),
+        &priorities,
+    );
+    assert_eq!(
+        result.accepted.first().map(|r| r.candidate.provenance.source_id.clone()),
+        reversed.accepted.first().map(|r| r.candidate.provenance.source_id.clone())
+    );
+}

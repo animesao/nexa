@@ -70,7 +70,16 @@ jobs:
       - name: build and push
         run: |
           set -euo pipefail
+          echo "=== files in repo ==="
+          ls -la
+          echo "=== dist ==="
+          ls -la dist/
+          echo "=== dist/nexa ==="
+          file dist/nexa
+          echo "=== Dockerfile ==="
+          cat Dockerfile
           for tag in ${{ steps.version.outputs.tags }}; do
-            docker build -t "$tag" -f Dockerfile .
+            echo "=== building $tag ==="
+            docker build -t "$tag" -f Dockerfile . 2>&1
             docker push "$tag"
           done

@@ -100,7 +100,7 @@ impl InstallPlanBuilder {
             return None;
         }
         let trust_level = input.candidate.provenance.trust;
-        if trust_level < input.policy.trust_floor() {
+        if trust_level < Policy::trust_floor() {
             return None;
         }
         if !input.candidate.package_type.has_mechanism() {

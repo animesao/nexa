@@ -45,10 +45,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::install_plan::canonical;
 use crate::install_plan::canonical::Value;
 use nexa_source::{
-    ArtifactFormat, CompatibilityField, MachineContext, MetadataOrigin, PackageType, SourceKind,
-    TrustLevel, UnifiedCandidate, Verdict,
+    ArtifactFormat, CompatibilityField, MachineContext, MetadataOrigin, PackageType, Policy,
+    SourceKind, TrustLevel, UnifiedCandidate, Verdict,
 };
 
 /// The plan schema version. Only [`PlanVersion::V1`] exists today; anything else is rejected

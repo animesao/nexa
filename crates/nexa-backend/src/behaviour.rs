@@ -2,7 +2,9 @@
 
 use async_trait::async_trait;
 
-use crate::error::Result;
+// `BackendError` is imported for the doc links below: every `# Errors` section on this trait names
+// the variant a caller should match, and rustdoc can only resolve that if the type is in scope.
+use crate::error::{BackendError, Result};
 use crate::model::{
     AppliedChange, AttributeCandidate, AttributeQuery, BackendIdentity, BuildOutput, BuildRequest,
     Generation, InstallRequest, InstalledPackage, PackageInfo, ProfileRef, ProgressSink,

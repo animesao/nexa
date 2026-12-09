@@ -26,7 +26,7 @@
 use crate::install_plan::digest::PlanDigest;
 use crate::install_plan::integrity::PlanError;
 use crate::install_plan::model::{InstallPlanV1, PlanIntent};
-use nexa_source::{Compatibility, MachineContext, Policy, UnifiedCandidate};
+use nexa_source::{Check, Compatibility, CompatibilityField, MachineContext, Policy, UnifiedCandidate};
 
 /// The input to a plan build: everything the boundary checks need, and nothing more.
 #[derive(Debug, Clone)]
@@ -156,7 +156,12 @@ mod tests {
                 },
                 compatibility: Compatibility {
                     verdict: Verdict::Compatible,
-                    checks: Vec::new(),
+                    checks: vec![Check {
+                        field: CompatibilityField::Source,
+                        id: "source".to_string(),
+                        satisfied: true,
+                        detail: None,
+                    }],
                     unmodelled: Vec::new(),
                 },
                 metadata: Default::default(),
@@ -174,7 +179,12 @@ mod tests {
             },
             compatibility: Compatibility {
                 verdict: Verdict::Compatible,
-                checks: Vec::new(),
+                checks: vec![Check {
+                    field: CompatibilityField::Source,
+                    id: "source".to_string(),
+                    satisfied: true,
+                    detail: None,
+                }],
                 unmodelled: Vec::new(),
             },
             machine: Default::default(),

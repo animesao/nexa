@@ -24,8 +24,8 @@ use crate::install_plan::digest::PlanDigest;
 use crate::install_plan::integrity::{PlanError, SerialisedPlan, UnverifiedPlan};
 use crate::install_plan::model::{InstallPlanV1, PlanAction, PlanIntent, PlanVersion};
 use nexa_source::{
-    Compatibility, MachineContext, MetadataOrigin, PackageType, Policy, SourceKind, TrustLevel,
-    UnifiedCandidate, Verdict,
+    Check, Compatibility, CompatibilityField, MachineContext, MetadataOrigin, PackageType, Policy,
+    SourceKind, TrustLevel, UnifiedCandidate, Verdict,
 };
 
 /// A minimal, fully installable plan input. Every field is set explicitly so the test is not
@@ -52,7 +52,12 @@ fn minimal_input() -> PlanInput {
             },
             compatibility: Compatibility {
                 verdict: Verdict::Compatible,
-                checks: Vec::new(),
+                checks: vec![Check {
+                    field: CompatibilityField::Source,
+                    id: "source".to_string(),
+                    satisfied: true,
+                    detail: None,
+                }],
                 unmodelled: Vec::new(),
             },
             metadata: Default::default(),
@@ -70,7 +75,12 @@ fn minimal_input() -> PlanInput {
         },
         compatibility: Compatibility {
             verdict: Verdict::Compatible,
-            checks: Vec::new(),
+            checks: vec![Check {
+                field: CompatibilityField::Source,
+                id: "source".to_string(),
+                satisfied: true,
+                detail: None,
+            }],
             unmodelled: Vec::new(),
         },
         machine: MachineContext::default(),

@@ -70,6 +70,10 @@ pub fn build(config: &Config, selection: &Selection) -> anyhow::Result<Registry>
             runner,
             NixSourceConfig {
                 channel: channel_name.clone(),
+                // The same program the backend is configured to run. Before this, the adapter
+                // spawned a bare `nix` whatever `[backend] nix_binary` said, so a machine with a
+                // pinned path reported nixpkgs as unavailable while `nexa install` worked.
+                binary: config.backend.nix_binary.clone(),
                 ..NixSourceConfig::default()
             },
         );

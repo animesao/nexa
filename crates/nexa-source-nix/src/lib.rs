@@ -42,6 +42,12 @@ pub use parse::{NixSearchEntry, attribute_of, parse_search_json, split_attribute
 pub struct NixSourceConfig {
     /// The flake reference searched: `nixpkgs` by default, or a pinned flake.
     pub flake: String,
+    /// The `nix` program to run: a bare name found on `PATH`, or the path the caller configured.
+    ///
+    /// The CLI sets this from `[backend] nix_binary` so that a configured path and a `PATH` lookup
+    /// cannot disagree - which they did: the backend honoured the setting and this adapter did not,
+    /// so a machine with a pinned `nix` reported nixpkgs as unavailable.
+    pub binary: String,
     /// Channel name reported on candidates.
     pub channel: String,
     /// Deadline for a search; `nix search` evaluates the whole package set on first use and is slow.
@@ -52,6 +58,7 @@ impl Default for NixSourceConfig {
     fn default() -> Self {
         Self {
             flake: "nixpkgs".to_string(),
+            binary: "nix".to_string(),
             channel: "stable".to_string(),
             search_timeout: std::time::Duration::from_secs(300),
         }
@@ -97,11 +104,12 @@ impl NixpkgsSource {
         &self.config.flake
     }
 
-    fn invocation(
+    fn invocation_with(
+        binary: &str,
         args: impl IntoIterator<Item = String>,
         timeout: std::time::Duration,
     ) -> Invocation {
-        Invocation::new("nix")
+        Invocation::new(binary)
             .args(args)
             // Ask for JSON and nothing else: no pager, no colour, no progress on stderr that a
             // later version might merge into stdout.
@@ -168,7 +176,8 @@ impl Adapter for NixpkgsSource {
             });
         }
         let limit = query.limit.max(1);
-        let invocation = Self::invocation(
+        let invocation = Self::invocation_with(
+            &self.config.binary,
             vec![
                 "search".to_string(),
                 self.config.flake.clone(),
@@ -223,7 +232,8 @@ impl Adapter for NixpkgsSource {
             self.config.flake,
             id.name()
         );
-        let invocation = Self::invocation(
+        let invocation = Self::invocation_with(
+            &self.config.binary,
             vec![
                 "eval".to_string(),
                 "--json".to_string(),

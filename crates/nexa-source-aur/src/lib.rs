@@ -7,8 +7,10 @@
 //! verify and no binary to hash. So:
 //!
 //! * Every candidate is [`TrustLevel::Untrusted`], and the install path requires an explicit flag.
-//! * [`AurSource::plan`] produces a [`BuildPlan`] that carries a [`review::Review`] - the lines that
-//!   fetch, the lines that expect root, the missing checksums - rather than a warning sentence.
+//! * A [`BuildPlan`] carries a [`review::Review`] - the lines that fetch, the lines that expect
+//!   root, the missing checksums - rather than a warning sentence. The plan is built directly with
+//!   [`BuildPlan::for_user`]; an earlier version of this sentence named an `AurSource::plan` method
+//!   that was never written, and the review is produced by [`review::review_pkgbuild`].
 //! * A plan cannot be constructed for a root user. Not "should not": [`BuildPlan::for_user`]
 //!   returns an error, so no caller can forget the check.
 //!

@@ -55,6 +55,7 @@ pub struct PlanInput {
 /// # let input = PlanInput { /* ... */ };
 /// # let plan = InstallPlanBuilder::from(input).build();
 /// ```
+#[derive(Debug)]
 pub struct InstallPlanBuilder {
     input: PlanInput,
 }

@@ -49,15 +49,24 @@ use crate::install_plan::model::{DigestAlgorithm, InstallPlanV1};
 pub enum PlanError {
     /// The serialised plan is not a usable plan at all.
     #[error("invalid install plan: {detail}")]
-    InvalidPlan { detail: String },
+    InvalidPlan {
+        /// Why the plan is not usable.
+        detail: String,
+    },
 
     /// The plan names a schema version this build does not understand.
     #[error("unsupported plan version {version}")]
-    UnsupportedPlanVersion { version: u64 },
+    UnsupportedPlanVersion {
+        /// The unsupported version number.
+        version: u64,
+    },
 
     /// The plan decodes but violates the canonical shape.
     #[error("invalid canonical plan data: {detail}")]
-    InvalidCanonicalData { detail: String },
+    InvalidCanonicalData {
+        /// Why the canonical data is invalid.
+        detail: String,
+    },
 
     /// The serialised plan carries no digest.
     #[error("missing plan digest")]
@@ -65,42 +74,69 @@ pub enum PlanError {
 
     /// The digest names an algorithm this build does not support.
     #[error("unsupported digest algorithm {algorithm}")]
-    UnsupportedDigestAlgorithm { algorithm: String },
+    UnsupportedDigestAlgorithm {
+        /// The unsupported algorithm name.
+        algorithm: String,
+    },
 
     /// The stored digest does not match a recomputation over the canonical bytes.
     #[error("plan digest mismatch: expected {expected}, recomputed {actual}")]
-    PlanDigestMismatch { expected: String, actual: String },
+    PlanDigestMismatch {
+        /// The digest stored in the serialised plan.
+        expected: String,
+        /// The digest recomputed from the canonical bytes.
+        actual: String,
+    },
 
     /// A structural invariant the digest alone cannot prove is violated.
     #[error("plan invariant violated: {detail}")]
-    PlanInvalidInvariant { detail: String },
+    PlanInvalidInvariant {
+        /// Which invariant was violated.
+        detail: String,
+    },
 
     /// Builder: the candidate's compatibility verdict does not permit installing.
     #[error("candidate is not installable: {identity} (verdict {verdict})")]
-    NotInstallable { identity: String, verdict: String },
+    NotInstallable {
+        /// The candidate's identity.
+        identity: String,
+        /// The compatibility verdict.
+        verdict: String,
+    },
 
     /// Builder: the candidate's trust level is below the policy trust floor.
     #[error("trust level below floor: {identity} ({trust_level} < {trust_floor})")]
     BelowTrustFloor {
+        /// The candidate's identity.
         identity: String,
+        /// The candidate's trust level.
         trust_level: String,
+        /// The policy trust floor.
         trust_floor: String,
     },
 
     /// Builder: the package type has no install mechanism.
     #[error("package type has no mechanism: {identity} ({package_type})")]
     NoMechanism {
+        /// The candidate's identity.
         identity: String,
+        /// The package type with no mechanism.
         package_type: String,
     },
 
     /// Builder: an artifact exists but carries no digest to plan against.
     #[error("artifact carries no digest: {identity}")]
-    NoArtifactDigest { identity: String },
+    NoArtifactDigest {
+        /// The candidate's identity.
+        identity: String,
+    },
 
     /// Builder: the resolution would span more than one backend.
     #[error("plan would span multiple backends: {backends}")]
-    MultiBackend { backends: String },
+    MultiBackend {
+        /// The backends that would be spanned.
+        backends: String,
+    },
 }
 
 /// The result of validating a serialised plan's integrity.
@@ -129,6 +165,7 @@ pub struct SerialisedPlan {
 }
 
 /// A candidate plan before its integrity has been checked: untrusted by construction.
+#[derive(Debug)]
 pub struct UnverifiedPlan {
     /// The raw bytes as received.
     pub bytes: Vec<u8>,

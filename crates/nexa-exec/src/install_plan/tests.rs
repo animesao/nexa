@@ -55,7 +55,7 @@ fn minimal_input() -> PlanInput {
                 checks: vec![Check::satisfied(
                     CompatibilityField::Architecture,
                     "x86_64",
-                    Some("x86_64"),
+                    Some("x86_64".to_string()),
                 )],
                 unmodelled: Vec::new(),
             },
@@ -77,7 +77,7 @@ fn minimal_input() -> PlanInput {
             checks: vec![Check::satisfied(
                 CompatibilityField::Architecture,
                 "x86_64",
-                Some("x86_64"),
+                Some("x86_64".to_string()),
             )],
             unmodelled: Vec::new(),
         },

@@ -161,7 +161,7 @@ mod tests {
                     checks: vec![Check::satisfied(
                         CompatibilityField::Architecture,
                         "x86_64",
-                        Some("x86_64"),
+                        Some("x86_64".to_string()),
                     )],
                     unmodelled: Vec::new(),
                 },
@@ -183,7 +183,7 @@ mod tests {
                 checks: vec![Check::satisfied(
                     CompatibilityField::Architecture,
                     "x86_64",
-                    Some("x86_64"),
+                    Some("x86_64".to_string()),
                 )],
                 unmodelled: Vec::new(),
             },

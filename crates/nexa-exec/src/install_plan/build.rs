@@ -154,8 +154,8 @@ mod tests {
                     artifact_origin: None,
                     trust: nexa_source::TrustLevel::OfficialTrusted,
                 },
-                compatibility: nexa_source::Compatibility {
-                    verdict: nexa_source::Verdict::Compatible,
+                compatibility: Compatibility {
+                    verdict: Verdict::Compatible,
                     checks: Vec::new(),
                     unmodelled: Vec::new(),
                 },
@@ -172,8 +172,8 @@ mod tests {
                 channel: "stable".to_string(),
                 warnings: Vec::new(),
             },
-            compatibility: nexa_source::Compatibility {
-                verdict: nexa_source::Verdict::Compatible,
+            compatibility: Compatibility {
+                verdict: Verdict::Compatible,
                 checks: Vec::new(),
                 unmodelled: Vec::new(),
             },

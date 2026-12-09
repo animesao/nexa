@@ -375,7 +375,7 @@ impl InstallPlanV1 {
         candidate: &UnifiedCandidate,
         compatibility: &nexa_source::Compatibility,
         machine: &MachineContext,
-        policy: &nexa_source::Policy,
+        _policy: &Policy,
         backend_id: &str,
         intent: PlanIntent,
     ) -> Result<Self, crate::install_plan::integrity::PlanError> {

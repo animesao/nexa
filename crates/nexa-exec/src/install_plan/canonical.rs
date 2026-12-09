@@ -64,6 +64,7 @@ impl Value {
     }
 
     /// A list of strings.
+    #[allow(dead_code)]
     pub(crate) fn strings(items: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Self::List(
             items
@@ -74,6 +75,7 @@ impl Value {
     }
 
     /// A list of already-built values.
+    #[allow(dead_code)]
     pub(crate) fn list(items: impl IntoIterator<Item = Self>) -> Self {
         Self::List(items.into_iter().collect())
     }
@@ -215,7 +217,7 @@ mod tests {
 
     #[test]
     fn an_empty_list_is_written_rather_than_omitted() {
-        let value = Value::object([("a", Value::strings([]))]);
+        let value = Value::object([("a", Value::strings::<String>([]))]);
         assert_eq!(encode(&value), r#"{"a":[]}"#);
     }
 
@@ -248,7 +250,7 @@ mod tests {
         let value = Value::object([
             ("absent", Value::opt_str(None)),
             ("empty", Value::opt_str(Some(""))),
-            ("list", Value::strings([])),
+            ("list", Value::strings::<String>([])),
         ]);
         assert_eq!(encode(&value), r#"{"absent":null,"empty":"","list":[]}"#);
     }

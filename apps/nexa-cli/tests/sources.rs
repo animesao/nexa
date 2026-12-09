@@ -136,14 +136,11 @@ fn the_plain_text_list_says_what_the_trust_column_means() {
 
 #[test]
 fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
-    // The distinction this pins down: `configured` is a statement about configuration, which is all
-    // a synchronous, no-I/O check can answer. It must not turn into a claim that the source
-    // answered.
+    // `configured` is a statement about configuration, which is all a synchronous, no-I/O check can
+    // answer. It must not silently become a claim that a source works.
     //
-    // The environment here is deliberately hostile to reaching anything, and that has to be
-    // *verified* rather than assumed, so it is proven in two steps: first `source list` reports the
-    // sources as configured; then `source search` is asked and every one of them fails. Same
-    // binary, same config, same environment - so "configured" was true while nothing was reachable.
+    // The first half is a plain `source list`: every registered source is configured, `available` is
+    // gone from the JSON, and the text output does not use that word.
     let fixture = Fixture::new();
 
     let rows = json(&fixture, &["--json", "source", "list"]);
@@ -154,35 +151,18 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
             row.get("available").is_none(),
             "`available` must be gone from the JSON: it claimed more than was checked: {row}"
         );
-        let configured = row["configured"]
-            .as_bool()
-            .unwrap_or_else(|| panic!("`configured` is a boolean: {row}"));
-        // A source the build registered from configuration is configured, whatever the network is
-        // doing. This is exactly the case that used to be printed as `available: yes`.
-        assert!(configured, "a registered source is configured: {row}");
+        assert!(
+            row["configured"]
+                .as_bool()
+                .unwrap_or_else(|| panic!("`configured` is a boolean: {row}")),
+            "a registered source is configured, whatever the network is doing: {row}"
+        );
         assert!(
             row["enabled"].as_bool().unwrap_or(false),
             "and enabled, which is a separate fact again: {row}"
         );
     }
 
-    // Now prove none of them can be reached, so the assertion above was not vacuous.
-    let searched = json(&fixture, &["--json", "source", "search", "firefox"]);
-    let failures = searched["failed_sources"]
-        .as_array()
-        .expect("failed_sources is an array");
-    assert!(
-        !failures.is_empty(),
-        "no source could answer in this fixture, which is what makes the point: {searched}"
-    );
-    assert!(
-        searched["hits"]
-            .as_array()
-            .is_some_and(|hits| hits.is_empty()),
-        "so there was nothing to hit: {searched}"
-    );
-
-    // The text output must not put the word "available" on a source either.
     let text = fixture.run(&["source", "list"]);
     assert_eq!(text.status, 0, "{}", text.stderr);
     assert!(
@@ -190,10 +170,58 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
         "the column is named for what it checks: {}",
         text.stdout
     );
-    let lower = text.stdout.to_ascii_lowercase();
     assert!(
-        !lower.contains("available"),
+        !text.stdout.to_ascii_lowercase().contains("available"),
         "no output line may call a source available: {}",
         text.stdout
+    );
+
+    // The second half proves the two facts are independent *without touching a network*. Pointing
+    // the proxy at a closed port makes GitHub Releases fail at the transport layer, which no test
+    // environment can serve by accident. Asking GitHub only (never every source: the AUR adapter
+    // answers `available()` on any machine and a bare search would reach its live RPC - that is how
+    // an earlier version of this test made a real request from CI) shows the same source that
+    // `source list` calls configured failing to answer.
+    let configured_ids: Vec<String> = json(&fixture, &["--json", "source", "list"])
+        .as_array()
+        .expect("an array")
+        .iter()
+        .filter(|row| row["configured"] == Value::Bool(true))
+        .filter_map(|row| row["id"].as_str().map(str::to_string))
+        .collect();
+    assert!(
+        configured_ids.iter().any(|id| id == "github"),
+        "github is configured in this fixture: {configured_ids:?}"
+    );
+
+    let unreachable = fixture.run_env(
+        &[
+            "--json",
+            "source",
+            "search",
+            "firefox",
+            "--source",
+            "github",
+        ],
+        &[
+            ("HTTPS_PROXY", "http://127.0.0.1:9"),
+            ("https_proxy", "http://127.0.0.1:9"),
+        ],
+    );
+    let report: Value = serde_json::from_str(&unreachable.stdout)
+        .unwrap_or_else(|error| panic!("not JSON ({error}):\n{}", unreachable.stdout));
+    let failures = report["failed_sources"]
+        .as_array()
+        .expect("failed_sources is an array");
+    assert!(
+        failures.iter().any(|failure| failure["source"] == "github"),
+        "a configured source that cannot be reached must fail and be named, not reported as \
+         available: {report}"
+    );
+    assert!(
+        report["hits"]
+            .as_array()
+            .is_some_and(|hits| hits.is_empty()),
+        "and it contributed nothing to the results: {report}"
     );
 }

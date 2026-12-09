@@ -52,7 +52,14 @@ pub struct PlanInput {
 /// ```no_run
 /// # use nexa_exec::install_plan::build::PlanInput;
 /// # use nexa_exec::install_plan::build::InstallPlanBuilder;
-/// # let input = PlanInput { /* ... */ };
+/// # let input = PlanInput {
+/// #     candidate: todo!(),
+/// #     compatibility: todo!(),
+/// #     machine: todo!(),
+/// #     policy: todo!(),
+/// #     backend_id: todo!(),
+/// #     intent: todo!(),
+/// # };
 /// # let plan = InstallPlanBuilder::from(input).build();
 /// ```
 #[derive(Debug)]

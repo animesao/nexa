@@ -653,10 +653,7 @@ fn conflict_groups_report_shared_names_without_merging_them() {
     // shares no name with the other two and forms no group. Conflating a repository path with a
     // package name would be exactly the kind of guess this milestone refuses to make.
     assert!(
-        !groups[0]
-            .1
-            .iter()
-            .any(|id| id == "github:mozilla/firefox"),
+        !groups[0].1.iter().any(|id| id == "github:mozilla/firefox"),
         "a repository path is not a package name"
     );
 }

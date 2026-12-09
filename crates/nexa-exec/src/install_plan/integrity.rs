@@ -308,12 +308,8 @@ mod tests {
         let mut plan_b = plan_a.clone();
         plan_b.artifact.as_mut().unwrap().digest = "0".repeat(64);
 
-        let digest_a = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
-            &plan_a.to_canonical(),
-        ));
-        let digest_b = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
-            &plan_b.to_canonical(),
-        ));
+        let digest_a = PlanDigest::compute(&canonical::to_bytes(&plan_a.to_canonical()));
+        let digest_b = PlanDigest::compute(&canonical::to_bytes(&plan_b.to_canonical()));
         assert_ne!(digest_a, digest_b);
 
         // The plan digest is never equal to the artifact digest string it contains.

@@ -66,13 +66,19 @@ impl std::fmt::Display for PlanDigest {
 }
 
 impl Serialize for PlanDigest {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
         serializer.serialize_str(&self.to_string())
     }
 }
 
 impl<'de> Deserialize<'de> for PlanDigest {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::de::Deserializer<'de>,
+    {
         let text = String::deserialize(deserializer)?;
         let digest = SecurityDigest::parse(&text)
             .map_err(|e| D::Error::custom(format!("invalid plan digest: {e}")))?;

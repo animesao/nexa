@@ -198,8 +198,8 @@ mod tests {
     #[test]
     fn unknown_compatibility_is_rejected() {
         let mut input = minimal_input();
-        input.candidate.compatibility.verdict = nexa_source::Verdict::Unknown;
-        input.compatibility.verdict = nexa_source::Verdict::Unknown;
+        input.candidate.compatibility.verdict = Verdict::Unknown;
+        input.compatibility.verdict = Verdict::Unknown;
         let builder = InstallPlanBuilder::from(input);
         assert!(matches!(
             builder.build(),
@@ -211,8 +211,8 @@ mod tests {
     fn below_trust_floor_is_rejected() {
         let mut input = minimal_input();
         input.candidate.provenance.trust = nexa_source::TrustLevel::Untrusted;
-        input.candidate.compatibility.verdict = nexa_source::Verdict::Compatible;
-        input.compatibility.verdict = nexa_source::Verdict::Compatible;
+        input.candidate.compatibility.verdict = Verdict::Compatible;
+        input.compatibility.verdict = Verdict::Compatible;
         let builder = InstallPlanBuilder::from(input);
         assert!(matches!(
             builder.build(),
@@ -224,8 +224,8 @@ mod tests {
     fn no_mechanism_is_rejected() {
         let mut input = minimal_input();
         input.candidate.package_type = nexa_source::PackageType::Unknown;
-        input.candidate.compatibility.verdict = nexa_source::Verdict::Compatible;
-        input.compatibility.verdict = nexa_source::Verdict::Compatible;
+        input.candidate.compatibility.verdict = Verdict::Compatible;
+        input.compatibility.verdict = Verdict::Compatible;
         let builder = InstallPlanBuilder::from(input);
         assert!(matches!(
             builder.build(),

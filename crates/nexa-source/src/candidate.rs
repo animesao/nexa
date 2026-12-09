@@ -582,7 +582,7 @@ mod tests {
         let first = empty.unknown_fields();
         let second = empty.unknown_fields();
         assert_eq!(first, second, "the order must not depend on hashing");
-        assert_eq!(first[0], "description");
-        assert_eq!(first[first.len() - 1], "available_versions");
+        assert_eq!(first.first().copied(), Some("description"));
+        assert_eq!(first.last().copied(), Some("available_versions"));
     }
 }

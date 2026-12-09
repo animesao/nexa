@@ -913,8 +913,8 @@ mod tests {
     fn the_comparison_order_is_documented_and_complete() {
         // A regression guard: the order is what the CLI explains, and it must stay explicit.
         assert_eq!(Score::ORDER.len(), 8);
-        assert_eq!(Score::ORDER[0], "source_preference");
-        assert_eq!(Score::ORDER[Score::ORDER.len() - 1], "tie_break");
+        assert_eq!(Score::ORDER.first().copied(), Some("source_preference"));
+        assert_eq!(Score::ORDER.last().copied(), Some("tie_break"));
     }
 
     #[test]

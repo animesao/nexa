@@ -29,8 +29,8 @@
 //!
 //! [`Provenance`] is never merged, defaulted or inferred from a name. Conversion from a source's
 //! `Candidate` copies the source kind, the source id, the trust level and the metadata origin
-//! across unchanged, and [`UnifiedCandidate::validate`] refuses a candidate whose package type is
-//! one its source could not have produced - a `nixpkgs:` candidate claiming to be a native package
+//! across unchanged, and [`validate`](crate::validation::validate) refuses a candidate whose package
+//! type is one its source could not have produced - a `nixpkgs:` candidate claiming to be a native package
 //! is a contradiction, not a preference.
 
 use std::fmt;
@@ -109,8 +109,8 @@ impl PackageType {
     /// The types a given source kind can honestly produce.
     ///
     /// This table is the guard against one source's package being presented as another's. It is
-    /// consulted by [`UnifiedCandidate::validate`], so a `nixpkgs:` candidate typed `Native` is
-    /// rejected rather than ranked.
+    /// consulted by [`validate`](crate::validation::validate), so a `nixpkgs:` candidate typed
+    /// `Native` is rejected rather than ranked.
     ///
     /// `Flatpak` and `Snap` return an empty slice: no adapter produces them through this layer yet,
     /// and inventing a mechanism for them here would be exactly the "declared, not implemented"
@@ -396,8 +396,9 @@ impl UnifiedCandidate {
     ///
     /// This is the only conversion in the crate, and it is deliberately total: it never fails and
     /// never guesses. Whatever the source did not say becomes `None`, and whatever the source said
-    /// is copied verbatim. Validation is a separate step ([`Self::validate`]) because "the source
-    /// returned this" and "this is coherent" are different facts and the caller needs both.
+    /// is copied verbatim. Validation is a separate step
+    /// ([`validate`](crate::validation::validate)) because "the source returned this" and "this is
+    /// coherent" are different facts and the caller needs both.
     ///
     /// `origin` records how the caller obtained the metadata; it is not derivable from the
     /// candidate, and guessing it would defeat the point of recording it.

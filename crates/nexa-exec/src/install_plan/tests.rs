@@ -306,7 +306,7 @@ fn c_plan_version_changes_digest_different_schema_domain() {
 
     // We cannot set plan_version directly through the builder (it is fixed to V1), so we mutate
     // the built plan. The digest is over canonical bytes, which include plan_version.
-    let mut mutated = base.clone();
+    let mut mutated = base;
     mutated.plan_version = PlanVersion { value: 2 };
     let changed_digest = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
         &mutated.to_canonical(),
@@ -475,7 +475,7 @@ fn d_tampering_any_serialised_field_changes_digest_and_fails_verification() {
             && *b != b'['
             && *b != b']'
         {
-            *b = *b ^ 0x01;
+            *b ^= 0x01;
             break;
         }
     }
@@ -590,7 +590,7 @@ fn e_build_serialize_deserialize_validate_recompute_same_digest() {
     let bytes = serialised.to_bytes();
 
     // Deserialize, re-verify, recompute.
-    let result = UnverifiedPlan::new(bytes.clone()).verify().unwrap();
+    let result = UnverifiedPlan::new(bytes).verify().unwrap();
     assert!(result.valid);
     assert_eq!(result.stored_digest, Some(original_digest));
     assert_eq!(result.recomputed_digest, Some(original_digest));
@@ -627,9 +627,9 @@ fn e_no_auto_execution_after_deserialization() {
     // plan and no side effect from deserializing.
     let plan = build_plan(minimal_input());
     let serialised = SerialisedPlan::from_plan(&plan);
-    let _restored: SerialisedPlan = serde_json::from_slice(&serialised.to_bytes()).unwrap();
+    let restored: SerialisedPlan = serde_json::from_slice(&serialised.to_bytes()).unwrap();
     // If we got here, nothing ran — the test's success is the absence of any execution.
-    let _ = _restored.plan.plan_version;
+    let _ = restored.plan.plan_version;
 }
 
 // -----------------------------------------------------------------------------
@@ -649,22 +649,22 @@ fn f_no_fake_rollback_or_execution_claims() {
     let plan = build_plan(minimal_input());
     // The plan has no `approved`, `consented`, `trusted`, `safe`, or `rollback` fields: those do
     // not exist on the type. Compiling this test is the check that they are absent.
-    let _no_rollback: Option<()> = None;
-    let _no_consent: Option<()> = None;
+    let no_rollback: Option<()> = None;
+    let no_consent: Option<()> = None;
     let _ = plan.is_installable(); // the only installability signal, a verdict, not a claim
-    let _ = _no_rollback;
-    let _ = _no_consent;
+    let _ = no_rollback;
+    let _ = no_consent;
 }
 
 #[test]
 fn f_multi_backend_rejection_reason_is_typed() {
     // The `MultiBackend` error exists on `PlanError` and is a typed reason, not a `String`.
     // A single plan names one backend; a caller combining plans across backends produces this.
-    let _variant = PlanError::MultiBackend {
+    let variant = PlanError::MultiBackend {
         backends: "apt,nix".to_string(),
     };
     assert_eq!(
-        _variant.to_string(),
+        variant.to_string(),
         "plan would span multiple backends: apt,nix"
     );
 }
@@ -698,8 +698,8 @@ fn g_no_runner_no_adapter_no_proxy() {
     // It operates purely on the resolver's output, so it is fully offline regardless of the
     // caller's proxy settings.
     let plan = build_plan(minimal_input());
-    let _identity = plan.identity();
-    assert!(!_identity.is_empty());
+    let identity = plan.identity();
+    assert!(!identity.is_empty());
     // No network handle exists on `InstallPlanV1`.
 }
 

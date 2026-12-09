@@ -22,6 +22,8 @@
 //! SHA-256 is used because [`nexa_security`] already depends on `sha2`; no new cryptographic
 //! dependency is introduced.
 
+use std::fmt::Write as _;
+
 use nexa_security::hash::Digest as SecurityDigest;
 use serde::{Deserialize, Serializer};
 use serde::de::Error as _;
@@ -96,43 +98,43 @@ mod tests {
         assert_ne!(a, b);
     }
 
-#[test]
-fn display_uses_sha256_prefix() {
-    let digest = PlanDigest::compute(b"nexa");
-    let rendered = digest.to_string();
-    assert!(rendered.starts_with("sha256:"));
-    assert_eq!(rendered.len(), "sha256:".len() + 64);
-}
+    #[test]
+    fn display_uses_sha256_prefix() {
+        let digest = PlanDigest::compute(b"nexa");
+        let rendered = digest.to_string();
+        assert!(rendered.starts_with("sha256:"));
+        assert_eq!(rendered.len(), "sha256:".len() + 64);
+    }
 
-/// Independent SHA-256 reference vectors, verified against an external implementation
-/// (Python `hashlib` and `sha256sum`). These are NOT computed by `PlanDigest::compute` —
-/// they are hardcoded expected values so a broken hash implementation cannot pass them.
-#[test]
-fn sha256_matches_independent_reference_vectors() {
-    // SHA-256("") = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-    let empty = PlanDigest::compute(b"");
-    assert_eq!(empty.to_hex(), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    /// Independent SHA-256 reference vectors, verified against an external implementation
+    /// (Python `hashlib` and `sha256sum`). These are NOT computed by `PlanDigest::compute` —
+    /// they are hardcoded expected values so a broken hash implementation cannot pass them.
+    #[test]
+    fn sha256_matches_independent_reference_vectors() {
+        // SHA-256("") = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+        let empty = PlanDigest::compute(b"");
+        assert_eq!(empty.to_hex(), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
 
-    // SHA-256("abc") = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
-    let abc = PlanDigest::compute(b"abc");
-    assert_eq!(abc.to_hex(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        // SHA-256("abc") = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+        let abc = PlanDigest::compute(b"abc");
+        assert_eq!(abc.to_hex(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 
-    // SHA-256("nexa") = e73975ed917ecd161b0495eb8d186c8ee93ccc33caf99dbc9e8c4e829a84870d
-    let nexa = PlanDigest::compute(b"nexa");
-    assert_eq!(nexa.to_hex(), "e73975ed917ecd161b0495eb8d186c8ee93ccc33caf99dbc9e8c4e829a84870d");
-}
+        // SHA-256("nexa") = e73975ed917ecd161b0495eb8d186c8ee93ccc33caf99dbc9e8c4e829a84870d
+        let nexa = PlanDigest::compute(b"nexa");
+        assert_eq!(nexa.to_hex(), "e73975ed917ecd161b0495eb8d186c8ee93ccc33caf99dbc9e8c4e829a84870d");
+    }
 
-/// Domain separation: a plan digest and an artifact digest are different types and cannot be
-/// confused. The plan digest wraps the security crate's `Digest` but is a distinct type with
-/// its own `Serialize`/`Deserialize` as `sha256:<hex>`.
-#[test]
-fn plan_digest_and_artifact_are_different_types() {
-    let plan_digest = PlanDigest::compute(b"plan-bytes");
-    let _hex: String = plan_digest.to_hex();
-    // `PlanDigest` is not `nexa_security::hash::Digest` — they are distinct types.
-    // Compilation of this test is the check that no implicit conversion exists.
-    let _rendered = plan_digest.to_string();
-    assert!(_rendered.starts_with("sha256:"));
-    assert_eq!(_rendered.len(), "sha256:".len() + 64);
-}
+    /// Domain separation: a plan digest and an artifact digest are different types and cannot be
+    /// confused. The plan digest wraps the security crate's `Digest` but is a distinct type with
+    /// its own `Serialize`/`Deserialize` as `sha256:<hex>`.
+    #[test]
+    fn plan_digest_and_artifact_are_different_types() {
+        let plan_digest = PlanDigest::compute(b"plan-bytes");
+        let _hex: String = plan_digest.to_hex();
+        // `PlanDigest` is not `nexa_security::hash::Digest` — they are distinct types.
+        // Compilation of this test is the check that no implicit conversion exists.
+        let _rendered = plan_digest.to_string();
+        assert!(_rendered.starts_with("sha256:"));
+        assert_eq!(_rendered.len(), "sha256:".len() + 64);
+    }
 }

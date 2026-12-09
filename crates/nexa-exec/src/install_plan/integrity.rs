@@ -7,7 +7,7 @@
 //!
 //! Every error is typed. Callers match on the variant, never on the message text, and no variant
 //! is reachable through `unwrap()` or a panic on user JSON.
-//
+//!
 //! Test helpers in this file construct valid input directly, so they use `unwrap`/`expect` for
 //! brevity, matching the project's existing test style (`crates/nexa-exec/src/plan/tests.rs`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -23,25 +23,25 @@ use crate::install_plan::model::{
 /// Every way an install plan can fail integrity or structural validation.
 ///
 /// Variants are intentionally disjoint so a caller can route each one differently:
-//
-//! - [`PlanError::InvalidPlan`] — the JSON decoded, but it is not a usable plan.
-//! - [`PlanError::UnsupportedPlanVersion`] — a future or unknown schema version.
-//! - [`PlanError::InvalidCanonicalData`] — the bytes are well-formed but violate the canonical
-//!   shape (a required field is `null`, a number is negative, …).
-//! - [`PlanError::MissingPlanDigest`] — the serialised plan carries no digest at all.
-//! - [`PlanError::UnsupportedDigestAlgorithm`] — the digest names an algorithm this build does not
-//!   hash with.
-//! - [`PlanError::PlanDigestMismatch`] — the digest does not recompute over the canonical bytes.
-//! - [`PlanError::PlanInvalidInvariant`] — a structural invariant the digest alone cannot prove.
-//!
-//! Builder-side rejections (a candidate that cannot become a plan at all) live here too, so the
-//! plan boundary is one typed surface:
-//!
-//! - [`PlanError::NotInstallable`] — compatibility does not permit installing.
-//! - [`PlanError::BelowTrustFloor`] — trust is under the policy floor.
-//! - [`PlanError::NoMechanism`] — the package type has no backend mechanism.
-//! - [`PlanError::NoArtifactDigest`] — an artifact exists but carries no digest to plan against.
-//! - [`PlanError::MultiBackend`] — the resolution would span more than one backend.
+///
+/// - [`PlanError::InvalidPlan`] — the JSON decoded, but it is not a usable plan.
+/// - [`PlanError::UnsupportedPlanVersion`] — a future or unknown schema version.
+/// - [`PlanError::InvalidCanonicalData`] — the bytes are well-formed but violate the canonical
+///   shape (a required field is `null`, a number is negative, …).
+/// - [`PlanError::MissingPlanDigest`] — the serialised plan carries no digest at all.
+/// - [`PlanError::UnsupportedDigestAlgorithm`] — the digest names an algorithm this build does not
+///   hash with.
+/// - [`PlanError::PlanDigestMismatch`] — the digest does not recompute over the canonical bytes.
+/// - [`PlanError::PlanInvalidInvariant`] — a structural invariant the digest alone cannot prove.
+///
+/// Builder-side rejections (a candidate that cannot become a plan at all) live here too, so the
+/// plan boundary is one typed surface:
+///
+/// - [`PlanError::NotInstallable`] — compatibility does not permit installing.
+/// - [`PlanError::BelowTrustFloor`] — trust is under the policy floor.
+/// - [`PlanError::NoMechanism`] — the package type has no backend mechanism.
+/// - [`PlanError::NoArtifactDigest`] — an artifact exists but carries no digest to plan against.
+/// - [`PlanError::MultiBackend`] — the resolution would span more than one backend.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 pub enum PlanError {
     /// The serialised plan is not a usable plan at all.
@@ -302,58 +302,58 @@ mod tests {
         ));
     }
 
-/// Domain separation: the plan digest is distinct from the artifact digest it references.
-/// Two plans that differ only in their artifact digest have different plan digests, and
-/// the plan digest is never equal to the artifact digest string it contains.
-#[test]
-fn plan_digest_is_domain_separated_from_artifact_digest() {
-    let mut plan_a = make_plan();
-    let mut plan_b = plan_a.clone();
-    plan_b.artifact.as_mut().unwrap().digest = "0".repeat(64);
+    /// Domain separation: the plan digest is distinct from the artifact digest it references.
+    /// Two plans that differ only in their artifact digest have different plan digests, and
+    /// the plan digest is never equal to the artifact digest string it contains.
+    #[test]
+    fn plan_digest_is_domain_separated_from_artifact_digest() {
+        let mut plan_a = make_plan();
+        let mut plan_b = plan_a.clone();
+        plan_b.artifact.as_mut().unwrap().digest = "0".repeat(64);
 
-    let digest_a = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
-        &plan_a.to_canonical(),
-    ));
-    let digest_b = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
-        &plan_b.to_canonical(),
-    ));
-    assert_ne!(digest_a, digest_b);
+        let digest_a = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
+            &plan_a.to_canonical(),
+        ));
+        let digest_b = PlanDigest::compute(&crate::install_plan::canonical::to_bytes(
+            &plan_b.to_canonical(),
+        ));
+        assert_ne!(digest_a, digest_b);
 
-    // The plan digest is never equal to the artifact digest string it contains.
-    let artifact_digest_hex = plan_a.artifact.as_ref().unwrap().digest.clone();
-    assert_ne!(digest_a.to_hex(), artifact_digest_hex);
-    assert_ne!(digest_a.to_string(), format!("sha256:{}", artifact_digest_hex));
-}
+        // The plan digest is never equal to the artifact digest string it contains.
+        let artifact_digest_hex = plan_a.artifact.as_ref().unwrap().digest.clone();
+        assert_ne!(digest_a.to_hex(), artifact_digest_hex);
+        assert_ne!(digest_a.to_string(), format!("sha256:{}", artifact_digest_hex));
+    }
 
-/// The digest field is excluded from its own hashed data: serialising a plan, changing
-/// only the stored digest field, and re-verifying must fail with `PlanDigestMismatch`
-/// (not recurse infinitely).
-#[test]
-fn digest_is_excluded_from_its_own_hashed_data() {
-    let plan = make_plan();
-    let mut serialised = SerialisedPlan::from_plan(&plan);
-    let original = serialised.digest;
+    /// The digest field is excluded from its own hashed data: serialising a plan, changing
+    /// only the stored digest field, and re-verifying must fail with `PlanDigestMismatch`
+    /// (not recurse infinitely).
+    #[test]
+    fn digest_is_excluded_from_its_own_hashed_data() {
+        let plan = make_plan();
+        let mut serialised = SerialisedPlan::from_plan(&plan);
+        let original = serialised.digest;
 
-    // Change only the stored digest — the canonical bytes (and recomputed digest) stay the same.
-    serialised.digest = PlanDigest::compute(b"different-digest-bytes");
+        // Change only the stored digest — the canonical bytes (and recomputed digest) stay the same.
+        serialised.digest = PlanDigest::compute(b"different-digest-bytes");
 
-    let bytes = serialised.to_bytes();
-    let result = UnverifiedPlan::new(bytes).verify();
-    assert!(result.is_err());
-    assert!(matches!(
-        result.unwrap_err(),
-        PlanError::PlanDigestMismatch { expected, actual }
-        if expected == original.to_hex()
-    ));
-}
+        let bytes = serialised.to_bytes();
+        let result = UnverifiedPlan::new(bytes).verify();
+        assert!(result.is_err());
+        assert!(matches!(
+            result.unwrap_err(),
+            PlanError::PlanDigestMismatch { expected, actual }
+            if expected == original.to_hex()
+        ));
+    }
 
-#[test]
-fn unknown_version_is_rejected_typed() {
+    #[test]
+    fn unknown_version_is_rejected_typed() {
         let plan = make_plan();
         let serialised = SerialisedPlan::from_plan(&plan);
         let mut bytes = serialised.to_bytes();
         let text = String::from_utf8_lossy(&bytes);
-        let text = text.replace('"plan_version":1', '"plan_version":99');
+        let text = text.replace("\"plan_version\":1", "\"plan_version\":99");
         let result = UnverifiedPlan::new(text.into_bytes()).verify();
         assert!(result.is_err());
         assert!(matches!(

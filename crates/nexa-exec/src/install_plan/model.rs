@@ -43,6 +43,8 @@
 //! canonical bytes ([`crate::install_plan::digest`]), never over this struct's `Debug` or over
 //! pretty-printed JSON.
 
+use std::fmt::Write as _;
+
 use serde::{Deserialize, Serialize};
 
 use crate::install_plan::canonical::Value;

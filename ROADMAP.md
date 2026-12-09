@@ -2,9 +2,13 @@
 
 ## Unified install transaction (RFC-012, proposed)
 
-**Not implemented.** The RFC is a design; no install path through sources exists. The staged plan is
-in §19 of `docs/rfcs/012-unified-install-transaction.md`, and nothing in it may be reported as
-working before its exit criteria have a passing test.
+**Stage A is implemented; stages B–J are not.** The candidate model, compatibility evaluation,
+validation and the deterministic resolver exist in `nexa-source`, and `nexa resolve` ranks candidates
+from several sources and explains every refusal. No install, remove, upgrade or transaction exists:
+the staged plan is in §19 of `docs/rfcs/012-unified-install-transaction.md`, and nothing in it may be
+reported as working before its exit criteria have a passing test.
+
+Design and the open questions behind it: `docs/architecture/unified-package-candidate.md`.
 
 Bounded by decisions already in force:
 

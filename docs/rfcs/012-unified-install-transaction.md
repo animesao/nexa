@@ -376,6 +376,38 @@ The rule that protects provenance: conversion from a source-specific type into `
 not default a field to a value that reads as assurance.** `license: None` prints "unknown", never
 "public domain". A test asserts this for every field (§11.4).
 
+#### Amended during Stage A: the fields live on a wrapper, not on `Candidate`
+
+Stage A implemented this and found that extending `Candidate` in place would have changed all four
+working adapters and every test that constructs one. The model is therefore a **wrapper**,
+`nexa_source::UnifiedCandidate`, whose conversion (`from_source`) is total and copies provenance
+verbatim. `Candidate` keeps its nine fields and its shape.
+
+Two consequences worth recording here, because they refine this section:
+
+* **`PackageType` is `Unknown` for a source with no mechanism.** `Flatpak` and `Snap` map to an empty
+  type list rather than to a plausible-looking guess, so a candidate from them can be shown and
+  cannot be ranked as installable.
+* **`SourceCapability::ValidateCompatibility` is a false claim** and the resolver does not consult
+  it. Compatibility is computed centrally from the candidate's metadata, which is the opposite of the
+  per-adapter method the capability implies. See
+  [`docs/architecture/unified-package-candidate.md`](../architecture/unified-package-candidate.md) §12.
+  Removing the claim is a separate change to a shipped command's output.
+
+#### Amended during Stage A: what "compatible" means for a manager-driven package
+
+A Nix or AUR candidate states `architecture: "any"` and nothing else, because a derivation or a
+recipe is architecture-neutral. If an unstated requirement counted as `Unknown`, every such candidate
+would be refused and the resolver would be useless for its main case — which is what the first
+implementation did.
+
+The rule that §7.1 implies but did not state: **an unstated requirement is neutral, and "we confirmed
+nothing" is `Unknown`.** Both halves are needed. "We confirmed something and contradicted nothing" is
+`Compatible`; "we confirmed nothing" is not. For a manager-driven package that means compatible =
+"the source stated no requirement this machine violates", which is deliberately weaker than "the
+manager will succeed" - and is why the verdict is carried as a field rather than collapsed to a
+boolean. Full rule and its tests: the architecture document, §4.
+
 ### 7.2 `InstallPlan`
 
 New type in `nexa-exec`, deliberately separate from the existing `Plan` (which describes

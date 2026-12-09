@@ -6,6 +6,29 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+* **Unified package candidate** (`nexa_source::UnifiedCandidate`): a source's `Candidate` plus a
+  typed package type, immutable provenance, a four-state compatibility verdict and twelve optional
+  metadata fields where `None` means unknown. Existing `Candidate` and all four adapters are
+  unchanged.
+* **Compatibility evaluation** against a machine, field by field, with the rule that an unstated
+  requirement is neutral while "nothing confirmed" is `Unknown` — which is what makes a Nix or AUR
+  candidate usable without calling an unknown artifact compatible.
+* **Deterministic resolver** (`nexa_source::rank`): a total order over eight documented keys, with
+  trust compared before version, and thirteen typed rejection reasons so nothing is dropped
+  silently.
+* **`nexa resolve <query>`**: ranks the candidates several sources offer and explains the choice,
+  in text and `--json`. `--source` narrows to specific sources, `--prefer` reorders what the policy
+  offers, and `--allow-untrusted` / `--allow-unknown-compatibility` relax the two overridable
+  refusals. It installs nothing.
+
+### Fixed
+
+* `nexa-source-nix` spawned a bare `nix` regardless of `[backend] nix_binary`, so a machine with a
+  pinned path reported nixpkgs as unavailable while `nexa install` worked through the backend. The
+  adapter now honours the configured binary.
+
 Nothing has been released yet. This section records what exists in the tree, so it must only
 list things that are implemented.
 

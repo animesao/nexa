@@ -24,6 +24,21 @@ milestone was found by a failing CI job and re-verified by a green one.
 | Download verification (`sha256`, refuses mismatch) | DONE | `download::tests::*` pinned to the SHA-256 test vectors |
 | `Fetcher::get_with_headers` (token never in a URL) | DONE | added with a default that *refuses*, so a fetcher cannot silently drop the credential |
 
+## Unified candidate and resolver (RFC-012 Stage A)
+
+| Item | Status | Evidence |
+|---|---|---|
+| `UnifiedCandidate`: typed package type, provenance, compatibility, 12 optional metadata fields | DONE | `candidate::tests::*` and `tests/unified_candidate.rs` — provenance is copied verbatim, and a source may not claim a type it cannot produce |
+| Four-state compatibility with field-level checks | DONE | `compatibility::tests::*` — including that an unstated requirement is neutral while "we confirmed nothing" is `Unknown` |
+| Validation split into identity / shape / trust | DONE | `tests/unified_candidate.rs` — each stage asserted separately, and unknown metadata does **not** invalidate |
+| Deterministic ranking over eight documented keys | DONE | `tests/resolver.rs` — the input is rotated and reversed and the order does not change |
+| Typed rejections, nothing dropped silently | DONE | 13 variants, `every_rejection_has_a_stable_code` |
+| Duplicate and confusion handling | DONE | `(fingerprint, identity)` keying; a repository path and a package name are not merged |
+| `nexa resolve` with `--json` | DONE | `apps/nexa-cli/tests/resolve.rs`, ten tests, offline |
+| **`SourceCapability::ValidateCompatibility`** | **FALSE CLAIM** | claimed by all four adapters, backed by no method. Compatibility is computed centrally instead; see `docs/architecture/unified-package-candidate.md` §12 |
+| Install / remove / upgrade through sources | NOT IMPLEMENTED | Stage A stops at ranking. No plan, no consent token, no journal |
+| Live validation of any source | NOT IMPLEMENTED | no real source was contacted in this milestone |
+
 ## Sources
 
 | Source | Status | What is exercised | What is not |
@@ -65,7 +80,7 @@ milestone was found by a failing CI job and re-verified by a green one.
 | local Nexa registry for portable apps, XDG layout | unchanged | `nexa-backend-apps` AppImage store |
 | safe extraction (tar/zip) | NOT IMPLEMENTED | no extraction code was added; `target.xz`/portable install is not implemented |
 | ownership and rollback for portable apps | NOT IMPLEMENTED | — |
-| unified `search`/`info`/`install`/`remove`/`refresh`/`check-updates`/`upgrade` | PARTIAL | `source list/info/search` exist; `refresh` is `update` (D-044) and unchanged; install/remove/upgrade/check-updates are not routed through sources |
+| unified `search`/`info`/`install`/`remove`/`refresh`/`check-updates`/`upgrade` | PARTIAL | `source list/info/search` exist, and `resolve` was added; `refresh` is `update` (D-044) and unchanged; install/remove/upgrade/check-updates are not routed through sources |
 | TUF trust levels that change install behaviour | PARTIAL | the *level* is implemented and changes behaviour; the TUF verification it would rest on exists in `nexa-security` and is not yet consulted by the catalogue adapter |
 | index generator (deterministic, sharded, ETag) | NOT IMPLEMENTED | `nexa-repository` writes indexes for publishing; no catalogue-scale generator |
 | community repositories over Git/HTTPS/local | PARTIAL | HTTPS and a local directory are representable; the Git transport is not implemented |

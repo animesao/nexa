@@ -10,7 +10,7 @@
 //! **The order is total and depends only on the candidates.** No hash iteration, no source response
 //! order, no clock. [`rank`] sorts by a fixed list of keys and ends with a tie-break on the
 //! candidate's own identity, so two runs over the same set produce the same order - which is what
-//! ["deterministic"] means here and what a test checks by shuffling the input.
+//! "deterministic" means here and what a test checks by shuffling the input.
 //!
 //! # What is not here
 //!
@@ -717,11 +717,9 @@ fn score_of(
         .find(|(id, _)| *id == candidate.provenance.source_id)
         .map_or(u32::MAX, |(_, priority)| *priority);
     Score {
-        source_preference: if policy.is_preferred(&candidate.provenance) {
-            0
-        } else {
-            1
-        },
+        // 0 when the user named this source, 1 otherwise. `u8::from(!bool)` is not a conversion
+        // Rust offers, so the boolean is inverted explicitly rather than cast.
+        source_preference: u8::from(!policy.is_preferred(&candidate.provenance)),
         compatibility: Score::weight_compatibility(compatibility.verdict),
         trust: Score::weight_trust(candidate.provenance.trust),
         package_type: Score::weight_package_type(candidate.package_type),

@@ -277,7 +277,7 @@ impl Compatibility {
     /// with a real machine in [`Self::evaluate`].
     #[must_use]
     pub fn from_candidate(candidate: &Candidate) -> Self {
-        let mut stated = StatedRequirements::from_candidate(candidate);
+        let stated = StatedRequirements::from_candidate(candidate);
         // Record, do not decide: every requirement is compared against a machine that says nothing,
         // so the result is `NeedsValidation` where a requirement exists and `Unknown` where none
         // does. `evaluate` is what compares against a real machine.
@@ -297,7 +297,7 @@ impl Compatibility {
     /// ranking uses.
     #[must_use]
     pub fn evaluate(&self, machine: &MachineContext) -> Self {
-        let mut stated = StatedRequirements::from_checks(&self.checks, &self.unmodelled);
+        let stated = StatedRequirements::from_checks(&self.checks, &self.unmodelled);
         let checks = stated.checks(machine);
         let verdict = overall(&checks, &self.unmodelled);
         Self {
@@ -461,7 +461,7 @@ impl StatedRequirements {
             .as_deref()
             .map(str::trim)
             .filter(|libc| !libc.is_empty())
-            .map(|libc| libc.to_ascii_lowercase());
+            .map(str::to_ascii_lowercase);
         // A `.deb` is installed by apt and nothing else; `required_backend` is the existing
         // expression of that, so it is reused rather than restated.
         self.package_manager = artifact.format.required_backend().map(str::to_string);
@@ -473,7 +473,7 @@ impl StatedRequirements {
     }
 
     /// Compare every stated requirement against a machine.
-    fn checks(&mut self, machine: &MachineContext) -> Vec<Check> {
+    fn checks(&self, machine: &MachineContext) -> Vec<Check> {
         let mut checks = Vec::new();
 
         // Architecture. `absorb_artifact` has already let the artifact's own claim win over the
@@ -567,7 +567,7 @@ impl StatedRequirements {
                 }
             }
             (Some(stated), None) => {
-                checks.push(Check::unverifiable(CompatibilityField::Libc, stated, None))
+                checks.push(Check::unverifiable(CompatibilityField::Libc, stated, None));
             }
             (None, actual) => checks.push(Check::unstated(
                 CompatibilityField::Libc,

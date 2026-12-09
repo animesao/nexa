@@ -24,6 +24,7 @@ jobs:
   build-and-push:
     name: build and push container
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,7 +66,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ github.token }}
+          password: ${{ secrets.NEXA_PAT }}
 
       - name: build and push
         run: |

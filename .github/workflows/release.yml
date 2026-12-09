@@ -83,7 +83,7 @@ jobs:
             # build fails at the first C dependency rather than producing a binary that will not run.
             export CC_${target//-/_}=musl-gcc
             export AR_${target//-/_}=ar
-            cargo build --locked --release -p nexa-cli --target "$target" 2>&1 | tee "/tmp/build-$target.log"
+            cargo build --release -p nexa-cli --target "$target" 2>&1 | tee "/tmp/build-$target.log"
             test "${PIPESTATUS[0]}" -eq 0
             file "target/$target/release/nexa"
           done

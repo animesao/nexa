@@ -36,6 +36,8 @@ milestone was found by a failing CI job and re-verified by a green one.
 | Duplicate and confusion handling | DONE | `(fingerprint, identity)` keying; a repository path and a package name are not merged |
 | `nexa resolve` with `--json` | DONE | `apps/nexa-cli/tests/resolve.rs`, ten tests, offline |
 | **`SourceCapability::ValidateCompatibility`** | **FALSE CLAIM** | claimed by all four adapters, backed by no method. Compatibility is computed centrally instead; see `docs/architecture/unified-package-candidate.md` §12 |
+| **`SourceCapability::Verify`** | **CLAIMED BY NOBODY** | no adapter claims it, which is honest: there is no trait method for it. Digest verification happens in `download` (`Downloaded::verified()`), which is not the same thing as "can verify a digest or a signature it published". Wording to be narrowed by decision, not by this table |
+| **`available()` ≠ reachable ≠ permitted** | **OVERLOADED** | all four adapters return `Ok(())` unconditionally, so the registry's `usable()` means "enabled in configuration", not "reachable" or "the user permits it". `nexa source list` reports it as `available`, which overstates it. `resolve` still searches every enabled source, which is intended |
 | Install / remove / upgrade through sources | NOT IMPLEMENTED | Stage A stops at ranking. No plan, no consent token, no journal |
 | Live validation of any source | NOT IMPLEMENTED | no real source was contacted in this milestone |
 

@@ -185,7 +185,7 @@ The comparison key is a total order over eight documented components, applied in
 | 5 | `source_priority` | the registry's configured priority |
 | 6 | `version` | negated numeric components, so newer sorts first |
 | 7 | `metadata_completeness` | more known fields wins, as a last resort |
-| 8 | `tie_break` | the install identity, so the order is **total** |
+| 8 | `tie_break` | `provenance fingerprint` then install identity, so the order is **total** |
 
 **Trust is compared before version.** A newer package from a less-trusted source does not outrank an
 older one from a trusted source. This is asserted by a test, because the failure looks like a feature.
@@ -195,7 +195,11 @@ those the policy offers. It does not override the trust floor: a preference reor
 it does not make something offerable. Both halves have a test.
 
 **Determinism** means the input order cannot decide the winner. The tests rotate and reverse the
-input and assert the output is identical. `version` uses its own parser rather than `semver`: a
+input and assert the output is identical. Key 8 is the fingerprint-prefixed identity, not the
+identity alone: two catalogues can both serve `nexa:foo@1.0.0`, so an identity-only tie-break left
+two otherwise-equal candidates to the input order. Every tie-break now ends in a source id, which
+is also the key duplicate detection uses. A test ranks one such pair forwards and backwards and
+requires the same answer. `version` uses its own parser rather than `semver`: a
 source may state `128.0`, a pacman `1:2.3.4-1`, or a git describe string, and refusing to rank
 anything unparseable would make the AUR unrankable. Two documented consequences: a pacman epoch
 dominates (because it is read from `1:2` as `1`), and a prerelease suffix compares equal to its

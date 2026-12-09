@@ -66,9 +66,17 @@ refresh  download  verify  validate_compatibility  check_updates
 
 The rule is enforced by construction: `Adapter::search` (and its siblings) have **default
 implementations that return `SourceError::Unsupported`**. A source overrides only what it really
-implements, and every adapter has a test asserting that the capabilities it claims are the ones it
-implements — and that the ones it does not claim are absent. `nexa source list` prints the resulting
-set, so a capability cannot be advertised by existing in an enum.
+implements. `nexa source list` prints the resulting set, so a capability cannot be advertised by
+existing in an enum.
+
+Two limits, both real and neither closed by Stage B:
+
+* Only `nexa-source-nix` has a test asserting its claimed set. The other three adapters are not
+  covered by that check, so "claims what it implements" is proven for one adapter and **unverified**
+  for the rest.
+* `validate_compatibility` is claimed by all four adapters and backed by no method, and `verify` is
+  claimed by none. `docs/sources/status.md` records the first as a false claim; the disposition of
+  both is a pending decision, not a documented design.
 
 `Unsupported` is not a failure. It is not transient, it does not stop a search across other sources,
 and it is the correct answer for a source declining an operation it never claimed.

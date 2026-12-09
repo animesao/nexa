@@ -2,9 +2,13 @@
 
 use async_trait::async_trait;
 
-// `BackendError` is imported for the doc links below: every `# Errors` section on this trait names
-// the variant a caller should match, and rustdoc can only resolve that if the type is in scope.
-use crate::error::{BackendError, Result};
+use crate::error::Result;
+// Imported **only** so the doc links below resolve: every `# Errors` section on this trait names
+// the variant a caller should match, and rustdoc can only resolve `[`BackendError::NotFound`]` if
+// the type is in scope. rustc's unused-import check does not count intra-doc links, hence the
+// allow - removing it would silently break thirty links that only `cargo doc` checks.
+#[allow(unused_imports)]
+use crate::error::BackendError;
 use crate::model::{
     AppliedChange, AttributeCandidate, AttributeQuery, BackendIdentity, BuildOutput, BuildRequest,
     Generation, InstallRequest, InstalledPackage, PackageInfo, ProfileRef, ProgressSink,

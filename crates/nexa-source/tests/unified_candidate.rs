@@ -272,14 +272,54 @@ fn known_field_count_tracks_the_same_table_as_unknown_fields() {
 
 #[test]
 fn a_signature_is_recorded_without_raising_trust() {
-    let mut converted = unified("github:owner/repo", SourceKind::Github, None);
+    // The previous version of this test was weak: it asserted the trust level equalled what it
+    // started as, without ever putting a signature where it mattered, and it never passed through
+    // validation or ranking. This one begins from the lowest level and proves the two properties
+    // that actually matter.
+    let source = candidate("github:owner/repo", "x86_64", TrustLevel::Untrusted, None);
+    let mut converted = UnifiedCandidate::from_source(
+        &source,
+        SourceKind::Github,
+        MetadataOrigin::SourceApi,
+    );
+    assert_eq!(converted.provenance.trust, TrustLevel::Untrusted);
+
     converted.metadata.signature = Some(Signature {
         signer: "someone".to_string(),
         algorithm: "minisign".to_string(),
         kind: SignatureKind::Detached,
     });
-    // The signature is metadata. It did not change what the source declared, and it must not.
-    assert_eq!(converted.provenance.trust, TrustLevel::OfficialTrusted);
+
+    // 1. A signature does not raise the level, and the consent requirement it implies stays.
+    assert_eq!(
+        converted.provenance.trust,
+        TrustLevel::Untrusted,
+        "a signature is metadata; it is not evidence Nexa has checked"
+    );
+    assert!(
+        converted.requires_consent(),
+        "an untrusted candidate with a signature still needs a flag"
+    );
+
+    // 2. Validation does not read the signature to change trust either.
+    let findings = validation::validate_trust(&converted);
+    assert_eq!(
+        findings.problems.len(),
+        1,
+        "the consent requirement survives a signature being present"
+    );
+
+    // 3. And it cannot rescue the candidate from the default trust floor during ranking.
+    let result = nexa_source::resolve::rank(
+        vec![converted],
+        &machine(),
+        &nexa_source::resolve::Policy::default(),
+        &[],
+    );
+    assert!(
+        result.accepted.is_empty(),
+        "a signed but untrusted candidate is still refused by the floor"
+    );
 }
 
 // ---------------------------------------------------------------- validation: identity

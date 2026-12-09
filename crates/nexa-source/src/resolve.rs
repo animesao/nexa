@@ -274,7 +274,11 @@ pub struct Score {
     pub version: Vec<i64>,
     /// More known metadata wins, as a last resort before the tie-break.
     pub metadata_completeness: i16,
-    /// The identity string. Exists only to make the order total.
+    /// `source fingerprint | install identity`. Exists only to make the order total.
+    ///
+    /// It must be unique among candidates that survive every other key, or a stable sort would let
+    /// the input order decide the winner. The identity alone is **not** unique: two catalogues both
+    /// serve `nexa:foo@1.0.0`. Including the fingerprint is what closes that.
     pub tie_break: String,
 }
 
@@ -728,7 +732,15 @@ fn score_of(
         // Negative so more known fields sorts first.
         metadata_completeness: -(i16::try_from(candidate.metadata.known_field_count())
             .unwrap_or(0)),
-        tie_break: candidate.install_identity(),
+        // The *total* tie-break: the install identity alone is not unique, because two catalogues
+        // can both serve `nexa:foo@1.0.0` and both be offered. The provenance fingerprint is what
+        // distinguishes them, and it is already the key duplicate detection uses - so the sort and
+        // the duplicate rule now agree about what "the same candidate" means.
+        tie_break: format!(
+            "{}|{}",
+            candidate.provenance.fingerprint(),
+            candidate.install_identity()
+        ),
     }
 }
 

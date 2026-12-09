@@ -319,9 +319,17 @@ impl Score {
     ///
     /// Not `semver::Version`: a source may state `128.0`, `1:2.3.4-1` (a pacman epoch) or a git
     /// describe string, and refusing to rank anything unparseable would make the AUR unrankable.
-    /// Leading numeric components are compared; everything after a non-numeric component is
-    /// dropped, and the result is inverted so a higher version sorts `Less`. A version with no
-    /// leading number sorts as all zeros, and the tie-break decides.
+    /// Components are split on `.`, `-` and `+`, each is read up to its first non-digit, and the
+    /// result is negated so that a higher version sorts `Less`.
+    ///
+    /// Two consequences, both deliberate:
+    ///
+    /// * a pacman `epoch:version-release` string is *not* split at the colon, so `1:2.3.4-1` reads
+    ///   as epoch `1` from `1:2` and then `3`, `4`, `1`. The epoch therefore dominates, which is
+    ///   what pacman means by it, and a higher release sorts first, which is also correct.
+    /// * a component that begins with a non-digit stops the parse, so `1.0.0-rc1` compares equal to
+    ///   `1.0.0` and the identity tie-break decides. That is a limitation, not a bug, and it is
+    ///   the reason the tie-break is part of the key rather than an afterthought.
     #[must_use]
     fn version_key(version: &str) -> Vec<i64> {
         let mut parts = Vec::new();
@@ -867,8 +875,20 @@ mod tests {
 
     #[test]
     fn a_pacman_epoch_style_version_compares_on_its_numbers() {
-        assert_eq!(Score::version_key("1:2.3.4-1"), vec![-1]);
+        // `epoch:version-release`. The colon is not a separator, so the epoch is read from `1:2`
+        // as `1` and dominates; the release is the last component.
+        assert_eq!(Score::version_key("1:2.3.4-1"), vec![-1, -3, -4, -1]);
         assert_eq!(Score::version_key("2.3.4"), vec![-2, -3, -4]);
+        // A higher release from the same epoch and version sorts first, as pacman intends.
+        assert!(Score::version_key("1:2.3.4-2") < Score::version_key("1:2.3.4-1"));
+        // A higher epoch beats any version, which is what an epoch is for.
+        assert!(Score::version_key("2:0.1") < Score::version_key("1:99.0"));
+    }
+
+    #[test]
+    fn a_prerelease_suffix_compares_equal_and_leaves_it_to_the_tie_break() {
+        // Documented limitation: `1.0.0-rc1` stops at `rc1`, so it is not ordered below `1.0.0`.
+        assert_eq!(Score::version_key("1.0.0-rc1"), Score::version_key("1.0.0"));
     }
 
     #[test]

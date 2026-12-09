@@ -479,8 +479,14 @@ fn the_order_does_not_depend_on_the_input_order() {
 }
 
 #[test]
-fn the_tie_break_is_the_identity_so_the_order_is_total() {
-    // Two candidates identical except for their source: same trust, same version, same type.
+fn the_tie_break_is_total_so_equal_candidates_have_one_order() {
+    // Two candidates identical in everything the eight keys look at except which source they came
+    // from: same identifier, same version, same trust, same type, same completeness, no source
+    // priority configured. `install_identity` (`nexa:foo@1.0.0`) is therefore identical too, and a
+    // tie-break built from it alone would leave the answer to the input order.
+    //
+    // The candidate is ordered by `fingerprint | install_identity`, so the source with the smaller
+    // fingerprint wins, which here is source `aaa`.
     let one = make(
         "nexa:foo",
         SourceKind::Nexa,
@@ -497,14 +503,31 @@ fn the_tie_break_is_the_identity_so_the_order_is_total() {
         "bbb",
         None,
     );
-    let result = resolve::rank(vec![one, two], &machine(), &permissive(), &[]);
-    assert_eq!(result.accepted.len(), 2);
-    // The tie-break is the install identity, which for both is `nexa:foo@1.0.0`; the source
-    // priority then separates them, and with none configured both are `u32::MAX`. The assertion is
-    // that the order is *stable*, which the rotation test above proves.
+
+    // The premise: the identity alone cannot separate them.
+    assert_eq!(one.install_identity(), two.install_identity());
+    assert_ne!(one.provenance.fingerprint(), two.provenance.fingerprint());
+
+    let forward = resolve::rank(vec![one.clone(), two.clone()], &machine(), &permissive(), &[]);
+    let reverse = resolve::rank(vec![two, one], &machine(), &permissive(), &[]);
+    assert_eq!(forward.accepted.len(), 2);
+    assert_eq!(reverse.accepted.len(), 2);
+
+    let forward_ids: Vec<&str> = forward
+        .accepted
+        .iter()
+        .map(|r| r.candidate.provenance.source_id.as_str())
+        .collect();
+    let reverse_ids: Vec<&str> = reverse
+        .accepted
+        .iter()
+        .map(|r| r.candidate.provenance.source_id.as_str())
+        .collect();
+
+    assert_eq!(forward_ids, ["aaa", "bbb"], "the tie-break is not the identity");
     assert_eq!(
-        result.accepted[0].candidate.id,
-        result.accepted[1].candidate.id
+        forward_ids, reverse_ids,
+        "reversing the input reversed the order, so the comparison is not total"
     );
 }
 

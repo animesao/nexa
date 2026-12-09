@@ -320,6 +320,13 @@ fn a_signature_is_recorded_without_raising_trust() {
         result.accepted.is_empty(),
         "a signed but untrusted candidate is still refused by the floor"
     );
+    assert!(
+        result.rejected.iter().any(|rejected| matches!(
+            rejected.reason,
+            nexa_source::resolve::Rejection::ConsentRequired { .. }
+        )),
+        "refused for the same reason a signed-but-untrusted candidate always is"
+    );
 }
 
 // ---------------------------------------------------------------- validation: identity

@@ -19,3 +19,4 @@ alternatives and the migration path. Accepted RFCs are implemented in the code t
 | [010](010-nixos-integration.md) | NixOS integration and `nexa system` | accepted and implemented |
 | [011](011-cross-distribution.md) | Cross-distribution support: detection, native backends, variants | accepted and implemented |
 | [012](012-unified-install-transaction.md) | Unified install transaction | **proposed — Stages A–C (candidate, resolver, install plan) implemented** |
+| [013](013-consent-binding-and-approval-model.md) | Consent binding and approval model | proposed |

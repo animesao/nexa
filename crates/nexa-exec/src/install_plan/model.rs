@@ -416,7 +416,7 @@ impl InstallPlanV1 {
 
         let unmet_fields: Vec<CompatibilityField> =
             verdict.unmet().iter().map(|check| check.field).collect();
-        let unmodelled: Vec<String> = verdict.unmodelled.to_vec();
+        let unmodelled: Vec<String> = verdict.unmodelled.clone();
 
         let artifact = match &candidate.artifact {
             Some(a) => {

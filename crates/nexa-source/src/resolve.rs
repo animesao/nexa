@@ -257,7 +257,8 @@ pub struct Ranked {
 ///
 /// Every field is a comparison key, applied in the order listed in [`Score::ORDER`], and each is
 /// `Ord` so the whole thing is a total order once the tie-break is added. The values are documented
-/// in [`Score::weight`] - there are no undocumented magic numbers.
+/// on the `weight_*` functions below and on `Score::ORDER` - there are no undocumented magic
+/// numbers.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Score {
     /// 0 = the user named this source explicitly.
@@ -663,9 +664,10 @@ pub fn rank(
         }
 
         // Duplicate: same source, same identity. The *first* is kept and later ones are refused,
-        // because the input is already in a deterministic order by the time this runs (the CLI
-        // sorts before calling), and keeping "the best" would make the rule depend on the scoring
-        // it is meant to feed.
+        // because keeping "the best" would make the rule depend on the scoring it is meant to feed.
+        // "First" is only meaningful because the caller hands this function a deterministic order -
+        // the CLI asks sources in registry priority order and converts in that order - so this
+        // function does not sort its input and does not need to.
         let slot = format!(
             "{}|{}",
             candidate.provenance.fingerprint(),
@@ -690,7 +692,8 @@ pub fn rank(
         });
     }
 
-    // Sort by the score key, which ends in an identity tie-break, so this is a total order.
+    // Sort by the score key, which ends in the fingerprint-prefixed identity, so this is a total
+    // order: two candidates that differ only in source are still separated.
     accepted.sort_by(|left, right| left.score.cmp(&right.score));
     // Rejections are sorted too: the CLI prints them and a test compares them.
     rejected.sort_by(|left, right| {

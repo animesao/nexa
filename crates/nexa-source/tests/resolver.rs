@@ -209,10 +209,16 @@ fn version_decides_between_two_candidates_of_equal_trust() {
 
 #[test]
 fn an_explicitly_preferred_source_sorts_first() {
+    // `permissive()` is required: by default the AUR is refused for trust, so there would be
+    // nothing for a preference to reorder. A preference reorders what is offered; it does not
+    // override the trust floor.
     let result = resolve::rank(
         vec![nixpkgs("128.0"), aur("128.0")],
         &machine(),
-        &Policy::preferring("aur"),
+        &Policy {
+            preferred_sources: vec!["aur".to_string()],
+            ..permissive()
+        },
         &[],
     );
     assert_eq!(
@@ -246,7 +252,17 @@ fn a_trust_floor_above_the_candidate_is_insufficient_trust() {
         require_trust: TrustLevel::CommunityTrusted,
         ..Policy::default()
     };
-    let result = resolve::rank(vec![nixpkgs("128.0")], &machine(), &policy, &[]);
+    // A user-trusted catalogue entry is below a community floor, and needs no consent flag (its
+    // level is above the consent threshold), so the reason must be the floor rather than consent.
+    let below_floor = make(
+        "nexa:thing",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::UserTrusted,
+        "nexa-mine",
+        None,
+    );
+    let result = resolve::rank(vec![below_floor], &machine(), &policy, &[]);
     assert!(result.accepted.is_empty());
     assert!(matches!(
         result.rejected[0].reason,
@@ -297,17 +313,7 @@ fn unknown_compatibility_is_a_refusal_by_default() {
 
 #[test]
 fn unknown_compatibility_can_be_offered_when_the_policy_allows_it() {
-    let silent = make(
-        "github:owner/repo",
-        SourceKind::Github,
-        "1.0",
-        TrustLevel::UserTrusted,
-        "github",
-        Some(Artifact {
-            architecture: String::new(),
-            ..artifact("x86_64", ArtifactFormat::Binary)
-        }),
-    );
+    let silent = make("nexa:silent", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "nexa-mine", None);
     let policy = Policy {
         allow_unknown_compatibility: true,
         ..permissive()
@@ -606,6 +612,11 @@ fn conflict_groups_report_shared_names_without_merging_them() {
         &machine(),
         &permissive(),
         &[],
+    );
+    assert_eq!(
+        result.accepted.len(),
+        3,
+        "the permissive policy must offer all three, or the group count means nothing"
     );
     let groups = conflict_groups(&result.accepted);
     assert_eq!(groups.len(), 1, "one name is shared by several candidates");

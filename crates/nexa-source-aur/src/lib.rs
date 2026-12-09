@@ -24,7 +24,7 @@ pub mod review;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nexa_network::{FetchResponse, Fetcher, NetworkError, Url};
+use nexa_network::{Fetcher, NetworkError, Url};
 use nexa_source::{
     Adapter, Candidate, PackageIdentifier, SearchPage, SearchQuery, SourceCapabilities,
     SourceCapability, SourceDescriptor, SourceError, SourceKind, Transport, TrustLevel,
@@ -360,6 +360,7 @@ mod tests {
     )]
 
     use super::*;
+    use nexa_network::FetchResponse;
 
     /// A fetcher that refuses: constructing an adapter must not reach the network, and these
     /// capability tests must not either.

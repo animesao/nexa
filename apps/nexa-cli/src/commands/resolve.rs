@@ -13,6 +13,24 @@
 //!
 //! `nexa search` and `nexa source search` are untouched: this is a new command, not a change to an
 //! existing one, and the tests assert the old behaviours still hold.
+//!
+//! # Every source is accounted for
+//!
+//! A report says what happened to *each* selected source, and the four outcomes are kept apart
+//! because a user acts differently on each of them:
+//!
+//! | Outcome | Where it appears |
+//! |---|---|
+//! | asked, answered, nothing matched | nowhere - `accepted` and `rejected` are empty and that is a result |
+//! | asked, failed | `failed_sources` |
+//! | not asked: does not support `search` | `skipped_sources`, with the missing capability |
+//! | not selected by `--source` | nowhere, because it was never part of the question |
+//!
+//! Before `skipped_sources` existed, the third case produced the same empty report as the first:
+//! `nexa resolve firefox --source github` exited 0 having asked nothing, which reads as "the package
+//! does not exist". Now it says which capability is missing and fails, because no search happened.
+//! A source that *can* search and merely found nothing still succeeds - the two are not the same
+//! event and must not be reported as if they were.
 
 use anyhow::Result;
 use nexa_source::{
@@ -154,6 +172,17 @@ pub struct Report {
     pub conflicts: Vec<ConflictRow>,
     /// Sources asked that failed, so "no results" cannot hide "nothing was asked".
     pub failed_sources: Vec<FailedRow>,
+    /// Sources that were enabled and selected but never asked, and why.
+    ///
+    /// This is a third outcome, not a sub-case of either neighbour. A source that failed *was*
+    /// asked; a source that was skipped *was not*, and the reason is a property of the source
+    /// rather than of the query. Collapsing it into `failed_sources` would make "this source cannot
+    /// search" look like "this source is broken", and dropping it - which is what happened before -
+    /// makes a `--source github` run look like a successful search that found nothing.
+    ///
+    /// Added rather than replacing anything: every field that existed before still exists with the
+    /// same meaning.
+    pub skipped_sources: Vec<SkippedRow>,
     /// The one-line explanation for the winner.
     pub explanation: String,
 }
@@ -174,6 +203,20 @@ pub struct FailedRow {
     pub source: String,
     /// Why.
     pub reason: String,
+}
+
+/// A source that was selected but never asked.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct SkippedRow {
+    /// Source id.
+    pub source: String,
+    /// A stable, machine-readable cause. `unsupported-capability` is the only one so far.
+    pub reason: &'static str,
+    /// The capability that was missing, when that is the cause (`search`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capability: Option<&'static str>,
+    /// The sentence a user reads.
+    pub detail: String,
 }
 
 /// The options `nexa resolve` accepts.
@@ -224,21 +267,57 @@ pub async fn run(config: &Config, query: &str, options: &Options, format: Format
     // is what keeps the *input* to a deterministic ranking deterministic too.
     let mut candidates: Vec<UnifiedCandidate> = Vec::new();
     let mut priorities: Vec<(&str, u32)> = Vec::new();
+    let mut skipped: Vec<SkippedRow> = Vec::new();
+    let mut asked = 0_usize;
     for entry in registry.entries() {
         priorities.push((entry.adapter.descriptor().id.as_str(), entry.priority));
     }
     for adapter in &usable {
         let descriptor = adapter.descriptor();
-        if !adapter.supports(SourceCapability::Search) && !adapter.supports(SourceCapability::Info)
-        {
-            continue;
-        }
-        // A source that can search is asked to; one that can only answer about a specific package
-        // is not, because guessing an identifier from a query is how a name becomes a package from
-        // the wrong place.
+        // A source that cannot search is **not** silently dropped. Two different situations used to
+        // leave the same empty output:
+        //
+        //   * a source that answered and had nothing to offer, and
+        //   * a source that was never asked, because searching is not something it can do.
+        //
+        // The second is a property of the source, not of the query, and saying so is the whole
+        // point of `skipped_sources`. `info` is not a substitute: it answers about one identifier
+        // the user must already know, and guessing one from a free-text query is how a name becomes
+        // a package from the wrong place.
         if !adapter.supports(SourceCapability::Search) {
+            // What it can do is stated with the same vocabulary as everything else here, and it
+            // is only claimed when the capability is really there.
+            let can_instead: Vec<&str> = [
+                SourceCapability::Info,
+                SourceCapability::Resolve,
+                SourceCapability::Download,
+            ]
+            .into_iter()
+            .filter(|capability| adapter.supports(*capability))
+            .map(SourceCapability::as_str)
+            .collect();
+            let detail = if can_instead.is_empty() {
+                format!(
+                    "`{}` does not support search and offers nothing that can answer a query \
+                     instead",
+                    descriptor.id
+                )
+            } else {
+                format!(
+                    "`{}` does not support search; it can {} - but not answer a query",
+                    descriptor.id,
+                    can_instead.join(", ")
+                )
+            };
+            skipped.push(SkippedRow {
+                source: descriptor.id.clone(),
+                reason: "unsupported-capability",
+                capability: Some(SourceCapability::Search.as_str()),
+                detail,
+            });
             continue;
         }
+        asked += 1;
         match adapter
             .search(SearchQuery {
                 text: query,
@@ -284,18 +363,62 @@ pub async fn run(config: &Config, query: &str, options: &Options, format: Format
         })
         .collect();
 
-    let report = build_report(&normalised, &resolution, &failed);
+    let report = build_report(&normalised, &resolution, &failed, &skipped);
 
     if format.is_json() {
-        return output::json(&report);
+        output::json(&report)?;
+    } else {
+        print_text(&report);
     }
-    print_text(&report);
+
+    // A run in which no source was asked is not a search that found nothing, and must not exit like
+    // one. This only triggers when the user was explicit: either they named a source that cannot
+    // search, or every source they named could not be asked. With no `--source` the AUR and Nixpkgs
+    // are always askable, so the general case is unaffected - and when several sources were named,
+    // one skipped source does not discard the others' answers.
+    if asked == 0 {
+        if options.only.is_empty() {
+            anyhow::bail!(
+                "no source could be asked about `{normalised}`: {}",
+                describe_why_nothing_was_asked(&failed, &skipped)
+            );
+        }
+        anyhow::bail!(
+            "no source you named can search: {}",
+            describe_why_nothing_was_asked(&failed, &skipped)
+        );
+    }
     Ok(())
+}
+
+/// One sentence naming every reason nothing was asked.
+///
+/// Used only on the `asked == 0` path, where the user needs both halves at once: a source that
+/// cannot search and a source that failed are different problems with different fixes.
+fn describe_why_nothing_was_asked(failed: &[FailedRow], skipped: &[SkippedRow]) -> String {
+    let mut parts: Vec<String> = skipped
+        .iter()
+        .map(|row| format!("{}: {}", row.source, row.detail))
+        .collect();
+    parts.extend(
+        failed
+            .iter()
+            .map(|row| format!("{}: could not be asked ({})", row.source, row.reason)),
+    );
+    if parts.is_empty() {
+        return "no source was selected".to_string();
+    }
+    parts.join("; ")
 }
 
 /// Assemble the printable report from a resolution.
 #[must_use]
-fn build_report(query: &str, resolution: &Resolution, failed: &[FailedRow]) -> Report {
+fn build_report(
+    query: &str,
+    resolution: &Resolution,
+    failed: &[FailedRow],
+    skipped: &[SkippedRow],
+) -> Report {
     let accepted: Vec<AcceptedRow> = resolution
         .accepted
         .iter()
@@ -314,8 +437,29 @@ fn build_report(query: &str, resolution: &Resolution, failed: &[FailedRow]) -> R
         rejected,
         conflicts,
         failed_sources: failed.to_vec(),
-        explanation: resolution.explanation(),
+        skipped_sources: skipped.to_vec(),
+        explanation: explanation_for(resolution, failed, skipped),
     }
+}
+
+/// The one-line conclusion, which has to describe what actually happened.
+///
+/// `Resolution::explanation` only knows about candidates and refusals, so it answers "no source
+/// returned a candidate" - true but useless when the reason is that no source was asked. Only that
+/// case is overridden; every other sentence is the resolver's own.
+fn explanation_for(resolution: &Resolution, failed: &[FailedRow], skipped: &[SkippedRow]) -> String {
+    if resolution.accepted.is_empty()
+        && resolution.rejected.is_empty()
+        && failed.is_empty()
+        && !skipped.is_empty()
+    {
+        let names: Vec<String> = skipped.iter().map(|row| format!("`{}`", row.source)).collect();
+        return format!(
+            "not searched: {} cannot answer a query",
+            names.join(", ")
+        );
+    }
+    resolution.explanation()
 }
 
 fn accepted_row(rank: usize, ranked: &Ranked) -> AcceptedRow {
@@ -375,7 +519,22 @@ fn print_text(report: &Report) {
     ));
 
     if report.accepted.is_empty() {
-        output::line("no candidate can be installed on this machine");
+        // "Nothing found" and "nothing was asked" are different sentences. A user who ran
+        // `--source github` and read "no candidate can be installed" would conclude the package
+        // does not exist, when in fact no search happened.
+        if report.failed_sources.is_empty() && !report.skipped_sources.is_empty() {
+            output::line(format!(
+                "not searched: {}",
+                report
+                    .skipped_sources
+                    .iter()
+                    .map(|row| format!("`{}` cannot search", row.source))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        } else {
+            output::line("no candidate can be installed on this machine");
+        }
     } else {
         output::line("");
         output::line(
@@ -433,6 +592,23 @@ fn print_text(report: &Report) {
         output::line("");
         for failure in &report.failed_sources {
             output::note(format!("{}: {}", failure.source, failure.reason));
+        }
+    }
+
+    // Skipped sources are reported separately from failed ones, because the sentence a user needs
+    // is different: one says "this broke", the other says "this was never asked, and here is why".
+    if !report.skipped_sources.is_empty() {
+        output::line("");
+        output::line("skipped:");
+        for row in &report.skipped_sources {
+            let capability = row
+                .capability
+                .map_or_else(String::new, |name| format!(" ({name})"));
+            output::line(format!(
+                "  {:<12} {}{capability}",
+                row.source, row.reason
+            ));
+            output::note(&row.detail);
         }
     }
 

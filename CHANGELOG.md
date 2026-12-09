@@ -30,6 +30,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a source worked when the only fact known was that it was set up. The column, the JSON field and the
   `info` line are now `configured`, and a note says it is not a reachability claim. The method keeps
   its name; `resolve` still asks every enabled source and reports the ones that fail.
+* **`nexa resolve` accounts for sources it did not ask.** A source that does not support `search`
+  (github, honestly) now appears in a new `skipped_sources` list with the missing capability, instead
+  of disappearing. `nexa resolve foo --source github` used to exit 0 with an empty result, which read
+  as "no such package"; it now fails and says the source cannot search. A source that answered and
+  found nothing still succeeds, and a source that failed is still `failed_sources` - four outcomes,
+  four different reports.
 * **`validate_compatibility` is no longer advertised by any adapter.** It had no trait method and
   nothing implemented it — deciding whether a candidate fits is the resolver's job. Removed from all
   four descriptors; the enum variant is kept inert so an older `--json` document still parses. It now

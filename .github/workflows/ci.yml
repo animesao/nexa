@@ -91,6 +91,21 @@ jobs:
         if: failure()
         run: |
           bash .github/scripts/annotate.sh /tmp/doc.log "cargo test --doc"
+      # `cargo test --doc` compiles doc *examples*; it does not resolve intra-doc links, and a
+      # broken `[`SomeType`]` is invisible to it. RUSTDOCFLAGS carries the `-D warnings` that the
+      # workflow sets for rustc, because rustdoc does not inherit RUSTFLAGS - without it a broken
+      # link is a warning that scrolls past. This step exists because Stage B's report had to say
+      # documentation generation was never run, and a claim nobody checks is how that happens.
+      - name: cargo doc
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          set -o pipefail
+          cargo doc --workspace --no-deps 2>&1 | tee /tmp/cargo-doc.log
+      - name: annotate cargo doc
+        if: failure()
+        run: |
+          bash .github/scripts/annotate.sh /tmp/cargo-doc.log "cargo doc"
       # A debug build does not prove the release profile links: LTO and codegen settings differ, and
       # the shipped binary is a release one. Building the whole workspace here keeps that honest
       # without waiting for a tag.

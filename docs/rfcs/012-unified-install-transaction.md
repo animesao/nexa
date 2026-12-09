@@ -1067,8 +1067,8 @@ So `nexa resolve foo --source github` returns an empty result and an empty `fail
 is the one thing this command is documented not to do. "Nothing was asked" and "nothing matched"
 look identical. The capability contract is correct; the CLI's silence is not.
 
-This belongs to the install/search path, which Stage B is forbidden to touch, so it is recorded for
-Stage C rather than fixed. Narrowing a resolve to a single source that cannot search should say so.
+Stage B recorded this for Stage C rather than fixing it, because it is a CLI-output defect on the
+search path. **Stage B.1 fixed it** — see §21.9.
 
 ### 21.8 Verification run
 
@@ -1085,3 +1085,36 @@ run `48244592783` on branch `arena/dbef1378-nexa`.
 
 `cargo doc --workspace --no-deps` is not a separate CI step; doc comments are compiled by
 `cargo test --doc`, which passed.
+
+### 21.9 `resolve` accounts for every source it did not ask — **Fixed in Stage B.1**
+
+Four outcomes were collapsed into two. They are now separate:
+
+| Outcome | Reported as | Field |
+|---|---|---|
+| asked, answered, nothing matched | a search with no results | `accepted: []`, nothing else |
+| asked, failed | a failure | `failed_sources` |
+| **not asked: cannot search** | a skip, with the capability that is missing | `skipped_sources` |
+| not selected by `--source` | absent from the report | — |
+
+`skipped_sources` is a **new field**; every existing field keeps its name and meaning, so a consumer
+that ignores it still works and a consumer that reads `failed_sources` does not start seeing skips in
+it. Each row carries `source`, `reason` (`unsupported-capability`), `capability` (`search`, omitted
+when it does not apply) and a `detail` sentence that is the same in the text and JSON forms.
+
+**Exit code.** If no source was asked at all, the command fails with `EXIT_USER` and says why. That
+only happens when the user was explicit — naming a source that cannot search, or naming only sources
+that could not be asked — because with no `--source` Nixpkgs and the AUR are always askable. Naming
+several sources where one cannot search is **not** a failure: the others' answers are kept and the
+skip is reported beside them.
+
+**Text output** gains a `skipped:` section, and the no-candidates line becomes `not searched: ...`
+when the reason is a skip rather than an empty result. `chosen:` is replaced in that one case with a
+sentence saying nothing was searched.
+
+**Tests** (`apps/nexa-cli/tests/resolve.rs`), all offline: a source without search is skipped with a
+reason; resolving only an unsupported source is not an empty success; a source that answered is in
+neither list; a search error is `failed`, never `skipped`; one skip does not discard the others'
+answers; the text and JSON forms carry the same sentence; and a source nobody selected is absent
+rather than skipped. Reachability is produced by breaking the fixture's pinned `nix` binary — no
+test in this file constructs a request to the AUR, Nixpkgs, GitHub or a catalogue.

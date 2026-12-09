@@ -108,9 +108,10 @@ fn source_info_of_an_unknown_source_lists_the_known_ones() {
 #[test]
 fn a_search_reports_the_sources_it_could_not_reach() {
     let fixture = Fixture::new();
-    // The fixture's PATH holds a scripted `nix` that answers the documented subcommands, so this
-    // search may legitimately return results or an error from that source. Either way the *shape*
-    // must be the documented one: hits and failed_sources are both present.
+    // `source search` has no `--source`, so it asks everything and the AUR is in that set. The
+    // fixture cuts the network off (see `Fixture::command`), so the AUR fails at connect time in
+    // milliseconds instead of being contacted: this test asserts the *shape* of the report, and it
+    // must never depend on what a real server would have said.
     let value = json(&fixture, &["--json", "source", "search", "hello"]);
     assert_eq!(value["query"], "hello");
     assert!(value["hits"].is_array(), "{value}");

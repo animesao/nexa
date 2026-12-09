@@ -212,6 +212,9 @@ fn nexa_search_keeps_reading_only_the_configured_registry() {
 #[test]
 fn source_search_still_lists_each_source_outcome() {
     let fixture = Fixture::new();
+    // This is the one command in this file that cannot be narrowed to one source, so it asks the
+    // AUR too. The fixture's proxies point at a closed port, so that request fails immediately
+    // rather than leaving the machine; the envelope is what is being asserted here.
     let output = fixture.run(&["--json", "source", "search", "firefox"]);
     assert_eq!(output.status, 0, "stderr:\n{}", output.stderr);
     let report: Value = serde_json::from_str(&output.stdout).expect("JSON");
@@ -252,5 +255,237 @@ fn backend_list_gains_no_new_capabilities_from_this_stage() {
             !text.contains(forbidden),
             "`backend list` mentions `{forbidden}`, which belongs to SourceCapability: {text}"
         );
+    }
+}
+
+// ------------------------------------------------------- skipped sources (a source never asked)
+//
+// Four outcomes have to stay distinguishable, and before this they were not:
+//
+//   1. asked, answered, nothing matched          -> a search with no results
+//   2. asked, failed                              -> `failed_sources`
+//   3. not asked, because it cannot search        -> `skipped_sources`
+//   4. not selected at all                        -> absent from the report entirely
+//
+// Every test here is offline. The reachability case breaks the pinned `nix` binary rather than
+// pointing anything at a network, because a fixture that reaches the AUR would make these tests
+// depend on the internet - which is how the live-AUR incident happened in the first place.
+
+/// Overwrite the fixture's pinned `nix` so that nixpkgs can never answer.
+fn break_nix(fixture: &Fixture) {
+    std::fs::write(&fixture.nix, "#!/bin/sh\nexit 1\n").expect("break the nix binary");
+}
+
+#[test]
+fn a_source_without_search_is_skipped_with_a_reason_rather_than_dropped() {
+    // github claims `detect`, `info`, `resolve` and `download`, and deliberately not `search`: a
+    // release is found by naming a repository, not by searching a query.
+    let fixture = Fixture::new();
+    let report = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "github"],
+    );
+
+    let skipped = report["skipped_sources"]
+        .as_array()
+        .expect("skipped_sources is an array");
+    let github = skipped
+        .iter()
+        .find(|row| row["source"] == "github")
+        .unwrap_or_else(|| panic!("github must be reported as skipped: {report}"));
+    assert_eq!(github["reason"].as_str(), Some("unsupported-capability"));
+    assert_eq!(github["capability"].as_str(), Some("search"));
+    let detail = github["detail"].as_str().expect("a sentence");
+    assert!(
+        detail.contains("does not support search"),
+        "the reason has to be readable: {detail}"
+    );
+
+    // It is not a failure: nothing was asked, so nothing broke.
+    let failed = report["failed_sources"].as_array().expect("failed_sources");
+    assert!(
+        !failed.iter().any(|row| row["source"] == "github"),
+        "a capability a source never claimed is not a failure: {failed:?}"
+    );
+}
+
+#[test]
+fn resolving_only_an_unsupported_source_is_not_an_empty_success() {
+    // The defect this whole change is about: this used to exit 0 with an empty `accepted` and an
+    // empty `failed_sources`, which is indistinguishable from "the package does not exist".
+    let fixture = Fixture::new();
+    let output = fixture.run(&["--json", "resolve", "firefox", "--source", "github"]);
+    assert_ne!(
+        output.status, 0,
+        "a run that asked nothing must not report success:\nstdout:\n{}\nstderr:\n{}",
+        output.stdout, output.stderr
+    );
+    assert!(
+        output.stderr.contains("no source you named can search"),
+        "the refusal must say why:\n{}",
+        output.stderr
+    );
+    assert!(
+        output.stderr.contains("github"),
+        "and which source:\n{}",
+        output.stderr
+    );
+    // The JSON is still printed first, so a machine consumer gets the structured reason too.
+    let report: Value = serde_json::from_str(&output.stdout)
+        .unwrap_or_else(|error| panic!("not JSON ({error}):\n{}", output.stdout));
+    assert!(
+        report["skipped_sources"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty()),
+        "the structured report must carry the skip even on the failure path: {report}"
+    );
+}
+
+#[test]
+fn a_supported_source_that_answered_is_never_reported_as_skipped() {
+    // The other half of the distinction, as far as this fixture can honestly carry it: the fake
+    // `nix` answers every search with the same two attributes, so it cannot produce a genuine
+    // zero-match answer, and a test that pretended otherwise would be asserting something the
+    // fixture cannot do.
+    //
+    // What it *can* prove is the branch that matters - a source that claims search and was asked
+    // appears in neither `skipped_sources` nor `failed_sources`, however its answer turned out. The
+    // zero-match shape itself is the resolver's `explanation()`, covered by the resolver's own
+    // tests, not by a CLI fixture.
+    let fixture = Fixture::new();
+    let report = json(
+        &fixture,
+        &["--json", "resolve", "nothing-matches-this", "--source", "nixpkgs"],
+    );
+    assert!(
+        report["skipped_sources"]
+            .as_array()
+            .is_some_and(Vec::is_empty),
+        "nixpkgs claims search, so it must never be skipped: {report}"
+    );
+    assert!(
+        report["failed_sources"]
+            .as_array()
+            .is_some_and(Vec::is_empty),
+        "it answered, so it must not be reported as failed: {report}"
+    );
+    // The run is a success and the sentence is a search result, not a skip.
+    let text = fixture.run(&["resolve", "nothing-matches-this", "--source", "nixpkgs"]);
+    assert_eq!(text.status, 0, "stderr:\n{}", text.stderr);
+    assert!(
+        !text.stdout.contains("not searched"),
+        "a search that happened must not be described as one that did not:\n{}",
+        text.stdout
+    );
+}
+
+#[test]
+fn a_search_error_is_reported_as_failed_and_never_as_skipped() {
+    // A source that claims search, is asked, and errors, must land in `failed_sources` - not in
+    // `skipped_sources`, and not silently in neither.
+    let fixture = Fixture::new();
+    break_nix(&fixture);
+
+    let report = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "nixpkgs"],
+    );
+    let failed = report["failed_sources"].as_array().expect("failed_sources");
+    assert!(
+        failed.iter().any(|row| row["source"] == "nixpkgs"),
+        "a source that was asked and broke belongs in failed_sources: {report}"
+    );
+    let skipped = report["skipped_sources"].as_array().expect("skipped_sources");
+    assert!(
+        skipped.is_empty(),
+        "a failure is not a skip: it supports search and was asked: {skipped:?}"
+    );
+}
+
+#[test]
+fn one_skipped_source_does_not_discard_the_answers_of_the_others() {
+    // Selecting several sources must not let one of them being unsearchable throw away the rest.
+    let fixture = Fixture::new();
+    let report = json(
+        &fixture,
+        &[
+            "--json",
+            "resolve",
+            "firefox",
+            "--source",
+            "nixpkgs",
+            "--source",
+            "github",
+        ],
+    );
+
+    let accepted = report["accepted"].as_array().expect("accepted");
+    assert!(
+        accepted.iter().any(|row| row["source"] == "nixpkgs"),
+        "nixpkgs answered and its answer must survive: {report}"
+    );
+    let skipped = report["skipped_sources"].as_array().expect("skipped_sources");
+    assert!(
+        skipped.iter().any(|row| row["source"] == "github"),
+        "and github is still reported as skipped: {report}"
+    );
+
+    // And the run succeeds, because a search did happen.
+    let text = fixture.run(&[
+        "resolve",
+        "firefox",
+        "--source",
+        "nixpkgs",
+        "--source",
+        "github",
+    ]);
+    assert_eq!(text.status, 0, "stderr:\n{}", text.stderr);
+}
+
+#[test]
+fn the_text_and_json_forms_of_a_skip_say_the_same_thing() {
+    let fixture = Fixture::new();
+    let report = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "github"],
+    );
+    let json_sentence = report["skipped_sources"][0]["detail"]
+        .as_str()
+        .expect("a detail");
+
+    let text = fixture.run(&["resolve", "firefox", "--source", "github"]);
+    let combined = format!("{}{}", text.stdout, text.stderr);
+    assert!(
+        combined.contains("skipped:"),
+        "the text form must have a skipped section:\n{combined}"
+    );
+    assert!(
+        combined.contains(json_sentence),
+        "both forms must carry the same sentence; JSON said `{json_sentence}` and the text said:\n{combined}"
+    );
+    // The text form must not claim a search found nothing, because none was performed.
+    assert!(
+        !combined.contains("no candidate can be installed on this machine")
+            || combined.contains("not searched"),
+        "a skip must not be described as an empty search result:\n{combined}"
+    );
+}
+
+#[test]
+fn a_source_the_user_did_not_select_is_absent_rather_than_skipped() {
+    // The fourth outcome: a source outside `--source` does not participate at all. It must not
+    // appear in `skipped_sources`, or a narrowed query would look full of caveats.
+    let fixture = Fixture::new();
+    let report = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "nixpkgs"],
+    );
+    let skipped = report["skipped_sources"].as_array().expect("skipped_sources");
+    assert!(
+        skipped.is_empty(),
+        "sources nobody selected are not skipped, they are absent: {skipped:?}"
+    );
+    for row in report["accepted"].as_array().expect("accepted") {
+        assert_eq!(row["source"].as_str(), Some("nixpkgs"), "{row}");
     }
 }

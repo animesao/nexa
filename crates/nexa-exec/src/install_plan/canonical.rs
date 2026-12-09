@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn an_empty_list_is_written_rather_than_omitted() {
-        let value = Value::object([("a", Value::strings::<String>([]))]);
+        let value = Value::object([("a", Value::strings(std::iter::empty::<String>()))]);
         assert_eq!(encode(&value), r#"{"a":[]}"#);
     }
 
@@ -250,7 +250,7 @@ mod tests {
         let value = Value::object([
             ("absent", Value::opt_str(None)),
             ("empty", Value::opt_str(Some(""))),
-            ("list", Value::strings::<String>([])),
+            ("list", Value::strings(std::iter::empty::<String>())),
         ]);
         assert_eq!(encode(&value), r#"{"absent":null,"empty":"","list":[]}"#);
     }

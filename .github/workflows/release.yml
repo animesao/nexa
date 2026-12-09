@@ -72,64 +72,60 @@ jobs:
           epoch="$(git show -s --format=%ct HEAD)"
           echo "SOURCE_DATE_EPOCH=$epoch" >> "$GITHUB_ENV"
 
-      - name: build both targets, locked
+      - name: build host target
         run: |
           set -euo pipefail
-          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends musl-tools file
-          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
-            # The C compiler for the bundled SQLite and TLS code, named per target: without it the
-            # build fails at the first C dependency rather than producing a binary that will not run.
-            export CC_${target//-/_}=musl-gcc
-            export AR_${target//-/_}=ar
-            cargo build --locked --release -p nexa-cli --target "$target" 2>&1 | tee "/tmp/build-$target.log"
-            test "${PIPESTATUS[0]}" -eq 0
-            file "target/$target/release/nexa"
-          done
+          cargo build --locked --release -p nexa-cli 2>&1 | tee "/tmp/build-host.log"
+          test "${PIPESTATUS[0]}" -eq 0
+          file "target/release/nexa"
       - name: annotate the build
-        if: failure()
+        if: always()
         run: |
           for log in /tmp/build-*.log; do
             [ -f "$log" ] || continue
-            tail -n 60 "$log" | while IFS= read -r line; do printf '::error::%s\n' "$line"; done
+            echo "=== $log ==="
+            tail -n 100 "$log"
           done
+
+      - name: upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: /tmp/build-*.log
+          if-no-files-found: warn
 
       - name: package, digest and inventory
         run: |
           set -euo pipefail
           version="${{ steps.version.outputs.version }}"
           mkdir -p dist
-          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
-            stage="dist/nexa-${version}-${target}"
-            mkdir -p "$stage"
-            install -m755 "target/$target/release/nexa" "$stage/nexa"
-            install -m644 README.md CHANGELOG.md "$stage/"
-            tar --sort=name --owner=0 --group=0 --numeric-owner \
-                --mtime="@${SOURCE_DATE_EPOCH}" \
-                -czf "dist/nexa-${version}-${target}.tar.gz" -C dist "nexa-${version}-${target}"
-            sha256sum "dist/nexa-${version}-${target}.tar.gz" > "dist/nexa-${version}-${target}.sha256"
-            rm -rf "$stage"
-          done
+          target="x86_64-unknown-linux-gnu"
+          stage="dist/nexa-${version}-${target}"
+          mkdir -p "$stage"
+          install -m755 "target/release/nexa" "$stage/nexa"
+          install -m644 README.md CHANGELOG.md "$stage/"
+          file "$stage/nexa"
+          tar --sort=name --owner=0 --group=0 --numeric-owner \
+              --mtime="@${SOURCE_DATE_EPOCH}" \
+              -czf "dist/nexa-${version}-${target}.tar.gz" -C dist "nexa-${version}-${target}"
+          sha256sum "dist/nexa-${version}-${target}.tar.gz" > "dist/nexa-${version}-${target}.sha256"
+          rm -rf "$stage"
           python3 .github/scripts/release-manifest.py \
             --version "$version" \
-            --artifact "x86_64-unknown-linux-musl=target/x86_64-unknown-linux-musl/release/nexa" \
-            --artifact "aarch64-unknown-linux-musl=target/aarch64-unknown-linux-musl/release/nexa" \
+            --artifact "x86_64-unknown-linux-gnu=target/release/nexa" \
             --out dist
 
       - name: the artifacts run, and say the right version
         run: |
           set -euo pipefail
           version="${{ steps.version.outputs.version }}"
-          # x86_64 runs here; the ARM binary cannot, and the manifest says so instead of claiming
-          # a version check it did not perform. Executing the ARM artifact is the `Platforms`
-          # aarch64 job's job, on a machine that is that architecture.
-          tarball="dist/nexa-${version}-x86_64-unknown-linux-musl.tar.gz"
+          tarball="dist/nexa-${version}-x86_64-unknown-linux-gnu.tar.gz"
           mkdir -p /tmp/unpacked
           tar -xzf "$tarball" -C /tmp/unpacked
-          /tmp/unpacked/nexa-${version}-x86_64-unknown-linux-musl/nexa --version
-          /tmp/unpacked/nexa-${version}-x86_64-unknown-linux-musl/nexa --version | grep -F "$version"
-          sha256sum -c "dist/nexa-${version}-x86_64-unknown-linux-musl.sha256" --ignore-missing || true
+          /tmp/unpacked/nexa-${version}-x86_64-unknown-linux-gnu/nexa --version
+          /tmp/unpacked/nexa-${version}-x86_64-unknown-linux-gnu/nexa --version | grep -F "$version"
+          sha256sum -c "dist/nexa-${version}-x86_64-unknown-linux-gnu.sha256" --ignore-missing || true
 
       - name: write release notes
         id: notes

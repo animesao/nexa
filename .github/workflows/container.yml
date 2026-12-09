@@ -1,0 +1,85 @@
+# Publish Nexa Docker image to GitHub Packages (ghcr.io/animesao/nexa).
+#
+# Triggered by version tags (`v*`) and pushes to main. Builds the nexa binary
+# from source, packages it into a Docker image, and pushes to ghcr.io.
+#
+# Tags:
+#   ghcr.io/animesao/nexa:0.1.0        (on version tags)
+#   ghcr.io/animesao/nexa:latest        (on tags and main)
+
+name: Container
+
+"on":
+  push:
+    branches:
+      - "main"
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    name: build and push container
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: decide version and tags
+        id: version
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo "tags=ghcr.io/animesao/nexa:$version,ghcr.io/animesao/nexa:latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=main" >> "$GITHUB_OUTPUT"
+            echo "tags=ghcr.io/animesao/nexa:main,ghcr.io/animesao/nexa:latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: generate Cargo.lock
+        run: |
+          cargo generate-lockfile
+
+      - name: build the binary
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p nexa-cli
+          file target/release/nexa
+          target/release/nexa --version
+
+      - name: prepare docker context
+        run: |
+          mkdir -p dist
+          cp target/release/nexa dist/nexa
+
+      - name: log in to ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: build and push
+        run: |
+          set -euo pipefail
+          echo "=== files in repo ==="
+          ls -la
+          echo "=== dist ==="
+          ls -la dist/
+          echo "=== dist/nexa ==="
+          file dist/nexa
+          echo "=== Dockerfile ==="
+          cat Dockerfile
+          for tag in ${{ steps.version.outputs.tags }}; do
+            echo "=== building $tag ==="
+            docker build -t "$tag" -f Dockerfile . 2>&1
+            docker push "$tag"
+          done

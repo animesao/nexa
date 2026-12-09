@@ -297,7 +297,7 @@ impl Compatibility {
     /// ranking uses.
     #[must_use]
     pub fn evaluate(&self, machine: &MachineContext) -> Self {
-        let stated = StatedRequirements::from_checks(&self.checks, &self.unmodelled);
+        let mut stated = StatedRequirements::from_checks(&self.checks, &self.unmodelled);
         let checks = stated.checks(machine);
         let verdict = overall(&checks, &self.unmodelled);
         Self {

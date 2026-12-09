@@ -33,11 +33,11 @@
 //! one its source could not have produced - a `nixpkgs:` candidate claiming to be a native package
 //! is a contradiction, not a preference.
 
-use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::compatibility::Compatibility;
 use crate::identity::{PackageIdentifier, SourceKind};
 use crate::model::{Artifact, Candidate, TrustLevel};
 

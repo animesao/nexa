@@ -447,7 +447,7 @@ impl Resolution {
         if score.source_preference == 0 && !self.accepted.is_empty() {
             reasons.push(format!("`{}` was named", best.candidate.provenance.source_id));
         }
-        reasons.push(format!("compatibility {}", score.compatibility_label()));
+        reasons.push(format!("compatibility {}", best.compatibility.verdict));
         if best.compatibility.verdict == Verdict::Compatible {
             reasons.push(format!("trust {}", best.candidate.provenance.trust));
         }
@@ -456,14 +456,6 @@ impl Resolution {
             return "the only candidate that survived".to_string();
         }
         format!("{} - {}", best.candidate.id, reasons.join(", "))
-    }
-}
-
-impl Ranked {
-    /// A label for the compatibility component of [`Self::score`].
-    #[must_use]
-    fn compatibility_label(&self) -> &'static str {
-        self.compatibility.verdict.as_str()
     }
 }
 

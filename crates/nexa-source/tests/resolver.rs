@@ -3,7 +3,12 @@
 //! The determinism tests shuffle their input, because "the order is stable" is only meaningful if it
 //! does not depend on the order the candidates arrived in.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 use nexa_source::candidate::{MetadataOrigin, PackageType, UnifiedCandidate};
 use nexa_source::compatibility::{MachineContext, Verdict};
@@ -122,7 +127,10 @@ fn one_source_with_one_candidate_yields_one_accepted() {
     let result = resolve::rank(vec![nixpkgs("128.0")], &machine(), &permissive(), &[]);
     assert_eq!(result.accepted.len(), 1);
     assert!(result.rejected.is_empty());
-    assert_eq!(result.best().unwrap().candidate.id.to_string(), "nixpkgs:firefox");
+    assert_eq!(
+        result.best().unwrap().candidate.id.to_string(),
+        "nixpkgs:firefox"
+    );
 }
 
 #[test]
@@ -144,7 +152,11 @@ fn candidates_from_several_sources_are_kept_apart_not_merged() {
         &[],
     );
     // Two different packages with the same name stay two packages.
-    assert_eq!(result.accepted.len(), 2, "same name is not the same package");
+    assert_eq!(
+        result.accepted.len(),
+        2,
+        "same name is not the same package"
+    );
     let ids: Vec<String> = result
         .accepted
         .iter()
@@ -214,19 +226,17 @@ fn an_explicitly_preferred_source_sorts_first() {
 
 #[test]
 fn an_insufficiently_trusted_candidate_is_refused_with_a_reason() {
-    let result = resolve::rank(
-        vec![aur("128.0")],
-        &machine(),
-        &Policy::default(),
-        &[],
-    );
+    let result = resolve::rank(vec![aur("128.0")], &machine(), &Policy::default(), &[]);
     assert!(result.accepted.is_empty());
     assert_eq!(result.rejected.len(), 1);
     match &result.rejected[0].reason {
         Rejection::ConsentRequired { trust } => assert_eq!(*trust, TrustLevel::Untrusted),
         other => panic!("expected a consent requirement, got {other:?}"),
     }
-    assert!(result.rejected[0].reason.is_actionable(), "a flag can override it");
+    assert!(
+        result.rejected[0].reason.is_actionable(),
+        "a flag can override it"
+    );
 }
 
 #[test]
@@ -246,12 +256,7 @@ fn a_trust_floor_above_the_candidate_is_insufficient_trust() {
 
 #[test]
 fn a_wrong_architecture_is_refused_and_cannot_be_argued_with() {
-    let result = resolve::rank(
-        vec![github("aarch64")],
-        &machine(),
-        &permissive(),
-        &[],
-    );
+    let result = resolve::rank(vec![github("aarch64")], &machine(), &permissive(), &[]);
     assert!(result.accepted.is_empty());
     match &result.rejected[0].reason {
         Rejection::WrongArchitecture { stated, actual } => {
@@ -278,7 +283,10 @@ fn unknown_compatibility_is_a_refusal_by_default() {
         }),
     );
     let result = resolve::rank(vec![silent], &machine(), &permissive(), &[]);
-    assert!(result.accepted.is_empty(), "unknown must not be offered as installable");
+    assert!(
+        result.accepted.is_empty(),
+        "unknown must not be offered as installable"
+    );
     assert!(matches!(
         result.rejected[0].reason,
         Rejection::UnknownCompatibility { .. }
@@ -315,17 +323,32 @@ fn unknown_compatibility_can_be_offered_when_the_policy_allows_it() {
 fn every_rejection_has_a_stable_code() {
     // A regression guard: the CLI prints these, so a rename would be a silent output change.
     let codes = [
-        (Rejection::WrongArchitecture { stated: "a".into(), actual: "b".into() }),
-        (Rejection::IncompatibleLibc { stated: "a".into(), actual: "b".into() }),
-        (Rejection::UnsupportedDistribution { manager: "apt".into() }),
+        (Rejection::WrongArchitecture {
+            stated: "a".into(),
+            actual: "b".into(),
+        }),
+        (Rejection::IncompatibleLibc {
+            stated: "a".into(),
+            actual: "b".into(),
+        }),
+        (Rejection::UnsupportedDistribution {
+            manager: "apt".into(),
+        }),
         (Rejection::UnknownCompatibility { fields: vec![] }),
         (Rejection::NeedsValidation { fields: vec![] }),
-        (Rejection::InsufficientTrust { actual: TrustLevel::Untrusted, required: TrustLevel::UserTrusted }),
-        (Rejection::ConsentRequired { trust: TrustLevel::Untrusted }),
+        (Rejection::InsufficientTrust {
+            actual: TrustLevel::Untrusted,
+            required: TrustLevel::UserTrusted,
+        }),
+        (Rejection::ConsentRequired {
+            trust: TrustLevel::Untrusted,
+        }),
         (Rejection::InvalidCandidate { problems: vec![] }),
         (Rejection::MissingMetadata { fields: vec![] }),
         (Rejection::Duplicate { kept: "x".into() }),
-        (Rejection::NotUsable { source_kind: SourceKind::Flatpak }),
+        (Rejection::NotUsable {
+            source_kind: SourceKind::Flatpak,
+        }),
     ];
     for rejection in codes {
         assert!(!rejection.code().is_empty());
@@ -342,7 +365,11 @@ fn all_rejected_means_nothing_is_installable() {
         &[],
     );
     assert!(result.is_empty());
-    assert_eq!(result.rejected.len(), 2, "both are reported, neither is dropped");
+    assert_eq!(
+        result.rejected.len(),
+        2,
+        "both are reported, neither is dropped"
+    );
     assert!(result.explanation().contains("refused"));
 }
 
@@ -356,7 +383,10 @@ fn mixed_compatible_and_incompatible_keeps_the_good_one() {
     );
     assert_eq!(result.accepted.len(), 1);
     assert_eq!(result.rejected.len(), 1);
-    assert_eq!(result.best().unwrap().candidate.id.to_string(), "nixpkgs:firefox");
+    assert_eq!(
+        result.best().unwrap().candidate.id.to_string(),
+        "nixpkgs:firefox"
+    );
 }
 
 // ---------------------------------------------------------------- determinism
@@ -367,8 +397,22 @@ fn the_order_does_not_depend_on_the_input_order() {
         vec![
             nixpkgs("128.0"),
             aur("129.0"),
-            make("nexa:firefox", SourceKind::Nexa, "128.0", TrustLevel::UserTrusted, "nexa-a", None),
-            make("nexa:firefox", SourceKind::Nexa, "128.0", TrustLevel::UserTrusted, "nexa-b", None),
+            make(
+                "nexa:firefox",
+                SourceKind::Nexa,
+                "128.0",
+                TrustLevel::UserTrusted,
+                "nexa-a",
+                None,
+            ),
+            make(
+                "nexa:firefox",
+                SourceKind::Nexa,
+                "128.0",
+                TrustLevel::UserTrusted,
+                "nexa-b",
+                None,
+            ),
         ]
     };
     let reference = resolve::rank(build(), &machine(), &permissive(), &[]);
@@ -407,14 +451,31 @@ fn the_order_does_not_depend_on_the_input_order() {
 #[test]
 fn the_tie_break_is_the_identity_so_the_order_is_total() {
     // Two candidates identical except for their source: same trust, same version, same type.
-    let one = make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "aaa", None);
-    let two = make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "bbb", None);
+    let one = make(
+        "nexa:foo",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::UserTrusted,
+        "aaa",
+        None,
+    );
+    let two = make(
+        "nexa:foo",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::UserTrusted,
+        "bbb",
+        None,
+    );
     let result = resolve::rank(vec![one, two], &machine(), &permissive(), &[]);
     assert_eq!(result.accepted.len(), 2);
     // The tie-break is the install identity, which for both is `nexa:foo@1.0.0`; the source
     // priority then separates them, and with none configured both are `u32::MAX`. The assertion is
     // that the order is *stable*, which the rotation test above proves.
-    assert_eq!(result.accepted[0].candidate.id, result.accepted[1].candidate.id);
+    assert_eq!(
+        result.accepted[0].candidate.id,
+        result.accepted[1].candidate.id
+    );
 }
 
 // ---------------------------------------------------------------- duplicates
@@ -454,8 +515,22 @@ fn the_same_name_from_two_sources_is_not_a_duplicate() {
 
 #[test]
 fn two_catalogues_serving_one_identifier_are_different_packages() {
-    let official = make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::OfficialTrusted, "nexa-official", None);
-    let community = make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::CommunityTrusted, "nexa-community", None);
+    let official = make(
+        "nexa:foo",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::OfficialTrusted,
+        "nexa-official",
+        None,
+    );
+    let community = make(
+        "nexa:foo",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::CommunityTrusted,
+        "nexa-community",
+        None,
+    );
     let result = resolve::rank(vec![official, community], &machine(), &permissive(), &[]);
     assert_eq!(
         result.accepted.len(),
@@ -463,8 +538,22 @@ fn two_catalogues_serving_one_identifier_are_different_packages() {
         "same identifier, different catalogue, different package"
     );
     assert!(!same_package(
-        &make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "a", None),
-        &make("nexa:foo", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "b", None)
+        &make(
+            "nexa:foo",
+            SourceKind::Nexa,
+            "1.0.0",
+            TrustLevel::UserTrusted,
+            "a",
+            None
+        ),
+        &make(
+            "nexa:foo",
+            SourceKind::Nexa,
+            "1.0.0",
+            TrustLevel::UserTrusted,
+            "b",
+            None
+        )
     ));
 }
 
@@ -538,5 +627,8 @@ fn resolving_returns_candidates_and_nothing_else() {
     let result = resolve::rank(vec![nixpkgs("128.0")], &machine(), &permissive(), &[]);
     assert_eq!(result.machine.architecture.as_deref(), Some("x86_64"));
     assert!(result.source_errors.is_empty());
-    assert_eq!(result.best().unwrap().candidate.package_type, PackageType::Nix);
+    assert_eq!(
+        result.best().unwrap().candidate.package_type,
+        PackageType::Nix
+    );
 }

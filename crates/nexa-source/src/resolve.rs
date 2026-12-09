@@ -167,10 +167,16 @@ impl fmt::Display for Rejection {
                 actual,
             } => write!(f, "{field} {stated} is not met (this machine: {actual})"),
             Self::UnsupportedDistribution { manager } => {
-                write!(f, "needs `{manager}`, which this distribution does not provide")
+                write!(
+                    f,
+                    "needs `{manager}`, which this distribution does not provide"
+                )
             }
             Self::UnsupportedPackageType { package_type } => {
-                write!(f, "`{package_type}` packages cannot be installed by this build")
+                write!(
+                    f,
+                    "`{package_type}` packages cannot be installed by this build"
+                )
             }
             Self::UnknownCompatibility { fields } => {
                 write!(
@@ -194,7 +200,10 @@ impl fmt::Display for Rejection {
             }
             Self::Duplicate { kept } => write!(f, "the same package was already offered as {kept}"),
             Self::NotUsable { source_kind } => {
-                write!(f, "no installation mechanism for `{source_kind}` in this build")
+                write!(
+                    f,
+                    "no installation mechanism for `{source_kind}` in this build"
+                )
             }
         }
     }
@@ -268,14 +277,13 @@ impl Score {
     /// Compatibility rank: lower is better.
     #[must_use]
     fn weight_compatibility(verdict: Verdict) -> u8 {
-        2
-            - match verdict {
-                Verdict::Compatible => 2,
-                Verdict::Unknown => 1,
-                // `Incompatible` is filtered before scoring; sorting it last is a guard, not a
-                // policy, and the test asserts it never appears among winners.
-                Verdict::NeedsValidation | Verdict::Incompatible => 0,
-            }
+        2 - match verdict {
+            Verdict::Compatible => 2,
+            Verdict::Unknown => 1,
+            // `Incompatible` is filtered before scoring; sorting it last is a guard, not a
+            // policy, and the test asserts it never appears among winners.
+            Verdict::NeedsValidation | Verdict::Incompatible => 0,
+        }
     }
 
     /// Trust rank: lower is better, so the most trusted source wins ties.
@@ -445,7 +453,10 @@ impl Resolution {
         let score = &best.score;
         let mut reasons = Vec::new();
         if score.source_preference == 0 && !self.accepted.is_empty() {
-            reasons.push(format!("`{}` was named", best.candidate.provenance.source_id));
+            reasons.push(format!(
+                "`{}` was named",
+                best.candidate.provenance.source_id
+            ));
         }
         reasons.push(format!("compatibility {}", score.compatibility_label()));
         if best.compatibility.verdict == Verdict::Compatible {
@@ -697,7 +708,8 @@ fn score_of(
         source_priority: priority,
         version: Score::version_key(&candidate.version),
         // Negative so more known fields sorts first.
-        metadata_completeness: -(i16::try_from(candidate.metadata.known_field_count()).unwrap_or(0)),
+        metadata_completeness: -(i16::try_from(candidate.metadata.known_field_count())
+            .unwrap_or(0)),
         tie_break: candidate.install_identity(),
     }
 }
@@ -849,7 +861,10 @@ mod tests {
     fn version_keys_invert_so_a_higher_version_sorts_first() {
         let older = Score::version_key("1.0.0");
         let newer = Score::version_key("1.2.0");
-        assert!(newer < older, "`Ord` sorts ascending, so newer must compare less");
+        assert!(
+            newer < older,
+            "`Ord` sorts ascending, so newer must compare less"
+        );
     }
 
     #[test]
@@ -889,6 +904,9 @@ mod tests {
 
     #[test]
     fn the_trust_floor_defaults_to_the_existing_threshold() {
-        assert_eq!(Policy::default().require_trust, TrustLevel::consent_threshold());
+        assert_eq!(
+            Policy::default().require_trust,
+            TrustLevel::consent_threshold()
+        );
     }
 }

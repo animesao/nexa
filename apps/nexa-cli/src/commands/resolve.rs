@@ -194,7 +194,8 @@ pub async fn run(config: &Config, query: &str, options: &Options, format: Format
     }
     for adapter in &usable {
         let descriptor = adapter.descriptor();
-        if !adapter.supports(SourceCapability::Search) && !adapter.supports(SourceCapability::Info) {
+        if !adapter.supports(SourceCapability::Search) && !adapter.supports(SourceCapability::Info)
+        {
             continue;
         }
         // A source that can search is asked to; one that can only answer about a specific package
@@ -266,11 +267,7 @@ fn build_report(query: &str, resolution: &Resolution, failed: &[FailedRow]) -> R
         .enumerate()
         .map(|(index, ranked)| accepted_row(index + 1, ranked))
         .collect();
-    let rejected: Vec<RejectedRow> = resolution
-        .rejected
-        .iter()
-        .map(rejected_row)
-        .collect();
+    let rejected: Vec<RejectedRow> = resolution.rejected.iter().map(rejected_row).collect();
     let conflicts = nexa_source::resolve::conflict_groups(&resolution.accepted)
         .into_iter()
         .map(|(name, candidates)| ConflictRow { name, candidates })
@@ -346,7 +343,9 @@ fn print_text(report: &Report) {
         output::line("no candidate can be installed on this machine");
     } else {
         output::line("");
-        output::line("rank  identity                              type          trust      compatibility");
+        output::line(
+            "rank  identity                              type          trust      compatibility",
+        );
         for row in &report.accepted {
             output::line(format!(
                 "{:<5} {:<37} {:<13} {:<10} {}",
@@ -385,9 +384,7 @@ fn print_text(report: &Report) {
 
     if !report.conflicts.is_empty() {
         output::line("");
-        output::line(
-            "shared names (different packages - installing more than one may conflict):",
-        );
+        output::line("shared names (different packages - installing more than one may conflict):");
         for conflict in &report.conflicts {
             output::line(format!(
                 "  {}: {}",

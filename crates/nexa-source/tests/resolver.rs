@@ -73,7 +73,13 @@ fn make(
 /// Build a candidate whose `architecture` field is exactly what is passed, so a test can express
 /// "the source said `unknown`" rather than falling back to `any` the way an artifact-less
 /// candidate otherwise would.
-fn stating(arch: &str, id: &str, kind: SourceKind, trust: TrustLevel, source_id: &str) -> UnifiedCandidate {
+fn stating(
+    arch: &str,
+    id: &str,
+    kind: SourceKind,
+    trust: TrustLevel,
+    source_id: &str,
+) -> UnifiedCandidate {
     let source = Candidate {
         id: id.parse().expect("an identifier"),
         version: "1.0.0".to_string(),

@@ -78,8 +78,15 @@ jobs:
           file dist/nexa
           echo "=== Dockerfile ==="
           cat Dockerfile
-          for tag in ${{ steps.version.outputs.tags }}; do
-            echo "=== building $tag ==="
-            docker build -t "$tag" -f Dockerfile . 2>&1
+          TAGS="${{ steps.version.outputs.tags }}"
+          BUILD_ARGS=""
+          for tag in $(echo "$TAGS" | tr ',' ' '); do
+            echo "=== adding tag $tag ==="
+            BUILD_ARGS="$BUILD_ARGS -t $tag"
+          done
+          echo "=== building with: $BUILD_ARGS ==="
+          docker build $BUILD_ARGS -f Dockerfile .
+          for tag in $(echo "$TAGS" | tr ',' ' '); do
+            echo "=== pushing $tag ==="
             docker push "$tag"
           done

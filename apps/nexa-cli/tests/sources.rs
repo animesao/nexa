@@ -185,11 +185,7 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
     // cannot succeed by accident.
     let unreachable = fixture.run_env(
         &[
-            "--json",
-            "resolve",
-            "firefox",
-            "--source",
-            "github",
+            "--json", "resolve", "firefox", "--source", "github",
         ],
         &[
             ("HTTPS_PROXY", "http://127.0.0.1:9"),

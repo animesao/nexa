@@ -77,5 +77,3 @@ jobs:
           file: Dockerfile
           push: true
           tags: ${{ steps.version.outputs.tags }}
-          cache-from: type=registry,ref=ghcr.io/animesao/nexa:cache
-          cache-to: type=registry,ref=ghcr.io/animesao/nexa:cache,mode=max

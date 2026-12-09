@@ -83,9 +83,7 @@ pub use candidate::{
     UnifiedCandidate,
 };
 pub use capability::{SourceCapabilities, SourceCapability};
-pub use compatibility::{
-    Check, Compatibility, CompatibilityField, MachineContext, Verdict,
-};
+pub use compatibility::{Check, Compatibility, CompatibilityField, MachineContext, Verdict};
 pub use download::{Downloaded, digest_eq, digest_of, verify_bytes};
 pub use identity::{IdentifierError, PackageIdentifier, SourceKind};
 pub use model::{Artifact, ArtifactFormat, Candidate, SourceDescriptor, Transport, TrustLevel};

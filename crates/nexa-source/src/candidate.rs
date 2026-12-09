@@ -401,11 +401,7 @@ impl UnifiedCandidate {
     /// `origin` records how the caller obtained the metadata; it is not derivable from the
     /// candidate, and guessing it would defeat the point of recording it.
     #[must_use]
-    pub fn from_source(
-        candidate: &Candidate,
-        kind: SourceKind,
-        origin: MetadataOrigin,
-    ) -> Self {
+    pub fn from_source(candidate: &Candidate, kind: SourceKind, origin: MetadataOrigin) -> Self {
         let package_type = Self::infer_type(candidate, kind);
         let artifact = candidate.artifact.clone();
         let metadata = PackageMetadata {
@@ -520,8 +516,11 @@ mod tests {
     fn an_empty_summary_is_absent_rather_than_an_empty_string() {
         let mut candidate = source_candidate("nixpkgs:thing", None);
         candidate.summary = String::new();
-        let unified =
-            UnifiedCandidate::from_source(&candidate, SourceKind::Nixpkgs, MetadataOrigin::SourceApi);
+        let unified = UnifiedCandidate::from_source(
+            &candidate,
+            SourceKind::Nixpkgs,
+            MetadataOrigin::SourceApi,
+        );
         assert!(
             unified.metadata.description.is_none(),
             "an empty description is no description, and must not read as one"

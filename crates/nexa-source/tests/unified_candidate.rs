@@ -10,14 +10,10 @@ use nexa_source::candidate::{
     MetadataOrigin, PackageMetadata, PackageType, Provenance, Signature, SignatureKind,
     UnifiedCandidate,
 };
-use nexa_source::compatibility::{
-    Compatibility, CompatibilityField, MachineContext, Verdict,
-};
+use nexa_source::compatibility::{Compatibility, CompatibilityField, MachineContext, Verdict};
 use nexa_source::identity::SourceKind;
 use nexa_source::model::{Artifact, ArtifactFormat, Candidate, TrustLevel};
-use nexa_source::validation::{
-    self, ProblemKind,
-};
+use nexa_source::validation::{self, ProblemKind};
 
 // ---------------------------------------------------------------- fixtures
 
@@ -108,7 +104,10 @@ fn provenance_records_the_source_and_its_kind() {
     assert_eq!(converted.provenance.source_id, "nixpkgs");
     assert_eq!(converted.provenance.source_kind, SourceKind::Nixpkgs);
     assert_eq!(converted.provenance.source_package_id, "firefox");
-    assert_eq!(converted.provenance.metadata_origin, MetadataOrigin::SourceApi);
+    assert_eq!(
+        converted.provenance.metadata_origin,
+        MetadataOrigin::SourceApi
+    );
     assert_eq!(converted.provenance.trust, TrustLevel::OfficialTrusted);
     // A non-catalogue source records no catalogue id, so "which catalogue" cannot be invented.
     assert!(converted.provenance.catalogue_id.is_none());
@@ -118,20 +117,28 @@ fn provenance_records_the_source_and_its_kind() {
 fn a_catalogue_candidate_records_which_catalogue_answered() {
     let mut source = candidate("nexa:hello", "x86_64", TrustLevel::UserTrusted, None);
     source.source_id = "nexa-community".to_string();
-    let converted = UnifiedCandidate::from_source(&source, SourceKind::Nexa, MetadataOrigin::CatalogueIndex);
+    let converted =
+        UnifiedCandidate::from_source(&source, SourceKind::Nexa, MetadataOrigin::CatalogueIndex);
     assert_eq!(
         converted.provenance.catalogue_id.as_deref(),
         Some("nexa-community")
     );
-    assert_eq!(converted.provenance.metadata_origin, MetadataOrigin::CatalogueIndex);
+    assert_eq!(
+        converted.provenance.metadata_origin,
+        MetadataOrigin::CatalogueIndex
+    );
 }
 
 #[test]
 fn trust_is_copied_and_never_raised_by_conversion() {
     let source = candidate("aur:yay", "any", TrustLevel::Untrusted, None);
-    let converted = UnifiedCandidate::from_source(&source, SourceKind::Aur, MetadataOrigin::SourceApi);
+    let converted =
+        UnifiedCandidate::from_source(&source, SourceKind::Aur, MetadataOrigin::SourceApi);
     assert_eq!(converted.provenance.trust, TrustLevel::Untrusted);
-    assert!(converted.requires_consent(), "an AUR candidate always needs a flag (D-048)");
+    assert!(
+        converted.requires_consent(),
+        "an AUR candidate always needs a flag (D-048)"
+    );
 }
 
 #[test]
@@ -140,8 +147,10 @@ fn provenance_fingerprints_distinguish_two_catalogues_serving_one_name() {
     first.source_id = "nexa-official".to_string();
     let mut second = candidate("nexa:foo", "x86_64", TrustLevel::OfficialTrusted, None);
     second.source_id = "nexa-community".to_string();
-    let one = UnifiedCandidate::from_source(&first, SourceKind::Nexa, MetadataOrigin::CatalogueIndex);
-    let two = UnifiedCandidate::from_source(&second, SourceKind::Nexa, MetadataOrigin::CatalogueIndex);
+    let one =
+        UnifiedCandidate::from_source(&first, SourceKind::Nexa, MetadataOrigin::CatalogueIndex);
+    let two =
+        UnifiedCandidate::from_source(&second, SourceKind::Nexa, MetadataOrigin::CatalogueIndex);
     assert_eq!(one.id, two.id, "same identifier");
     assert_ne!(
         one.provenance.fingerprint(),
@@ -154,8 +163,14 @@ fn provenance_fingerprints_distinguish_two_catalogues_serving_one_name() {
 
 #[test]
 fn each_source_kind_maps_to_the_mechanism_it_actually_has() {
-    assert_eq!(PackageType::for_source(SourceKind::Nixpkgs), &[PackageType::Nix]);
-    assert_eq!(PackageType::for_source(SourceKind::Native), &[PackageType::Native]);
+    assert_eq!(
+        PackageType::for_source(SourceKind::Nixpkgs),
+        &[PackageType::Nix]
+    );
+    assert_eq!(
+        PackageType::for_source(SourceKind::Native),
+        &[PackageType::Native]
+    );
     assert_eq!(
         PackageType::for_source(SourceKind::Aur),
         &[PackageType::SourceBuild]
@@ -202,7 +217,10 @@ fn an_unknown_source_kind_yields_unknown_type_rather_than_a_guess() {
 #[test]
 fn missing_metadata_is_recorded_as_unknown_and_never_as_a_default() {
     let converted = unified("nixpkgs:firefox", SourceKind::Nixpkgs, None);
-    assert!(converted.metadata.license.is_none(), "no licence was stated");
+    assert!(
+        converted.metadata.license.is_none(),
+        "no licence was stated"
+    );
     assert!(
         converted.metadata.dependencies.is_none(),
         "no dependency list was stated - this is not an empty list"
@@ -275,13 +293,9 @@ fn a_clean_candidate_validates_with_no_identity_problem() {
 fn a_candidate_whose_prefix_contradicts_its_source_is_refused() {
     // A GitHub identifier presented by the AUR adapter: the worst case, because an install would be
     // recorded against a source that never saw it.
-    let source = candidate(
-        "github:owner/repo",
-        "x86_64",
-        TrustLevel::Unsigned,
-        None,
-    );
-    let converted = UnifiedCandidate::from_source(&source, SourceKind::Aur, MetadataOrigin::SourceApi);
+    let source = candidate("github:owner/repo", "x86_64", TrustLevel::Unsigned, None);
+    let converted =
+        UnifiedCandidate::from_source(&source, SourceKind::Aur, MetadataOrigin::SourceApi);
     let findings = validation::validate_identity(&converted);
     assert!(findings.blocks_display(), "this must not be offered at all");
     assert!(findings.problems.iter().any(|problem| {
@@ -296,10 +310,12 @@ fn a_source_may_not_claim_a_package_type_it_cannot_produce() {
     converted.package_type = PackageType::Native;
     let findings = validation::validate_identity(&converted);
     assert!(findings.blocks_display());
-    assert!(findings
-        .problems
-        .iter()
-        .any(|problem| problem.field.as_deref() == Some("package_type")));
+    assert!(
+        findings
+            .problems
+            .iter()
+            .any(|problem| problem.field.as_deref() == Some("package_type"))
+    );
 }
 
 #[test]
@@ -317,7 +333,8 @@ fn a_catalogue_id_that_disagrees_with_the_source_id_is_a_contradiction() {
     converted.provenance.catalogue_id = Some("nexa-community".to_string());
     let findings = validation::validate_identity(&converted);
     assert!(findings.problems.iter().any(|problem| {
-        problem.kind == ProblemKind::Contradiction && problem.field.as_deref() == Some("catalogue_id")
+        problem.kind == ProblemKind::Contradiction
+            && problem.field.as_deref() == Some("catalogue_id")
     }));
 }
 
@@ -329,10 +346,12 @@ fn an_artifact_type_with_no_artifact_is_missing_data() {
     converted.package_type = PackageType::Artifact;
     let findings = validation::validate_shape(&converted);
     assert!(findings.blocks_install());
-    assert!(findings
-        .problems
-        .iter()
-        .any(|problem| problem.field.as_deref() == Some("artifact")));
+    assert!(
+        findings
+            .problems
+            .iter()
+            .any(|problem| problem.field.as_deref() == Some("artifact"))
+    );
 }
 
 #[test]
@@ -342,10 +361,12 @@ fn a_malformed_digest_is_refused() {
     let converted = unified("github:owner/repo", SourceKind::Github, Some(artifact));
     let findings = validation::validate_shape(&converted);
     assert!(findings.blocks_install());
-    assert!(findings
-        .problems
-        .iter()
-        .any(|problem| problem.field.as_deref() == Some("artifact.sha256")));
+    assert!(
+        findings
+            .problems
+            .iter()
+            .any(|problem| problem.field.as_deref() == Some("artifact.sha256"))
+    );
 }
 
 #[test]
@@ -355,10 +376,12 @@ fn a_plain_http_url_is_refused_because_a_digest_cannot_vouch_for_it() {
     let converted = unified("github:owner/repo", SourceKind::Github, Some(artifact));
     let findings = validation::validate_shape(&converted);
     assert!(findings.blocks_install());
-    assert!(findings
-        .problems
-        .iter()
-        .any(|problem| problem.field.as_deref() == Some("artifact.url")));
+    assert!(
+        findings
+            .problems
+            .iter()
+            .any(|problem| problem.field.as_deref() == Some("artifact.url"))
+    );
 }
 
 #[test]
@@ -431,11 +454,7 @@ fn a_trusted_source_needs_no_consent() {
 
 // ---------------------------------------------------------------- compatibility
 
-fn artifact_candidate(
-    arch: &str,
-    libc: Option<&str>,
-    format: ArtifactFormat,
-) -> UnifiedCandidate {
+fn artifact_candidate(arch: &str, libc: Option<&str>, format: ArtifactFormat) -> UnifiedCandidate {
     unified(
         "github:owner/repo",
         SourceKind::Github,
@@ -457,7 +476,10 @@ fn a_different_architecture_is_incompatible_and_not_overridable() {
     let evaluated = converted.compatibility.evaluate(&machine());
     assert_eq!(evaluated.verdict, Verdict::Incompatible);
     assert!(!evaluated.verdict.permits_install());
-    assert!(!evaluated.verdict.is_overridable(), "no flag makes an aarch64 binary run on x86_64");
+    assert!(
+        !evaluated.verdict.is_overridable(),
+        "no flag makes an aarch64 binary run on x86_64"
+    );
 }
 
 #[test]
@@ -485,7 +507,9 @@ fn an_unknown_architecture_is_not_assumed_compatible() {
 #[test]
 fn compatibility_against_an_undetected_machine_is_never_compatible() {
     let converted = artifact_candidate("x86_64", None, ArtifactFormat::AppImage);
-    let evaluated = converted.compatibility.evaluate(&MachineContext::undetected());
+    let evaluated = converted
+        .compatibility
+        .evaluate(&MachineContext::undetected());
     assert_ne!(evaluated.verdict, Verdict::Compatible);
     assert_eq!(evaluated.verdict, Verdict::NeedsValidation);
 }
@@ -506,11 +530,13 @@ fn a_mismatched_libc_is_incompatible() {
 fn a_glibc_floor_newer_than_the_machine_is_incompatible() {
     let mut converted = artifact_candidate("x86_64", None, ArtifactFormat::AppImage);
     let mut evaluated = converted.compatibility.clone();
-    evaluated.checks.push(nexa_source::compatibility::Check::unverifiable(
-        CompatibilityField::GlibcMinimum,
-        "2.39",
-        None,
-    ));
+    evaluated
+        .checks
+        .push(nexa_source::compatibility::Check::unverifiable(
+            CompatibilityField::GlibcMinimum,
+            "2.39",
+            None,
+        ));
     converted.compatibility = evaluated;
     let result = converted.compatibility.evaluate(&machine());
     assert_eq!(result.verdict, Verdict::Incompatible);
@@ -540,10 +566,12 @@ fn a_deb_requires_apt_and_says_so_when_it_is_absent() {
     without_apt.managers = vec!["dnf".to_string()];
     let evaluated = converted.compatibility.evaluate(&without_apt);
     assert_eq!(evaluated.verdict, Verdict::Incompatible);
-    assert!(evaluated
-        .unmet()
-        .iter()
-        .any(|check| check.field == CompatibilityField::PackageManager));
+    assert!(
+        evaluated
+            .unmet()
+            .iter()
+            .any(|check| check.field == CompatibilityField::PackageManager)
+    );
     // With apt present it is fine.
     assert_eq!(
         converted.compatibility.evaluate(&machine()).verdict,

@@ -554,11 +554,9 @@ impl StatedRequirements {
                     ));
                 }
             }
-            (Some(stated), None) => checks.push(Check::unverifiable(
-                CompatibilityField::Libc,
-                stated,
-                None,
-            )),
+            (Some(stated), None) => {
+                checks.push(Check::unverifiable(CompatibilityField::Libc, stated, None))
+            }
             (None, actual) => checks.push(Check::unstated(
                 CompatibilityField::Libc,
                 actual.map(str::to_string),
@@ -688,8 +686,15 @@ mod tests {
     #[test]
     fn only_a_compatible_verdict_permits_an_install() {
         assert!(Verdict::Compatible.permits_install());
-        for verdict in [Verdict::Incompatible, Verdict::Unknown, Verdict::NeedsValidation] {
-            assert!(!verdict.permits_install(), "{verdict} must not permit an install");
+        for verdict in [
+            Verdict::Incompatible,
+            Verdict::Unknown,
+            Verdict::NeedsValidation,
+        ] {
+            assert!(
+                !verdict.permits_install(),
+                "{verdict} must not permit an install"
+            );
         }
     }
 
@@ -704,7 +709,11 @@ mod tests {
     #[test]
     fn an_incompatible_check_dominates_the_combination() {
         let checks = vec![
-            Check::violated(CompatibilityField::Architecture, "aarch64", Some("x86_64".into())),
+            Check::violated(
+                CompatibilityField::Architecture,
+                "aarch64",
+                Some("x86_64".into()),
+            ),
             Check::unverifiable(CompatibilityField::GlibcMinimum, "2.39", None),
             Check::unstated(CompatibilityField::Libc, Some("glibc".into())),
         ];

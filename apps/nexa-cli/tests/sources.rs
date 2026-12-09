@@ -207,9 +207,7 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
          not reported as available: {report}"
     );
     assert!(
-        report["accepted"]
-            .as_array()
-            .is_some_and(Vec::is_empty),
+        report["accepted"].as_array().is_some_and(Vec::is_empty),
         "and it contributed no candidate: {report}"
     );
 

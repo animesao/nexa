@@ -24,6 +24,24 @@ made, and the verification promise.
 another part of Nexa), `MissingCapability`, and `NoIdentifier`. A plan spanning several backends is
 refused by `Plan::single_backend`, because one transaction cannot be split across managers.
 
+### Install plans from sources (Stage C)
+
+A source candidate (from `nexa source search` / `nexa resolve`) becomes an install plan through
+`nexa_exec::install_plan`. [`InstallPlanBuilder`](crate::install_plan::build::InstallPlanBuilder)
+turns a resolver result into [`InstallPlanV1`](crate::install_plan::model::InstallPlanV1), a
+read-only, serialisable snapshot that is digested with SHA-256 over canonical bytes.
+
+The plan is **not** an installer: it holds no bytes to download, no command to run, and no consent.
+It names exactly one backend (`InstallPlanBuilder` refuses multi-backend plans with a typed
+`MultiBackend` error), re-applies the trust floor, and rejects any compatibility verdict that does
+not permit installing — `Unknown` never becomes `Compatible`. A serialised plan is always untrusted
+input and is validated by [`UnverifiedPlan::verify`](crate::install_plan::integrity::UnverifiedPlan),
+which recomputes the digest and compares it with the stored one.
+
+See [`docs/architecture/install-plan.md`](../../../docs/architecture/install-plan.md) for the data
+model, canonical encoding, digest domain separation, integrity errors, and the Stage C guarantee→test
+table.
+
 ## Confirmation: the part that matters
 
 The manager's exit status is not evidence. `execute` asks the backend what it has **before** the

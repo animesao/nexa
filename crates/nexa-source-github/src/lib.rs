@@ -496,7 +496,7 @@ mod tests {
             &self,
             url: &Url,
             _conditional: Option<&nexa_network::Conditional>,
-        ) -> Result<nexa_network::FetchResponse, NetworkError> {
+        ) -> Result<FetchResponse, NetworkError> {
             Err(NetworkError::Policy {
                 url: url.to_string(),
                 reason: "this test does not use the network".to_string(),

@@ -29,8 +29,25 @@ fn json(fixture: &Fixture, args: &[&str]) -> Value {
         "stdout:\n{}\nstderr:\n{}",
         output.stdout, output.stderr
     );
-    serde_json::from_str(&output.stdout)
-        .unwrap_or_else(|error| panic!("not JSON ({error}):\n{}", output.stdout))
+    parse(&output)
+}
+
+/// The JSON report of a run that is *expected* to fail.
+///
+/// `resolve` still prints its structured report before refusing, so a machine consumer gets the
+/// reason either way. Tests that assert a non-zero exit therefore need the document without the
+/// exit assertion that [`json`] makes.
+fn json_even_on_failure(fixture: &Fixture, args: &[&str]) -> Value {
+    parse(&fixture.run(args))
+}
+
+fn parse(output: &support::Output) -> Value {
+    serde_json::from_str(&output.stdout).unwrap_or_else(|error| {
+        panic!(
+            "not JSON ({error}):\nstdout:\n{}\nstderr:\n{}",
+            output.stdout, output.stderr
+        )
+    })
 }
 
 #[test]
@@ -281,7 +298,9 @@ fn a_source_without_search_is_skipped_with_a_reason_rather_than_dropped() {
     // github claims `detect`, `info`, `resolve` and `download`, and deliberately not `search`: a
     // release is found by naming a repository, not by searching a query.
     let fixture = Fixture::new();
-    let report = json(
+    // This run refuses, because asking only github means asking nothing - asserted in its own test.
+    // The structured report is still printed, which is what this test reads.
+    let report = json_even_on_failure(
         &fixture,
         &["--json", "resolve", "firefox", "--source", "github"],
     );
@@ -331,8 +350,7 @@ fn resolving_only_an_unsupported_source_is_not_an_empty_success() {
         output.stderr
     );
     // The JSON is still printed first, so a machine consumer gets the structured reason too.
-    let report: Value = serde_json::from_str(&output.stdout)
-        .unwrap_or_else(|error| panic!("not JSON ({error}):\n{}", output.stdout));
+    let report = parse(&output);
     assert!(
         report["skipped_sources"]
             .as_array()
@@ -445,7 +463,7 @@ fn one_skipped_source_does_not_discard_the_answers_of_the_others() {
 #[test]
 fn the_text_and_json_forms_of_a_skip_say_the_same_thing() {
     let fixture = Fixture::new();
-    let report = json(
+    let report = json_even_on_failure(
         &fixture,
         &["--json", "resolve", "firefox", "--source", "github"],
     );

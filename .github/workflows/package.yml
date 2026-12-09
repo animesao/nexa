@@ -70,13 +70,12 @@ jobs:
           asset_name="${package_file##*/}"
 
           echo "publishing $package_file to GitHub Packages"
-          response="$(curl -fsS -w "\nHTTP_CODE:%{http_code}" -X PUT \
+          response="$(curl -fsS -w "\nHTTP_CODE:%{http_code}" -X PUT -T "$package_file" \
             "https://api.github.com/users/animesao/packages/generic/${package_name}/${package_version}/${asset_name}" \
             -H "Authorization: Bearer ${{ github.token }}" \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            -H "Content-Type: application/octet-stream" \
-            --data-binary @"$package_file" 2>&1)" || true
+            -H "Content-Type: application/octet-stream" 2>&1)" || true
           echo "$response"
           echo "$response" | grep -q "HTTP_CODE:20[0-9]" || { echo "failed to publish package" >&2; exit 1; }
 

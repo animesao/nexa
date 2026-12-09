@@ -44,7 +44,10 @@ fn resolve_reports_candidates_with_their_source_and_type() {
         assert_eq!(row["source"].as_str(), Some("nixpkgs"), "{row}");
         let identity = row["identity"].as_str().expect("an identity");
         assert!(identity.starts_with("nixpkgs:"), "{identity}");
-        assert!(identity.contains('@'), "the version is part of the identity");
+        assert!(
+            identity.contains('@'),
+            "the version is part of the identity"
+        );
         // A nixpkgs candidate is a Nix package, never a native one.
         assert_eq!(row["package_type"].as_str(), Some("nix"), "{row}");
         assert_eq!(row["trust"].as_str(), Some("official"), "{row}");
@@ -180,7 +183,10 @@ fn source_list_still_reports_capabilities_and_trust() {
     let rows = rows.as_array().expect("an array");
     let ids: Vec<&str> = rows.iter().filter_map(|row| row["id"].as_str()).collect();
     for expected in ["nixpkgs", "aur", "github"] {
-        assert!(ids.contains(&expected), "{expected} is missing from {ids:?}");
+        assert!(
+            ids.contains(&expected),
+            "{expected} is missing from {ids:?}"
+        );
     }
     for row in rows {
         assert!(row["capabilities"].is_array(), "{row}");

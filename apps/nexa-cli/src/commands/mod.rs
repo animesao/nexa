@@ -16,6 +16,7 @@ pub mod profile;
 pub mod publish;
 pub mod remove;
 pub mod repo;
+pub mod resolve;
 pub mod rollback;
 pub mod search;
 pub mod source;

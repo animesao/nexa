@@ -106,6 +106,7 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
         Command::Resolve {
             query,
             prefer,
+            only,
             allow_unknown_compatibility,
             allow_untrusted,
         } => {
@@ -114,6 +115,7 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                 &query,
                 &commands::resolve::Options {
                     prefer,
+                    only,
                     allow_unknown: allow_unknown_compatibility,
                     allow_untrusted,
                 },

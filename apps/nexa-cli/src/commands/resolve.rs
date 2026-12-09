@@ -28,6 +28,28 @@ use crate::sources;
 /// How many candidates to ask each source for.
 const PER_SOURCE_LIMIT: usize = 20;
 
+/// The sources this build can construct, in the order `source list` prints them.
+///
+/// Named so a `--source` typo is a refusal rather than a silently empty result.
+pub const KNOWN_SOURCES: &[&str] = &["nixpkgs", "aur", "github"];
+
+/// Turn a `--source` filter into the selection `sources::build` understands.
+///
+/// An empty filter means every source, which is the documented default of this command. A filter
+/// that names one source asks only that one, which is what a caller wanting a deterministic
+/// answer - including a test - needs.
+#[must_use]
+fn selection_for(only: &[String]) -> sources::Selection {
+    if only.is_empty() {
+        return sources::default_selection();
+    }
+    sources::Selection {
+        nixpkgs: only.iter().any(|id| id == "nixpkgs"),
+        aur: only.iter().any(|id| id == "aur"),
+        github: only.iter().any(|id| id == "github"),
+    }
+}
+
 /// The machine, in the terms compatibility is decided in.
 ///
 /// Detection happens once and is converted here, so the resolver never touches
@@ -159,6 +181,8 @@ pub struct FailedRow {
 pub struct Options {
     /// Sources the user named, which sort first.
     pub prefer: Vec<String>,
+    /// Ask only these source ids. Empty means every enabled source.
+    pub only: Vec<String>,
     /// Whether unknown compatibility may be offered with the doubt recorded.
     pub allow_unknown: bool,
     /// Whether untrusted sources may be offered without a flag.
@@ -173,7 +197,18 @@ pub struct Options {
 /// one unreachable source would hide every answer the others gave.
 pub async fn run(config: &Config, query: &str, options: &Options, format: Format) -> Result<()> {
     let normalised = nexa_source::resolve::normalise_query(query);
-    let registry = sources::build(config, &sources::default_selection())?;
+    // A `--source` that names nothing is a refusal, not an empty result: the user asked for one
+    // source and would otherwise get a confident "nothing found" from having asked none.
+    for named in &options.only {
+        if !KNOWN_SOURCES.contains(&named.as_str()) {
+            anyhow::bail!(
+                "`{named}` is not a source this build can ask; use {}",
+                KNOWN_SOURCES.join(", ")
+            );
+        }
+    }
+    let selection = selection_for(&options.only);
+    let registry = sources::build(config, &selection)?;
     let (usable, unusable) = registry.usable();
 
     let mut failed = Vec::new();

@@ -1,9 +1,14 @@
 //! `nexa resolve`, through the real binary.
 //!
 //! The fake `nix` answers a `search` subcommand with two attributes, so this exercises the whole
-//! path: registry, adapter, conversion, validation, compatibility, ranking and output. No network
-//! and no package manager is involved, and the last tests assert that the commands next to this one
-//! still behave exactly as they did.
+//! path: registry, adapter, conversion, validation, compatibility, ranking and output.
+//!
+//! **Every test passes `--source nixpkgs`.** Without it this command asks every enabled source,
+//! and the AUR adapter's `available()` returns `Ok(())` on any machine, so a test would reach the
+//! live AUR RPC. That is exactly what the first run of these tests did, and it is why `--source`
+//! exists: a caller that wants a deterministic, offline answer asks one source.
+//!
+//! The last four tests assert that the commands beside this one still behave as they did.
 
 #![allow(
     clippy::unwrap_used,
@@ -31,7 +36,7 @@ fn json(fixture: &Fixture, args: &[&str]) -> Value {
 #[test]
 fn resolve_reports_candidates_with_their_source_and_type() {
     let fixture = Fixture::new();
-    let report = json(&fixture, &["--json", "resolve", "firefox"]);
+    let report = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
     let accepted = report["accepted"]
         .as_array()
         .expect("an array of accepted candidates");
@@ -54,7 +59,7 @@ fn resolve_reports_candidates_with_their_source_and_type() {
 #[test]
 fn resolve_explains_the_choice_rather_than_just_listing_it() {
     let fixture = Fixture::new();
-    let report = json(&fixture, &["--json", "resolve", "firefox"]);
+    let report = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
     let explanation = report["explanation"].as_str().expect("an explanation");
     assert!(!explanation.is_empty());
     // The ranking keys are exposed so the sentence can be checked against them.
@@ -68,7 +73,7 @@ fn resolve_explains_the_choice_rather_than_just_listing_it() {
 #[test]
 fn resolve_states_the_machine_it_ranked_against() {
     let fixture = Fixture::new();
-    let report = json(&fixture, &["--json", "resolve", "firefox"]);
+    let report = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
     let machine = &report["machine"];
     // Whatever the runner is, the report says what it is - it never omits the context the verdict
     // depends on.
@@ -82,8 +87,8 @@ fn resolve_states_the_machine_it_ranked_against() {
 #[test]
 fn resolve_keeps_the_order_stable_across_runs() {
     let fixture = Fixture::new();
-    let first = json(&fixture, &["--json", "resolve", "firefox"]);
-    let second = json(&fixture, &["--json", "resolve", "firefox"]);
+    let first = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
+    let second = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
     let ids = |report: &Value| -> Vec<String> {
         report["accepted"]
             .as_array()
@@ -96,23 +101,44 @@ fn resolve_keeps_the_order_stable_across_runs() {
 }
 
 #[test]
-fn resolve_names_the_sources_it_asked_and_the_ones_that_failed() {
+fn asking_one_source_asks_only_that_source() {
     let fixture = Fixture::new();
-    let report = json(&fixture, &["--json", "resolve", "firefox"]);
-    // The AUR and GitHub adapters cannot answer in this environment; they must be named rather than
-    // silently missing, because "no results" and "nothing answered" are different facts.
+    let report = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
+    // Only nixpkgs was asked, so only nixpkgs can appear - as an answer or as a failure. The AUR
+    // must not appear at all, which is the property that keeps this test off the network.
     let failed = report["failed_sources"].as_array().expect("failed sources");
-    assert!(!failed.is_empty(), "{report}");
     for row in failed {
-        assert!(row["source"].is_string(), "{row}");
-        assert!(row["reason"].is_string(), "{row}");
+        assert_eq!(row["source"].as_str(), Some("nixpkgs"), "{row}");
     }
+    for row in report["rejected"].as_array().expect("rejected") {
+        assert_eq!(
+            row["source"].as_str(),
+            Some("nixpkgs"),
+            "a source nobody asked must not be reported: {row}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_source_name_is_refused_rather_than_returning_nothing() {
+    let fixture = Fixture::new();
+    let output = fixture.run(&["--json", "resolve", "firefox", "--source", "apt"]);
+    assert_ne!(output.status, 0, "an unknown source is a user error");
+    assert!(
+        output.stderr.contains("not a source this build can ask"),
+        "stderr:\n{}",
+        output.stderr
+    );
+    assert!(
+        !output.stdout.contains("accepted"),
+        "a refused request must not print an empty result as if it were an answer"
+    );
 }
 
 #[test]
 fn resolve_text_output_says_what_it_chose() {
     let fixture = Fixture::new();
-    let output = fixture.run(&["resolve", "firefox"]);
+    let output = fixture.run(&["resolve", "firefox", "--source", "nixpkgs"]);
     assert_eq!(output.status, 0, "stderr:\n{}", output.stderr);
     assert!(
         output.stdout.contains("chosen:"),
@@ -131,7 +157,7 @@ fn a_query_matching_nothing_is_an_empty_result_not_an_error() {
     let fixture = Fixture::new();
     // The fake answers every query with the same two attributes, so the way to get nothing is a
     // source that refuses. An empty query is refused by the adapter before nix runs.
-    let output = fixture.run(&["--json", "resolve", " "]);
+    let output = fixture.run(&["--json", "resolve", " ", "--source", "nixpkgs"]);
     // Whatever the outcome, the exit code must be a user error or zero - never a panic, and never a
     // message that claims an install happened.
     assert!(

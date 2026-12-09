@@ -76,6 +76,11 @@ pub enum Command {
         /// Sort candidates from this source first. May be repeated.
         #[arg(long = "prefer", value_name = "SOURCE")]
         prefer: Vec<String>,
+        /// Ask only these sources, by id (`nixpkgs`, `aur`, `github`). May be repeated.
+        ///
+        /// Without it every enabled source is asked, including ones that reach the network.
+        #[arg(long = "source", value_name = "SOURCE")]
+        only: Vec<String>,
         /// Offer candidates whose compatibility could not be confirmed, with the doubt recorded.
         #[arg(long)]
         allow_unknown_compatibility: bool,

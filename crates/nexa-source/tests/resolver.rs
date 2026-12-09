@@ -313,7 +313,14 @@ fn unknown_compatibility_is_a_refusal_by_default() {
 
 #[test]
 fn unknown_compatibility_can_be_offered_when_the_policy_allows_it() {
-    let silent = make("nexa:silent", SourceKind::Nexa, "1.0.0", TrustLevel::UserTrusted, "nexa-mine", None);
+    let silent = make(
+        "nexa:silent",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::UserTrusted,
+        "nexa-mine",
+        None,
+    );
     let policy = Policy {
         allow_unknown_compatibility: true,
         ..permissive()

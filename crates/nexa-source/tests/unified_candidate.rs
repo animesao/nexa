@@ -7,8 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use nexa_source::candidate::{
-    MetadataOrigin, PackageMetadata, PackageType, Provenance, Signature, SignatureKind,
-    UnifiedCandidate,
+    MetadataOrigin, PackageMetadata, PackageType, Signature, SignatureKind, UnifiedCandidate,
 };
 use nexa_source::compatibility::{Compatibility, CompatibilityField, MachineContext, Verdict};
 use nexa_source::identity::SourceKind;

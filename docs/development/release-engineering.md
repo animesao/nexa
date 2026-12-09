@@ -103,17 +103,17 @@ band, following `docs/security/key-management.md`.
 
 `.github/workflows/release.yml`:
 
-1. is triggered by a tag matching `v*` **or** manually with a dry-run flag;
+1. is triggered by a tag matching `v*` **or** manually (dry run, no release);
 2. refuses to run if the tag's commit is not on `main`;
 3. builds both targets with `--locked`, sets `SOURCE_DATE_EPOCH` from the commit;
-4. runs the built binary's `--version` and `platform --json`, and asserts the version matches the tag;
+4. runs the built binary's `--version` and asserts the version matches the tag;
 5. writes the tarballs, the digests, the manifest and the SBOM;
-6. uploads them as workflow artifacts and, **only when dispatched with `publish=false`**, does it
-   stop there. There is no step that creates a GitHub Release or pushes to a registry: the workflow
-   prints the command a human runs to do that.
+6. **on a tag push**, creates a GitHub Release and attaches every artifact as a release asset;
+   a manual dispatch builds and validates the artifacts but does not create a release.
 
-The `publish` input exists as a visible, deliberate refusal rather than as an unimplemented flag. If
-it is set, the job fails with the sentence explaining that publication is out of band.
+Release artifacts remain unsigned: no production signing key lives in this repository. A human
+signs the manifest out of band, following `docs/security/key-management.md`, before the release is
+announced.
 
 **The part that has not been proven, stated plainly.** The manifest script has been run against fake
 binaries: it rejects a version mismatch, a short commit, a missing artifact and a dynamically linked
@@ -159,6 +159,7 @@ what "supported" means before they download.
 
 - No production signing key, so release artifacts are signed out of band by a human.
 - No bit-identical rebuild across toolchains; the manifest records the inputs instead.
-- No published artifact yet: the workflow has been run in dry-run mode only.
+- Release artifacts are created automatically on every version tag, but remain unsigned until a
+  human signs the manifest out of band (`docs/security/key-management.md`).
 - No install instructions for a distribution's own repository (`.deb`, `.rpm`, Alpine): the
   supported install path is the static tarball, and the table says so.

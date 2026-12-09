@@ -255,6 +255,13 @@ pub struct OperationItem {
     pub backend: Option<String>,
     /// What kind of source it came from (`nexa`, `nix`, `native`, `flatpak`, …).
     pub source: Option<String>,
+    /// The name the backend used, when it differs from the package id.
+    ///
+    /// `package_id` is what the user typed; a manager's listing holds its own name
+    /// (`nexa-live-test` versus `hello`). Comparing one against the other is how a successful
+    /// install came to be reported as missing. `None` falls back to `package_id`, which is right
+    /// for every backend that uses one name for both.
+    pub identifier: Option<String>,
 }
 
 /// A registered repository.

@@ -140,14 +140,15 @@ impl Ownership {
     }
 }
 
-/// One package's ownership, when the ledger is keyed by Nexa's id and the listing by the
-/// backend's identifier.
+/// One package's ownership, in the backend's own vocabulary on both sides.
 ///
-/// The two vocabularies differ on purpose: the user types `calculator`, `flatpak` knows it as
-/// `org.gnome.Calculator`, and the ledger records the former. [`classify`] compares a record's
-/// package to a listing entry and therefore cannot answer here; this function takes the listing's
-/// answer as a boolean and asks the ledger only "did Nexa install this package through this
-/// backend".
+/// The listing says what the manager has, `records` says what Nexa installed, and `removals` says
+/// what Nexa has since taken away. A record only counts when a later, confirmed removal has not
+/// superseded it — otherwise a package Nexa installed and then removed would look like one it still
+/// owns, and `nexa verify` would report it absent for ever. The live apt job found exactly that.
+///
+/// Only records for *this* identifier are considered, so two packages a manager knows under
+/// different names cannot be confused for one another.
 ///
 /// `records` may hold several successes (install, remove with `--take-over`, install again); the
 /// newest operation wins, because that is the one `history` should point at.
@@ -157,11 +158,21 @@ pub fn classify_one(
     identifier: &str,
     listed: bool,
     records: &[InstallRecord],
+    removals: &[RemovalRecord],
 ) -> Ownership {
     let latest = records
         .iter()
-        .filter(|record| record.backend == backend)
+        .filter(|record| record.backend == backend && record.package == identifier)
         .max_by_key(|record| record.operation);
+    let removed_after = removals
+        .iter()
+        .filter(|removal| removal.backend == backend && removal.package == identifier)
+        .map(|removal| removal.operation)
+        .max();
+    let latest = match (latest, removed_after) {
+        (Some(record), Some(removed)) if removed > record.operation => None,
+        (record, _) => record,
+    };
     match (listed, latest) {
         (true, Some(record)) => Ownership::InstalledByNexa {
             operation: record.operation,
@@ -190,12 +201,49 @@ pub fn classify_one(
 pub struct InstallRecord {
     /// Backend that performed the operation.
     pub backend: String,
-    /// Identifier in that backend's vocabulary.
+    /// The identifier the *backend* uses, which is what a listing and a `remove` both speak. The
+    /// Nexa id the user typed is the item's `package_id` and is not needed to answer ownership.
     pub package: String,
     /// Operation id.
     pub operation: i64,
     /// When it succeeded.
     pub finished_at: Option<String>,
+}
+
+/// A fact from the ledger: this operation took this identifier away through this backend.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemovalRecord {
+    /// Backend that performed the removal.
+    pub backend: String,
+    /// The identifier in the backend's vocabulary.
+    pub package: String,
+    /// Operation id.
+    pub operation: i64,
+}
+
+/// Installs that a later, confirmed removal has not taken away.
+///
+/// `nexa verify` asks the manager about every recorded install. Without this filter a package Nexa
+/// installed and then removed stays in the question for ever, and a clean machine keeps reporting
+/// it absent — which is precisely what the live apt job did after a confirmed removal.
+#[must_use]
+pub fn still_installed(
+    installs: Vec<InstallRecord>,
+    removals: &[RemovalRecord],
+) -> Vec<InstallRecord> {
+    installs
+        .into_iter()
+        .filter(|install| {
+            let removed_after = removals
+                .iter()
+                .filter(|removal| {
+                    removal.backend == install.backend && removal.package == install.package
+                })
+                .map(|removal| removal.operation)
+                .max();
+            removed_after.is_none_or(|operation| operation <= install.operation)
+        })
+        .collect()
 }
 
 /// Classify the packages a backend lists.
@@ -284,24 +332,27 @@ mod tests {
     }
 
     #[test]
-    fn a_record_under_nexas_id_still_owns_the_backends_identifier() {
-        // The ledger says "calculator", the listing says "org.gnome.Calculator". They are the same
-        // package, and the verdict must be about the package, not about the spelling.
-        // The helper builds an `apt` record; this is the Flatpak one, which is the case that
-        // matters: the ledger holds `calculator`, flatpak answers `org.gnome.Calculator`.
+    fn a_record_owns_the_identifier_the_backend_uses() {
+        // The ledger records the manager's own name (`org.gnome.Calculator`), not the Nexa id the
+        // user typed. Ownership is decided against the listing, which speaks that same name —
+        // migration 7 made the ledger able to state it, after the live apt job showed the two
+        // spellings being compared against each other.
         let records = vec![InstallRecord {
             backend: "flatpak".into(),
-            package: "calculator".into(),
+            package: "org.gnome.Calculator".into(),
             operation: 7,
             finished_at: None,
         }];
-        let verdict = classify_one("flatpak", "org.gnome.Calculator", true, &records);
+        let verdict = classify_one("flatpak", "org.gnome.Calculator", true, &records, &[]);
         assert!(verdict.may_remove_without_asking());
         assert_eq!(verdict.package(), "org.gnome.Calculator");
         assert!(matches!(
             verdict,
             Ownership::InstalledByNexa { operation: 7, .. }
         ));
+        // A record under a *different* identifier is somebody else's package.
+        let other = classify_one("flatpak", "org.gnome.Maps", true, &records, &[]);
+        assert!(!other.may_remove_without_asking());
     }
 
     #[test]
@@ -312,7 +363,7 @@ mod tests {
             operation: 3,
             finished_at: None,
         }];
-        let verdict = classify_one("flatpak", "org.gnome.Calculator", true, &records);
+        let verdict = classify_one("flatpak", "org.gnome.Calculator", true, &records, &[]);
         assert_eq!(
             verdict,
             Ownership::External {
@@ -326,7 +377,7 @@ mod tests {
     #[test]
     fn a_record_without_the_package_in_the_listing_is_nothing_to_remove() {
         let records = vec![record("calculator", 4)];
-        let verdict = classify_one("apt", "calculator", false, &records);
+        let verdict = classify_one("apt", "calculator", false, &records, &[]);
         assert!(matches!(
             verdict,
             Ownership::PreviouslyInstalledNowAbsent { operation: 4, .. }
@@ -337,11 +388,71 @@ mod tests {
     #[test]
     fn the_newest_install_is_the_one_history_points_at() {
         let records = vec![record("calculator", 2), record("calculator", 9)];
-        let verdict = classify_one("apt", "calculator", true, &records);
+        let verdict = classify_one("apt", "calculator", true, &records, &[]);
         assert!(matches!(
             verdict,
             Ownership::InstalledByNexa { operation: 9, .. }
         ));
+    }
+
+    #[test]
+    fn a_confirmed_removal_after_the_install_leaves_nothing_to_own() {
+        // The live apt job: install, remove, then `verify` still asked apt about `hello` and
+        // reported a clean machine as broken. A record a later removal has superseded is history,
+        // not ownership.
+        let records = vec![record("hello", 3)];
+        let removals = vec![RemovalRecord {
+            backend: "apt".into(),
+            package: "hello".into(),
+            operation: 5,
+        }];
+        let verdict = classify_one("apt", "hello", false, &records, &removals);
+        assert!(matches!(verdict, Ownership::Unknown { .. }), "{verdict:?}");
+        // And with the package still listed — somebody reinstalled it — it is theirs, not Nexa's.
+        let back = classify_one("apt", "hello", true, &records, &removals);
+        assert!(!back.may_remove_without_asking(), "{back:?}");
+    }
+
+    #[test]
+    fn an_install_after_the_removal_is_the_newest_word() {
+        // Install, remove, install again. That is Nexa's package, and the removal must not keep
+        // answering for it.
+        let records = vec![record("hello", 6)];
+        let removals = vec![RemovalRecord {
+            backend: "apt".into(),
+            package: "hello".into(),
+            operation: 5,
+        }];
+        let verdict = classify_one("apt", "hello", true, &records, &removals);
+        assert!(matches!(
+            verdict,
+            Ownership::InstalledByNexa { operation: 6, .. }
+        ));
+    }
+
+    #[test]
+    fn a_removal_of_another_package_does_not_clear_this_one() {
+        let records = vec![record("hello", 3)];
+        let removals = vec![RemovalRecord {
+            backend: "apt".into(),
+            package: "hello-world".into(),
+            operation: 9,
+        }];
+        let verdict = classify_one("apt", "hello", true, &records, &removals);
+        assert!(verdict.may_remove_without_asking(), "{verdict:?}");
+    }
+
+    #[test]
+    fn still_installed_drops_only_what_a_later_removal_took_away() {
+        let installs = vec![record("a", 1), record("b", 2)];
+        let removals = vec![RemovalRecord {
+            backend: "apt".into(),
+            package: "a".into(),
+            operation: 4,
+        }];
+        let left = still_installed(installs, &removals);
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].package, "b");
     }
 
     #[test]

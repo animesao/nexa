@@ -151,6 +151,12 @@ impl Engine {
     ///
     /// This does *not* take the lock, delete it, or wait on it. It reports, so Nexa can refuse with
     /// an explanation instead of letting the manager fail confusingly.
+    ///
+    /// Only managers whose lock exists *while they run* are checked here. apt has no entry: dpkg
+    /// keeps its lock files forever, so presence said nothing, and Nexa refused every apt command
+    /// as "busy" on an idle machine (found by the live apt job). apt is asked a different way — its
+    /// own stderr, which says "Could not get lock" — and that is a fact about the run rather than
+    /// an inference from a file.
     #[must_use]
     pub fn lock_holder(&self) -> Option<PathBuf> {
         self.spec
@@ -214,6 +220,25 @@ impl Engine {
     ) -> Result<String, BackendError> {
         self.ensure_unlocked()?;
         let argv = self.argv_for(command, tail, plan)?;
+        self.spawn(&argv).await
+    }
+
+    /// Run a *reading* command, which a lock must never block.
+    ///
+    /// A listing, a search and an info query change nothing and take no lock of their own; each
+    /// works while another manager runs. The pre-flight check exists so Nexa does not queue a
+    /// change behind somebody else's, and applying it to a read turned a momentary lock — or
+    /// dpkg's permanent lock files — into "unknown" for the confirmation step, which is exactly
+    /// when Nexa most needs to look: it asks the manager what it has *immediately after* a change.
+    ///
+    /// # Errors
+    /// As [`Self::run`], without the lock refusal.
+    pub async fn run_read(
+        &self,
+        command: Command,
+        tail: &[String],
+    ) -> Result<String, BackendError> {
+        let argv = self.argv_for(command, tail, false)?;
         self.spawn(&argv).await
     }
 
@@ -354,7 +379,9 @@ impl Engine {
             return Ok(stdout);
         }
         // A lock contention the manager itself discovered is still "busy", not a generic failure:
-        // the user's next step is the same either way.
+        // the user's next step is the same either way. For a manager that keeps its lock files
+        // forever (`spec.lock_in_stderr`) this is not a fallback, it is the only mechanism — and
+        // it reports what happened rather than what a file's existence suggested.
         if is_lock_contention(&stderr) {
             return Err(BackendError::Busy {
                 backend: self.spec.id.as_str(),
@@ -464,12 +491,13 @@ mod tests {
 
     #[test]
     fn an_existing_lock_is_reported_as_busy_and_never_removed() {
+        // pacman creates `db.lck` only while it runs, so presence is the signal for it.
         let dir = tempfile::tempdir().unwrap();
-        let lock = dir.path().join("var/lib/dpkg/lock-frontend");
+        let lock = dir.path().join("var/lib/pacman/db.lck");
         std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
         std::fs::write(&lock, "").unwrap();
 
-        let engine = engine(&APT, dir.path(), true);
+        let engine = engine(&PACMAN, dir.path(), true);
         let error = engine.ensure_unlocked().unwrap_err();
         assert!(matches!(error, BackendError::Busy { .. }));
         assert!(
@@ -483,7 +511,47 @@ mod tests {
     #[test]
     fn no_lock_means_clear() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(engine(&APT, dir.path(), true).ensure_unlocked().is_ok());
+        assert!(engine(&PACMAN, dir.path(), true).ensure_unlocked().is_ok());
+    }
+
+    #[test]
+    fn apts_permanent_lock_files_are_not_treated_as_contention() {
+        // Debian keeps both of these on an idle machine and guards them with `flock`. Reading
+        // their presence as a running operation made Nexa refuse every apt command on a machine
+        // where nothing was running — the live apt job caught it, and the failure looked like a
+        // broken install. apt reports contention on stderr instead, which `spawn` reads.
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["var/lib/dpkg/lock-frontend", "var/lib/dpkg/lock"] {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "").unwrap();
+        }
+        let engine = engine(&APT, dir.path(), true);
+        assert!(
+            engine.ensure_unlocked().is_ok(),
+            "an idle dpkg was reported as a running operation"
+        );
+        // And nothing was removed: asking is not touching.
+        assert!(dir.path().join("var/lib/dpkg/lock-frontend").exists());
+        // The manager's own word is what settles it.
+        assert!(is_lock_contention(
+            "E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1234 (apt-get)"
+        ));
+    }
+
+    #[test]
+    fn a_reading_command_takes_a_different_path_from_a_change() {
+        // `run_read` is what the confirmation step uses: a listing must never be refused by a
+        // lock, because it is how Nexa finds out what actually happened. That the two paths
+        // differ is the contract; the fake-manager tests exercise both end to end.
+        let dir = tempfile::tempdir().unwrap();
+        let lock = dir.path().join("var/lib/pacman/db.lck");
+        std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+        std::fs::write(&lock, "").unwrap();
+        let engine = engine(&PACMAN, dir.path(), true);
+        assert!(engine.ensure_unlocked().is_err());
+        // The read path builds the same argv and does not consult the lock at all.
+        assert!(engine.argv_for(PACMAN.list_installed, &[], false).is_ok());
     }
 
     #[test]

@@ -135,19 +135,43 @@ The `apt` job is separate and read-only: it runs the fake-manager tests, then as
 `apt-cache show bash` and the real dpkg for its listing, and asserts that `nexa backend info apt`
 reports `supported`, is available, claims install/remove and does not claim rollback.
 
-**What the matrix would not catch:** a manager whose `install` arguments are wrong. Nothing is
-installed. That is why five distributions are Partial, not Supported.
+**What the `detect` matrix would not catch:** a manager whose `install` arguments are wrong. Nothing
+is installed there.
+
+### The `live` matrix: the only place a real package changes
+
+`Platforms` also has a `live` matrix (`if: github.event_name == 'workflow_dispatch'`), and it is the
+one job in this repository that installs and removes real packages. Inside `debian:12`,
+`ubuntu:24.04`, `fedora:40`, `archlinux:latest`, `alpine:3.20` and `opensuse/tumbleweed:latest` it
+runs `.github/scripts/live-lifecycle-assert.py` in five steps per distribution:
+
+| Step | What it proves |
+| --- | --- |
+| `pre` | the manager really lacks `hello`; `nexa list` agrees; `nexa info` routes to that manager |
+| `install` | the dry-run plan names the manager and installs nothing; the install is `confirmed`; the *manager's own* query (`dpkg-query`, `rpm -q`, `pacman -Q`, `apk info -e`) agrees; `nexa list` reports it; `nexa verify` has no `absent` row |
+| `upgrade` | `nexa update` refreshes that manager's own metadata without changing an installed package; `nexa upgrade` on an already-newest package is **not** `confirmed` |
+| `remove` | the removal is `confirmed`; the manager no longer has it; the ledger no longer lists it; `nexa verify` is clean |
+| `foreign` | removing a package Nexa never installed is refused, and the refusal changes nothing |
+
+Each assertion reads the manager directly or reads Nexa's JSON; none trusts an exit status on its
+own. The step is dispatch-only because it changes a container on every run, not because it is
+partial: it is a real manager, a real package and a real state change. A run of it is named in
+`REPORT-LIVE.md`.
+
+**What is still not covered by `live`:** Void (`xbps`) and Gentoo (`portage`). Both run the read-only
+`detect` matrix; neither has a `live` entry, because Gentoo installs from source (minutes per
+package) and the Void image needs a pinned base. That is why those two rows are Partial.
 
 ## What is deliberately not tested, and why
 
 | Not tested | Reason |
 | --- | --- |
-| an actual `dnf install` in a container | would need root in the container and would modify the image; planned, not done |
+| an actual `xbps install` / `emerge` in a container | no `live` matrix entry yet; Gentoo would compile from source |
 | a real Flatpak install | would require a running session bus and a multi-hundred-MB download |
 | a real AppImage download | would depend on a live publisher; the store path is unit-tested |
 | `pacman` with an AUR helper | out of scope: the spec is the official repositories |
 | `nixos-rebuild switch` inside the VM | the VM test boots and inspects; a switch needs a real store and a lot of time |
-| aarch64 anywhere | no job runs it; the code models it and the docs say "planned" |
+| — (aarch64 is covered) | `Platforms` → `aarch64 (…)` builds and tests natively on `ubuntu-24.04-arm` |
 
 None of these is marked Supported in `platform-support.md`, which is the point: the table and the
 tests are meant to be readable against each other.

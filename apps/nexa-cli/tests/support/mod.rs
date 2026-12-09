@@ -48,6 +48,11 @@ maintainer = "Test Maintainer"
 ///
 /// Schema 1 cannot express it at all — there is no `[build]` and no Nix attribute — which is
 /// exactly why the native path needs the schema-2 reader.
+///
+/// Both architectures are declared on purpose: this fixture is about routing and confirmation, not
+/// about architecture, and a fixture that silently assumed x86_64 turned every CLI test into an
+/// aarch64 failure the day the suite first ran on an ARM runner. Whether a *wrong* architecture is
+/// rejected is the resolver's question, and it is tested there.
 pub const FLATPAK_MANIFEST: &str = r#"schema = 2
 
 [package]
@@ -58,7 +63,7 @@ description = "Sums things up, from Flathub."
 license = "GPL-3.0-or-later"
 
 [compatibility]
-systems = ["x86_64-linux"]
+systems = ["x86_64-linux", "aarch64-linux"]
 
 [repository]
 channel = "stable"
@@ -145,7 +150,9 @@ pub fn add_flatpak_package(registry: &Path) {
         nexa_repository::PackageEntry {
             id: "calculator".into(),
             version: "1.0.0".parse().expect("semver"),
-            systems: vec!["x86_64-linux".into()],
+            // The same two architectures the manifest declares: the registry entry and the
+            // manifest must agree, or a machine resolves the package and then cannot read it.
+            systems: vec!["x86_64-linux".into(), "aarch64-linux".into()],
             manifest_sha256: nexa_security::hash::Digest::sha256(FLATPAK_MANIFEST.as_bytes())
                 .to_string(),
             manifest_path: relative.into(),

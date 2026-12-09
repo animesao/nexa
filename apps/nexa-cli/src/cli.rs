@@ -168,6 +168,16 @@ pub enum Command {
         action: RepoCommand,
     },
 
+    /// Refresh package metadata: Nexa's repositories and each manager's, and nothing else.
+    ///
+    /// Not an upgrade. `nexa upgrade` changes installed packages; this only asks the sources what
+    /// they now offer, and reports each source separately.
+    Update {
+        /// Refresh only this backend's metadata.
+        #[arg(long, value_name = "BACKEND")]
+        backend: Option<String>,
+    },
+
     /// Fetch and verify repository metadata.
     Sync {
         /// Repositories to sync; omit with --all to sync every enabled one.
@@ -225,6 +235,34 @@ pub enum Command {
         /// What to do.
         #[command(subcommand)]
         action: Option<BackendCommand>,
+    },
+
+    /// Inspect the sources Nexa can install from, and what each can do.
+    ///
+    /// A source is where software comes from: the distribution's own packages, Nixpkgs, the AUR, a
+    /// Nexa catalogue, a GitHub repository. They are not all package managers, which is why this is
+    /// a separate list from `nexa backend`.
+    Source {
+        /// What to do.
+        #[command(subcommand)]
+        action: Option<SourceCommand>,
+    },
+}
+
+/// `nexa source ...`.
+#[derive(Debug, Subcommand)]
+pub enum SourceCommand {
+    /// Every source this build knows, whether it is usable here, and what it can do.
+    List,
+    /// Details of one source: its capabilities, and the ones it does not have.
+    Info {
+        /// Source id (`nixpkgs`, `aur`, `github`).
+        id: String,
+    },
+    /// Search every source that claims it, reporting each source separately.
+    Search {
+        /// Words to match.
+        query: String,
     },
 }
 

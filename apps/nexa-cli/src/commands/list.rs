@@ -45,6 +45,13 @@ pub async fn run(ctx: &Context, profile_name: &str, format: Format) -> Result<()
     let installed = match ctx.backend().list_installed(&profile).await {
         Ok(packages) => packages,
         Err(nexa_backend::BackendError::NotFound { .. }) => Vec::new(),
+        // A machine with no Nix still has native installs to list. Failing here would make `list`
+        // unusable on exactly the distributions this path exists for; the notice below says the
+        // profile was not read, so the absence is visible rather than silent.
+        Err(nexa_backend::BackendError::NotInstalled { .. }) => {
+            output::note("`nix` is not installed; only native installs are listed");
+            Vec::new()
+        }
         Err(error) => return Err(error.into()),
     };
 
@@ -150,6 +157,8 @@ fn native_rows(ctx: &Context) -> Result<Vec<Row>> {
             continue;
         }
         rows.push(Row {
+            // The manager's own name. It is the only spelling a listing can be checked against,
+            // and it is what `nexa remove` sends back to the manager.
             name: package.clone(),
             store_path: None,
             id: Some(package),

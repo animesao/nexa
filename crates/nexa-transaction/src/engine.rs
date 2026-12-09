@@ -466,6 +466,8 @@ fn stored_items(items: &[ItemOutcome], backend: &str) -> Vec<OperationItem> {
             // A native install records its own items with its own backend.
             backend: Some(backend.to_string()),
             source: Some("nexa".to_string()),
+            // Nix uses one name for both, so there is nothing separate to record.
+            identifier: None,
         })
         .collect()
 }

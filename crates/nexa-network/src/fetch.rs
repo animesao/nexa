@@ -64,4 +64,27 @@ pub trait Fetcher: Send + Sync + std::fmt::Debug {
         url: &Url,
         conditional: Option<&Conditional>,
     ) -> Result<FetchResponse, NetworkError>;
+
+    /// Fetch a URL with extra request headers.
+    ///
+    /// Added for credentials that must not appear in a URL: `nexa-source-github` sends a token as
+    /// `authorization`, because a URL ends up in logs, error messages and proxy access logs. The
+    /// default implementation refuses, so an offline or scripted fetcher cannot silently *drop* a
+    /// credential and send an unauthenticated request that looks authenticated to the caller.
+    ///
+    /// # Errors
+    /// [`NetworkError::Policy`] by default; otherwise as [`Fetcher::get`].
+    async fn get_with_headers(
+        &self,
+        url: &Url,
+        conditional: Option<&Conditional>,
+        headers: &[(&str, String)],
+    ) -> Result<FetchResponse, NetworkError> {
+        let _ = (conditional, headers);
+        Err(NetworkError::Policy {
+            url: url.to_string(),
+            reason: "this fetcher cannot send custom headers, so the credential would be dropped"
+                .to_string(),
+        })
+    }
 }

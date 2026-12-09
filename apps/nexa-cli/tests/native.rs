@@ -264,6 +264,8 @@ fn abandon_an_install(fixture: &Fixture, backend: &str, package: &str) -> i64 {
                 detail: None,
                 backend: Some(backend.to_string()),
                 source: Some("flatpak".to_string()),
+                // The ledger holds the manager's name, so recovery compares like with like.
+                identifier: Some(package.to_string()),
             }],
         )
         .expect("items");
@@ -292,6 +294,53 @@ fn an_interrupted_native_install_is_settled_by_asking_the_backend() {
 }
 
 #[test]
+fn json_install_is_one_document_not_two() {
+    // A plan followed by an outcome, each pretty-printed, is two objects on one stream: valid for
+    // a human reading top to bottom and unparseable for anything else. The live-apt test found
+    // this by failing to parse `install --json`, which is exactly what a consumer would do.
+    let fixture = fixture();
+    let output = fixture.run(&["--json", "install", "calculator", "--dry-run"]);
+    output.ok();
+    let document: serde_json::Value =
+        serde_json::from_str(&output.stdout).expect("one JSON document");
+    assert_eq!(document["status"], "planned");
+    assert_eq!(document["plan"]["backends"][0], "flatpak");
+    assert!(
+        document["outcome"].is_object(),
+        "the outcome is not part of the document: {document}"
+    );
+    // And exactly once: `from_str` would have accepted a prefix, so count the opening brace.
+    assert_eq!(
+        output.stdout.trim().matches("\n{").count(),
+        0,
+        "{}",
+        output.stdout
+    );
+}
+
+#[test]
+fn json_remove_is_one_document_not_two() {
+    // The same rule for `remove`, which had drifted: a plan document was printed before the
+    // combined one, so `nexa remove --json` emitted two objects and the live apt job could not
+    // parse the result of a removal that had actually worked.
+    let fixture = fixture();
+    fixture.run(&["install", "calculator"]).ok();
+    let output = fixture.run(&["--json", "remove", "calculator"]);
+    output.ok();
+    let document: serde_json::Value =
+        serde_json::from_str(&output.stdout).expect("one JSON document");
+    assert_eq!(document["status"], "confirmed");
+    assert_eq!(document["plan"]["backends"][0], "flatpak");
+    assert_eq!(
+        output.stdout.trim().matches("\n{").count(),
+        0,
+        "{}\n{}",
+        output.stdout,
+        output.stderr
+    );
+}
+
+#[test]
 fn list_shows_a_native_install_and_stops_showing_it_after_removal() {
     let fixture = fixture();
     fixture.run(&["install", "calculator"]).ok();
@@ -301,7 +350,8 @@ fn list_shows_a_native_install_and_stops_showing_it_after_removal() {
     let rows: serde_json::Value = serde_json::from_str(&listed.stdout).expect("JSON");
     let rows = rows.as_array().expect("array");
     assert_eq!(rows.len(), 1, "stdout:\n{}", listed.stdout);
-    assert_eq!(rows[0]["name"], "calculator");
+    // The manager's own name, which is what a listing answers: the row is keyed by it.
+    assert_eq!(rows[0]["name"], CALCULATOR);
     assert_eq!(rows[0]["backend"], "flatpak");
 
     fixture.run(&["remove", "calculator"]).ok();

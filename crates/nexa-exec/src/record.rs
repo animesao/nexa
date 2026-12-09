@@ -89,6 +89,9 @@ fn items_of(plan: &Plan, outcome: &Outcome) -> Vec<OperationItem> {
                 }),
                 backend: Some(change.backend.clone()),
                 source: Some(change.kind.clone()),
+                // What the manager calls it. `package` is what the user typed; a listing can only
+                // be matched against this one.
+                identifier: Some(change.identifier.clone()),
             }
         })
         .collect()
@@ -154,6 +157,7 @@ pub fn record_failure(store: &StateStore, plan: &Plan, why: &str) -> Result<Reco
             detail: Some(why.to_string()),
             backend: Some(change.backend.clone()),
             source: Some(change.kind.clone()),
+            identifier: Some(change.identifier.clone()),
         })
         .collect();
     store.record_items(operation, &items)?;

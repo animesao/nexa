@@ -428,8 +428,17 @@ fn a_misconfigured_backend_is_reported_clearly() {
         config.replace("nix_binary = \"", "nix_binary = \"/nonexistent/"),
     )
     .unwrap();
+    // A configured `nix` that does not exist must be *reported*, not hidden behind an empty list.
+    // It no longer fails the command: on a machine with no Nix, `nexa list` still has native
+    // installs to show, and refusing to list them because a Nix path is wrong would make the
+    // command unusable exactly where the native path is the only path.
     let output = fixture.run(&["list"]);
-    output.failed();
+    output.ok();
+    assert!(
+        output.stderr.contains("`nix` is not installed"),
+        "{}",
+        output.stderr
+    );
 }
 
 #[test]

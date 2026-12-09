@@ -80,3 +80,34 @@ jobs:
         if: failure()
         run: |
           bash .github/scripts/annotate.sh /tmp/clippy.log "cargo clippy"
+
+  # The workspace built and tested on the architecture the release ships for that is not the
+  # developer's. A cross-compile proves the code compiles; only running it proves the tests pass on
+  # an ARM machine, and the brief does not allow "Supported" on a compile alone.
+  aarch64:
+    name: aarch64 (build and test)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: uname
+        run: |
+          uname -m
+          test "$(uname -m)" = "aarch64"
+      - name: cargo test
+        run: |
+          set -o pipefail
+          cargo test --workspace --all-targets 2>&1 | tee /tmp/arm-test.log
+      - name: annotate ARM tests
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/arm-test.log "aarch64 tests"
+      - name: cargo clippy
+        run: |
+          set -o pipefail
+          cargo clippy --workspace --all-targets 2>&1 | tee /tmp/arm-clippy.log
+      - name: annotate ARM clippy
+        if: failure()
+        run: bash .github/scripts/annotate.sh /tmp/arm-clippy.log "aarch64 clippy"

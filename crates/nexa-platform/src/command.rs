@@ -66,21 +66,43 @@ impl Probe {
 ///
 /// Deliberately not `Result`: a missing probe binary is an expected outcome on a machine that
 /// does not have the software, not an error to be propagated.
+///
+/// `ETXTBSY` is retried a few times. The kernel returns it while another process
+/// holds the program open for writing — which is what a package manager upgrading itself looks
+/// like — and treating that transient state as "present but could not be executed" reports a
+/// working manager as unavailable. The window is milliseconds; five attempts with a growing pause
+/// covers it without turning a genuinely broken binary into a slow success.
 #[must_use]
 pub fn run(program: &Path, args: &[&str]) -> Option<Probe> {
-    let output = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .env("LC_ALL", "C")
-        .env("LANG", "C")
-        .output()
-        .ok()?;
-    Some(Probe {
-        stdout: String::from_utf8_lossy(&output.stdout).trim().to_string(),
-        status: output.status.code().unwrap_or(-1),
-    })
+    // Linux's `ETXTBSY`, as `raw_os_error` reports it.
+    const ETXTBSY: i32 = 26;
+    // Bounded, and short: past a few tens of milliseconds the file is being written by something
+    // the caller needs to hear about.
+    const PROBE_ATTEMPTS: u32 = 5;
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let outcome = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .env("LC_ALL", "C")
+            .env("LANG", "C")
+            .output();
+        match outcome {
+            Ok(output) => {
+                return Some(Probe {
+                    stdout: String::from_utf8_lossy(&output.stdout).trim().to_string(),
+                    status: output.status.code().unwrap_or(-1),
+                });
+            }
+            Err(error) if error.raw_os_error() == Some(ETXTBSY) && attempt < PROBE_ATTEMPTS => {
+                std::thread::sleep(std::time::Duration::from_millis(20 * u64::from(attempt)));
+            }
+            Err(_) => return None,
+        }
+    }
 }
 
 /// First line of a command's output, when it ran and printed something.

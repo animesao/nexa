@@ -632,3 +632,118 @@ rather than being written to justify a table entry.
 support table and the testing document say why; `.github/scripts/platform-assert.py` asserts the
 absence for every manager; three crate-level tests pin the exact list. The capability returns, with
 tests, when an adapter can actually drive `dnf history undo` / `zypper rollback`.
+
+## D-044 - `update` refreshes metadata and `upgrade` changes packages, and neither is the other
+
+**Decision.** `nexa update` refreshes package metadata only: Nexa's verified repository copies
+through the existing sync pipeline, and each native manager through its own metadata command
+(`apt-get update`, `dnf makecache`, `pacman -Sy`, `zypper refresh`, `apk update`, `xbps-install -S`,
+`emerge --sync`). It never installs, removes or upgrades anything, it records no operation, and it
+never escalates privilege on its own. `nexa upgrade` is the command that changes installed packages,
+and it keeps its explicit scope: a named package, a named backend, or the whole profile.
+**Problem.** "Update" is the most over-loaded word in package management. In apt it means "refresh
+the index"; in dnf `update` *is* an upgrade; in Flatpak `update` installs newer versions. A single
+Nexa command called `update` that did either thing silently would break a user's expectation of the
+other, and a command that fanned out across apt, dnf, Nix and Flatpak in one transaction would
+either lie about atomicity or lose a successful result when a later source failed.
+**Options.** (a) one `nexa update` that refreshes and upgrades; (b) `update` = refresh only, and
+`upgrade` = change packages; (c) no `update`, tell users to run each manager's own command.
+**Chosen.** (b).
+**Rationale.** (a) makes a command whose name is ambiguous perform an irreversible action. (c) is
+what the project is trying to stop being. (b) is the only split where the command names say what
+happens, and it matches `nexa sync` (which already refreshes *Nexa's* copies) by widening the same
+idea to the machine's own managers.
+**Consequences.** The command reports one row per source and exits non-zero if any of them failed,
+because there is no transaction spanning two managers and pretending there is would hide a
+partial success. Sources it deliberately does not refresh (Nix flake inputs, a Flatpak remote,
+snapd) are printed as rows with the reason, so "update" never reads as "everything is current". A
+`--backend <name>` that Nexa does not know is refused rather than silently refreshing nothing.
+
+## D-045 - Lock contention is judged by what the manager says, not by a file existing
+
+**Decision.** A manager declares the lock files that exist *while it runs*; a file's presence is
+contention only for such a manager. apt declares **none**, and judges contention from its own stderr
+(`Could not get lock`, `Unable to acquire the dpkg frontend lock`), because dpkg keeps both of its
+lock files permanently on an idle Debian machine and guards them with `flock`. Read-only operations —
+`list`, `search`, `info`, `verify` — never consult the lock gate at all and are never refused by a
+lock a changing operation holds.
+**Problem.** The live apt job reported a real install whose outcome was `unknown`, and the cause was
+not apt: `/var/lib/dpkg/lock-frontend` exists on an idle `debian:12`, Nexa read its presence as a
+running operation, refused to ask apt what it had, and confirmed nothing. A false `Busy` is worse than
+a missed one, because it makes the tool refuse work on a healthy machine.
+**Options.** (a) keep presence and accept false positives; (b) probe the lock with a kernel `flock`
+to see whether anyone holds it; (c) ask the manager, and drop presence-based detection where it is
+meaningless.
+**Chosen.** (c).
+**Rationale.** (b) is the right *mechanism* and was rejected only on a hard constraint: `File::lock`
+and `try_lock_exclusive` are Rust 1.89 and this workspace's MSRV is 1.85, so the probe cannot be
+written without raising the MSRV for a lock check. (c) is what the manager's own error message is
+for, and every manager that matters prints one. pacman's `db.lck` stays a presence check because
+pacman creates it while it runs and removes it after; the distinction is per-manager and lives in
+`ManagerSpec::lock_in_stderr`.
+**Consequences.** `ManagerSpec` gained `lock_in_stderr` (true only for apt); `Engine::run_read` exists
+so reads take a different path from changes; the test that asserted "every manager declares lock
+files" now asserts that apt declares none and every other manager declares absolute ones, and a new
+fake-manager test (`apts_permanent_lock_files_do_not_stop_a_real_install`) writes the real dpkg lock
+files and requires the install to proceed. When the
+MSRV rises to 1.89, the `flock` probe can be added *in addition* to the stderr check — it is strictly
+better evidence — and this decision's rationale for (c) disappears while the rule does not.
+
+## D-047 - A source is a third contract, not a thirteenth capability
+
+**Decision.** Sources get their own trait (`nexa_source::Adapter`) and their own capability enum
+(`SourceCapability`), in a new crate. The existing `Capability` enum keeps its twelve values, and no
+new source is added to it.
+**Problem.** The brief asks for eleven new capabilities (detect/search/info/resolve/list_installed/
+install/remove/upgrade/refresh/download/verify). `Capability` already exists and answers a different
+question — what a distribution manager can do to this machine. Widening it would either give `apt`
+capabilities it cannot honour or make every source look like a package manager.
+**Options.** (a) widen `Capability`; (b) one enum for both with a marker; (c) a second enum and a
+second trait, joined at the resolver.
+**Chosen.** (c).
+**Rationale.** (a) breaks every `match` on `Capability` — `nexa-backend-native`, `nexa-router`, the
+CLI support table and its `status_tests` — for a gain that is cosmetic. (b) makes "does this manager
+support `resolve`" a question with no true answer. (c) keeps the honest question in each vocabulary:
+`nexa backend list` still says what a manager does, `nexa source list` says what a source offers, and
+the resolver is where they meet.
+**Consequences.** A source that only searches cannot claim `install`, and the trait's default
+implementations return `Unsupported` rather than doing nothing, so "not claimed" and "tried and
+failed" stay distinguishable. The cost is one extra crate to learn; the audit (§4) records the ones
+that were considered and rejected.
+
+## D-048 - AUR candidates are untrusted by construction, and the build cannot run as root
+
+**Decision.** Every `aur:` candidate carries `TrustLevel::Untrusted`; no configuration raises it.
+`BuildPlan::for_user` returns an error when the user is root, before and regardless of consent.
+`makepkg` is invoked as an argument vector with a non-root `user` recorded in the plan.
+**Problem.** The AUR is not a binary repository: it is a set of PKGBUILDs that execute on the user's
+machine. There is no signature to check, and `makepkg` runs whatever `build()` says.
+**Options.** (a) trust the AUR implicitly because "everyone uses it"; (b) treat it as `Community`
+because it has maintainers and votes; (c) `Untrusted`, with consent and a review.
+**Chosen.** (c).
+**Rationale.** (a) and (b) both make Nexa vouch for code nobody verified. Votes measure popularity,
+not safety, and a compromised maintainer account keeps its votes.
+**Consequences.** `nexa install aur:yay` needs `--allow-untrusted` after a review that names the
+fetched sources, the lines that expect root, and any missing or `SKIP`ed checksum. A root build is
+refused even *with* consent: consent is about trusting a recipe, and no recipe should run as root.
+The build itself is not implemented yet; `docs/sources/status.md` records it as PARTIAL and names
+what is missing (clean chroot, the actual `makepkg` run, handing the result to pacman).
+
+## D-049 - A catalogue's trust is derived from evidence, never from its self-description
+
+**Decision.** `trust_of(repository.json)` returns `Unsigned` whenever `trusted_keyids` is empty, even
+if `kind = "official"`. Only a non-empty key list promotes a repository to `Official` or
+`Community`.
+**Problem.** `kind` is a field the repository's author writes. If it alone decided trust, a community
+catalogue could become official by editing one string, and the trust prompt would become a formality.
+**Options.** (a) trust `kind`; (b) require the user to pin every repository's trust by hand; (c)
+derive it from `kind` *and* the presence of a key, which is the thing that makes the claim checkable.
+**Chosen.** (c).
+**Rationale.** (a) is unsafe. (b) is friction with no security gain: the user cannot verify a
+fingerprint any better than Nexa can read a key list, and making them declare trust for the official
+catalogue teaches them to answer "yes" without reading.
+**Consequences.** `nexa repo add` can show the level before the user accepts, which is informed
+consent rather than a warning after the fact. A repository that lists keys but whose index fails
+verification is still refused by the existing TUF path; this decision only decides the *level*, not
+whether the bytes are authentic. The TUF verification is not yet consulted by the catalogue adapter —
+recorded as PARTIAL in the status document.

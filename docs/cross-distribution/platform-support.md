@@ -13,49 +13,64 @@ its `status` field. Both come from one place in the code, so the table cannot dr
 
 ## The table
 
-| Distribution | Manager | Backend | Status | Evidence |
-| --- | --- | --- | --- | --- |
-| NixOS | Nix | `nix` | **Supported** | NixOS VM test in `nix.yml`; module evaluation cases; `nexa-backend-nix` fake-Nix tests; the CLI's end-to-end suite |
-| Debian 12, Ubuntu 24.04 | apt/dpkg | `apt` | **Supported** | Real container run of `nexa platform`, `nexa backend list|info|doctor` (`.github/workflows/platforms.yml`); real `apt-cache show` / `dpkg-query` parse check; fake-manager argv tests |
-| Fedora 40 | dnf | `dnf` | **Partial** | Real container run of the detection and capability path; fake-manager tests for argv, exit codes and lock handling. No install was performed |
-| Arch Linux | pacman | `pacman` | **Partial** | Same as Fedora |
-| openSUSE Tumbleweed | zypper | `zypper` | **Partial** | Same as Fedora |
-| Alpine 3.20 | apk | `apk` | **Partial** | Same as Fedora |
-| Void Linux | xbps | `xbps` | **Partial** | Same as Fedora |
-| Gentoo | portage | `portage` | **Partial** | Same as Fedora |
-| any (Flatpak installed) | Flatpak | `flatpak` | **Partial** | Fake-Flatpak argv tests, including "never `remote-add`". Not driven against a real Flatpak |
-| any (snapd running) | Snap | `snap` | **Experimental** | Fake-Snap argv tests. Snap's own model and the snapd socket are not exercised on a real machine |
-| any | AppImage | `appimage` | **Partial** | Unit tests for the store, integrity and desktop-entry path. No end-to-end download against a live publisher |
+| Distribution | Manager | Backend | Detection | Native install | Remove | Verify | Upgrade | Real tests | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| NixOS | Nix | `nix` | yes | yes | yes | yes | yes | `nix.yml` VM test; module evaluation; fake-Nix suite; CLI end-to-end | **Supported** |
+| Debian 12 | apt/dpkg | `apt` | yes | yes | yes | yes | yes | `Platforms` → `live debian-12 (apt)`; `apt (plan only, no changes)`; `fake_manager` | **Supported** |
+| Ubuntu 24.04 | apt/dpkg | `apt` | yes | yes | yes | yes | yes | `Platforms` → `live ubuntu-24.04 (apt)` | **Supported** |
+| Fedora 40 | dnf | `dnf` | yes | yes | yes | yes | yes | `Platforms` → `live fedora-40 (dnf)` | **Supported** |
+| Arch Linux | pacman | `pacman` | yes | yes | yes | yes | yes | `Platforms` → `live arch (pacman)` | **Supported** |
+| openSUSE Tumbleweed | zypper | `zypper` | yes | yes | yes | yes | yes | `Platforms` → `live opensuse-tumbleweed (zypper)` | **Supported** |
+| Alpine 3.20 | apk | `apk` | yes | yes | yes | yes | yes | `Platforms` → `live alpine-3.20 (apk)` | **Supported** |
+| Void Linux | xbps | `xbps` | yes | argv only | argv only | argv only | argv only | `Platforms` → `void` (read-only probes); `fake_manager` | **Partial** |
+| Gentoo | portage | `portage` | yes | argv only | argv only | argv only | argv only | `Platforms` → `gentoo-stage3` (read-only probes); `fake_manager` | **Partial** |
+| any (Flatpak installed) | Flatpak | `flatpak` | yes | fake only | fake only | fake only | fake only | Fake-Flatpak argv tests, including "never `remote-add`" | **Partial** |
+| any (snapd running) | Snap | `snap` | yes | fake only | fake only | fake only | fake only | Fake-Snap argv tests; no real snapd | **Experimental** |
+| any | AppImage | `appimage` | yes | unit only | unit only | unit only | — | Store, integrity and desktop-entry tests; no live publisher | **Partial** |
 
 Anything not in this table is **Unsupported** by definition rather than by omission: there is no
 manager Nexa pretends to drive besides the seven above and the three optional integrations.
 
-### Why the container matrix is only "Partial" for five of them
+### What the `live` matrix actually does
 
-The container job (`Platforms` workflow, `detect` matrix) builds a static musl binary and runs it
-*inside* eight real distribution containers. That exercises, on the real machine:
+The `Platforms` workflow has two matrices and the difference between them is the whole point of the
+table above.
 
-- `/etc/os-release` parsing against that distribution's actual file;
-- architecture and libc detection (the binary runs, so the ABI question is answered);
-- manager discovery against the distribution's own `PATH`;
-- the version probe against the distribution's real manager binary;
-- the capability table and `backend doctor` against the real manager.
+**`detect` (every push).** A static musl binary runs *inside* eight real distribution containers and
+runs read-only commands: `nexa platform`, `backend list|info|doctor`. This exercises `/etc/os-release`
+parsing against that distribution's real file, architecture and libc detection, manager discovery
+against the distribution's own `PATH`, the version probe against the real binary, and the capability
+table. It installs nothing.
 
-It deliberately does **not** install or remove anything: `docker run` without root-for-packages, no
-package changes, no repository changes, no lock touched. That is why the status is Partial and not
-Supported — the argv for `dnf install` was asserted by a fake, not executed against dnf. The `apt`
-job is the exception, and only in the read direction: it asserts that `apt-cache show` and
-`dpkg-query` output on the runner parse, which is a parser claim, not an install claim.
+**`live` (manual dispatch only, and it is the only job in this repository that changes a package).**
+Inside `debian:12`, `ubuntu:24.04`, `fedora:40`, `archlinux:latest`, `alpine:3.20` and
+`opensuse/tumbleweed:latest` it runs, against the real manager:
 
-Making the other five Supported needs a job that really installs a package and then undoes it. That
-is planned, not done, and the table says so.
+| Step | Assertion |
+| --- | --- |
+| `pre` | the manager does not have `hello`; `nexa list` does not claim it; `nexa info` routes to that manager |
+| `install` | the dry-run plan names the manager and the manager's own package name and installs nothing; the real install is `confirmed`; `dpkg-query`/`rpm`/`pacman -Q`/`apk info` agrees; `nexa list` reports it; `nexa verify` has no `absent` entry |
+| `upgrade` | `nexa update` refreshes that manager's metadata without changing an installed package; `nexa upgrade` on a package that is already newest is **not** reported as `confirmed` (present → present is not a change) |
+| `remove` | the removal is `confirmed`; the manager no longer has it; the ledger no longer lists it; `nexa verify` is clean |
+| `foreign` | `nexa remove hello` on a package Nexa never installed is refused, and the refusal changes nothing |
+
+It is dispatch-only for a reason that is not about capability: a job that installs a package on every
+push is a change to a redistributable image on every push, and a flaky container registry would then
+break the build for a reason unrelated to the code. It is a real container, a real manager and a real
+package; nothing about it is simulated. `docs/cross-distribution/testing.md` names the run ids.
+
+**Void and Gentoo are Partial, not for want of code**: `ghcr.io/void-linux/void-glibc-full` and
+`gentoo/stage3` are the containers the `detect` matrix uses, and a `live` entry for them needs a
+package that is safe to install and remove in each (`hello` exists in the Void repository; Gentoo
+would build from source, which is a minutes-long compile inside a test). Until that entry exists and
+passes, the status stays Partial — the argv is real and tested, the install is not.
 
 ## Architectures
 
 | Architecture | Status | Note |
 | --- | --- | --- |
 | `x86_64` | tested | Every CI job is `x86_64` |
-| `aarch64` | planned | The detection code models it (`Architecture`, `Userland`), and the matrix would run it under `docker --platform`, but no job does yet |
+| `aarch64` | tested | `Platforms` → `aarch64 (ubuntu-24.04)` and `aarch64 (debian-12)` build and test natively on `ubuntu-24.04-arm`, and run the static ARM binary inside the container: detection, discovery, capabilities, `backend doctor`, and the whole workspace test suite |
 | anything else | unverified | Recognised by `arch.rs` where the name is known; never executed |
 
 There is no universal-binary claim here. A build targets one triple; `platform` prints the triple

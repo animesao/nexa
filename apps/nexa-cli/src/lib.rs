@@ -14,12 +14,13 @@ pub mod config;
 pub mod context;
 pub mod native;
 pub mod output;
+pub mod sources;
 
 use anyhow::{Context as _, Result};
 
 use crate::cli::{
     BackendCommand, Cli, Command, PlatformCommand, ProfileCommand, PublishCommand, RepoCommand,
-    SystemCommand,
+    SourceCommand, SystemCommand,
 };
 use crate::config::{Config, PathsConfig};
 use crate::context::Context;
@@ -272,6 +273,22 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
             ),
             RepoCommand::Remove { id } => commands::repo::remove(&ctx, &id, format),
         },
+        Command::Update { backend } => {
+            // A backend name that Nexa does not know is a refusal, not an empty refresh: the user
+            // asked for one source and got none.
+            let scope = match backend.as_deref() {
+                None => commands::update::Scope::default(),
+                Some(name) => {
+                    let Some(id) = nexa_platform::BackendId::parse(name) else {
+                        anyhow::bail!("`{name}` is not a backend Nexa knows");
+                    };
+                    commands::update::Scope {
+                        backend: Some(id.as_str()),
+                    }
+                }
+            };
+            commands::update::run(&ctx, scope, format).await
+        }
         Command::Sync {
             repositories,
             all,
@@ -437,6 +454,13 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                 commands::backend::doctor(backend.as_deref(), format).await
             }
             Some(BackendCommand::Forget { id }) => commands::backend::forget(&ctx, &id, format),
+        },
+        Command::Source { action } => match action {
+            None | Some(SourceCommand::List) => commands::source::list(ctx.config(), format),
+            Some(SourceCommand::Info { id }) => commands::source::info(ctx.config(), &id, format),
+            Some(SourceCommand::Search { query }) => {
+                commands::source::search(ctx.config(), &query, format).await
+            }
         },
         Command::Deps { package } => commands::deps::run(&ctx, &package, format),
         Command::Profile { action } => match action {

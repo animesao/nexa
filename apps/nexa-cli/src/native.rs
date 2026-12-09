@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result, bail};
 use nexa_backend::{ProgressEvent, ProgressSink, SystemBackend, SystemPackage};
-use nexa_exec::{Outcome, Plan, plan_for, record_failure, record_outcome};
+use nexa_exec::{Outcome, Plan, Reported, plan_for, record_failure, record_outcome};
 use nexa_manifest::{ManifestV2, SourceKindV2};
 use nexa_platform::{BackendId, PlatformReport};
 use nexa_router::{Operation, Override, Request, Route, Router, Strictness};
@@ -476,16 +476,19 @@ async fn apply(
     format: Format,
 ) -> Result<()> {
     let intent = prepare(ctx, report, id, operation, choice, dry_run)?;
-    print_plan(&intent.plan, format)?;
     if let Err(error) = check_privilege(&intent.plan, report) {
-        // The plan exists and is recorded as refused: a user who reads `nexa history` afterwards
-        // must see the attempt and the reason, not a gap.
+        // The plan is printed first in every format, so a refusal is never a bare error with no
+        // plan behind it; it is then recorded as refused, because a user who reads `nexa history`
+        // afterwards must see the attempt and the reason rather than a gap.
+        print_plan(&intent.plan, format)?;
         record_refusal(ctx, &intent.plan, &format!("{error:#}"))?;
         return Err(error);
     }
     let adapter = backend_for_plan(&intent.plan, report, Some(&journal_dir(ctx)))?;
     let outcome = execute_and_record(ctx, &intent.plan, adapter.as_ref()).await?;
-    print_outcome(&outcome, format)?;
+    // One document in JSON: the plan, then the outcome beside it. Two pretty-printed objects on
+    // one stream parse as nothing.
+    print_plan_and_outcome(&intent.plan, &outcome, format)?;
     // A dry run stops where it says it does: `Planned` is what it reports, and it is not a failure
     // to have planned instead of done.
     if outcome.status().is_success() || intent.plan.dry_run {
@@ -495,9 +498,31 @@ async fn apply(
     // and that is not in its listing afterwards is not a success, and returning zero here would
     // let a script believe it.
     bail!(
-        "the backend did not confirm the {}: {}",
+        "the backend did not confirm the {}: {}\n{}",
         operation.as_str(),
-        outcome.summary()
+        outcome.summary(),
+        // The per-step facts, because "not confirmed" alone tells a user nothing they can act on:
+        // what was there before, what the manager said, and what is there now are the three things
+        // that decide it.
+        outcome
+            .steps
+            .iter()
+            .map(|step| {
+                let reported = match &step.reported {
+                    Reported::Changed { packages } => format!("changed {}", packages.join(", ")),
+                    Reported::Unchanged => "no change".to_string(),
+                    Reported::NotRun => "not run".to_string(),
+                    Reported::Failed { why } => format!("failed: {why}"),
+                };
+                format!(
+                    "  {}: {}, the manager reported {reported}; {}",
+                    step.identifier,
+                    step.observed.as_str(),
+                    label(step.status)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     )
 }
 
@@ -533,25 +558,33 @@ pub async fn remove(
         .changes
         .first()
         .map_or_else(|| id.to_string(), |change| change.identifier.clone());
-    let verdict = ownership(ctx, &backend_name, id, &identifier, &listed)?;
+    // No Nexa id here on purpose: ownership is a question about the manager's identifier, and
+    // accepting both spellings is what let the wrong one be passed.
+    let verdict = ownership(ctx, &backend_name, &identifier, &listed)?;
     if !verdict.may_remove_without_asking() && !take_over {
         let why = verdict.refusal().unwrap_or_else(|| {
             format!(
                 "Nexa cannot tell who installed `{identifier}`; pass `--take-over` to remove it"
             )
         });
+        // The plan comes first in every format, so a refusal is never a bare error with no plan
+        // behind it — the same rule the privilege check follows.
+        print_plan(&intent.plan, format)?;
         // Recorded even though nothing ran: the user asked for a removal and history must say it
         // was refused and why.
         record_refusal(ctx, &intent.plan, &why)?;
         bail!("{why}");
     }
-    print_plan(&intent.plan, format)?;
     if let Err(error) = check_privilege(&intent.plan, report) {
+        print_plan(&intent.plan, format)?;
         record_refusal(ctx, &intent.plan, &format!("{error:#}"))?;
         return Err(error);
     }
+    // No plan printed here: `print_plan_and_outcome` prints plan and outcome as one document. An
+    // extra plan above made `nexa remove --json` two JSON objects on one stream, which parses as
+    // nothing — the live apt job found it.
     let outcome = execute_and_record(ctx, &intent.plan, adapter.as_ref()).await?;
-    print_outcome(&outcome, format)?;
+    print_plan_and_outcome(&intent.plan, &outcome, format)?;
     if outcome.status().is_success() || intent.plan.dry_run {
         Ok(())
     } else {
@@ -611,10 +644,37 @@ impl ProgressSink for Progress {
 /// Serialisation failures.
 pub fn print_plan(plan: &Plan, format: Format) -> Result<()> {
     if format.is_json() {
-        return output::json(plan);
+        // `--json` is one document per command, not one per stage. An install used to print a plan
+        // *and* an outcome as two pretty-printed objects on one stream: readable top to bottom,
+        // unparseable for everything else. A refused plan still has to be complete, so this path
+        // is kept for callers that have no outcome to add.
+        return output::json(&serde_json::json!({ "plan": plan }));
     }
     output::line(plan.explain().trim_end());
     Ok(())
+}
+
+/// Print a plan and the outcome it led to.
+///
+/// In JSON this is a single object with a `plan` key and an `outcome` key; in text it is the plan
+/// followed by the step table, which is what a human wants. The document carries
+/// `status` at the top level so a script does not have to read the outcome's own fields to know
+/// whether the command succeeded.
+///
+/// # Errors
+/// Serialisation failures.
+pub fn print_plan_and_outcome(plan: &Plan, outcome: &Outcome, format: Format) -> Result<()> {
+    if format.is_json() {
+        return output::json(&serde_json::json!({
+            // The same word `label` prints and the ledger records, so a script and a human read
+            // the same vocabulary.
+            "status": label(outcome.status()),
+            "plan": plan,
+            "outcome": outcome,
+        }));
+    }
+    output::line(plan.explain().trim_end());
+    print_outcome(outcome, format)
 }
 
 /// One phrase for a step's conclusion.
@@ -655,26 +715,25 @@ pub fn print_outcome(outcome: &Outcome, format: Format) -> Result<()> {
 
 /// The ownership verdict for one package, from the ledger and the backend's listing.
 ///
-/// The records are read for this `(backend, package)` pair only, so a verdict for `apt` can never
-/// be influenced by a row written for `flatpak`.
+/// Both sides of the comparison are in the manager's vocabulary: the ledger stores the identifier
+/// it was installed under (migration 7) and the listing holds the manager's own names. Passing the
+/// Nexa id here instead made a package Nexa had just installed look like somebody else's — the
+/// live apt job found that too, as a refusal to remove.
 ///
 /// # Errors
 /// State failures.
 pub fn ownership(
     ctx: &Context,
     backend: &str,
-    package: &str,
     identifier: &str,
     listing: &[String],
 ) -> Result<Ownership> {
-    // The ledger is keyed by the package id the user typed; the listing by the identifier the
-    // manager uses. `classify_one` takes the listing's answer as a boolean for that reason — a
-    // comparison between the two vocabularies would be a comparison of spellings.
-    let records = ctx.state().install_records_for(backend, package)?;
+    let records = ctx.state().install_records_for(backend, identifier)?;
+    let removals = ctx.state().removals()?;
     let listed = listing.iter().any(|entry| {
         nexa_exec::matches_identifier(&SystemPackage::named(entry.clone()), identifier)
     });
     Ok(nexa_state::classify_one(
-        backend, identifier, listed, &records,
+        backend, identifier, listed, &records, &removals,
     ))
 }

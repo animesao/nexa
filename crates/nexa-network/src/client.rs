@@ -108,12 +108,16 @@ impl HttpFetcher {
         &self,
         url: &Url,
         conditional: Option<&Conditional>,
+        extra: &[(&str, String)],
     ) -> Result<FetchResponse, NetworkError> {
         let started = Instant::now();
         let mut request = self
             .client
             .get(url.as_str())
             .header("accept-encoding", "gzip");
+        for (name, value) in extra {
+            request = request.header(*name, value.as_str());
+        }
         if let Some(cond) = conditional {
             if let Some(etag) = &cond.etag {
                 request = request.header("if-none-match", etag.as_str());
@@ -186,11 +190,31 @@ impl Fetcher for HttpFetcher {
         url: &Url,
         conditional: Option<&Conditional>,
     ) -> Result<FetchResponse, NetworkError> {
+        self.fetch(url, conditional, &[]).await
+    }
+
+    async fn get_with_headers(
+        &self,
+        url: &Url,
+        conditional: Option<&Conditional>,
+        headers: &[(&str, String)],
+    ) -> Result<FetchResponse, NetworkError> {
+        self.fetch(url, conditional, headers).await
+    }
+}
+
+impl HttpFetcher {
+    async fn fetch(
+        &self,
+        url: &Url,
+        conditional: Option<&Conditional>,
+        extra: &[(&str, String)],
+    ) -> Result<FetchResponse, NetworkError> {
         self.check_url(url)?;
         let mut delay = self.policy.backoff;
         let mut last_error = None;
         for attempt in 0..=self.policy.retries {
-            match self.attempt(url, conditional).await {
+            match self.attempt(url, conditional, extra).await {
                 Ok(response) => return Ok(response),
                 Err(err) if err.is_retryable() && attempt < self.policy.retries => {
                     warn!(url = %url, attempt, error = %err, "retrying fetch");

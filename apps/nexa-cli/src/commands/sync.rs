@@ -163,6 +163,46 @@ pub async fn run(ctx: &Context, selection: &Selection<'_>, format: Format) -> Re
     Ok(())
 }
 
+/// Refresh one registered repository, recording its trust state.
+///
+/// This is the same work `nexa sync <id>` does, factored out so `nexa update` reaches the one
+/// implementation rather than a second copy of it: a refresh path that drifted from the sync path
+/// would be a second definition of what "verified metadata" means.
+///
+/// # Errors
+/// The repository is not registered, is disabled, or the sync failed. Nothing is written on
+/// failure, so the previous verified copy stays usable.
+pub async fn refresh_one(ctx: &Context, id: &str) -> Result<()> {
+    let record = ctx
+        .state()
+        .repositories()?
+        .into_iter()
+        .find(|record| record.id == id)
+        .ok_or_else(|| anyhow::anyhow!("repository `{id}` is not registered"))?;
+    if !record.enabled {
+        bail!("repository `{id}` is disabled");
+    }
+    let request = SyncRequest {
+        repository: record.clone(),
+        refresh: false,
+        pinned_fingerprints: record.root_fingerprints.clone(),
+        trust_on_first_use: record.trust_on_first_use,
+        max_body_bytes: 256 * 1024 * 1024,
+        store: Store::new(ctx.paths().cache_dir.clone()),
+    };
+    let (outcomes, failure) = sync_all(&[request]).await;
+    for outcome in &outcomes {
+        // Same order as `run`: the trust record follows the copy, never precedes it.
+        ctx.state()
+            .set_repository_trust(&outcome.id, &outcome.trust, outcome.synced_at)
+            .with_context(|| format!("cannot record trust state for `{}`", outcome.id))?;
+    }
+    match failure {
+        Some(error) => Err(anyhow::Error::msg(format!("{error:#}"))),
+        None => Ok(()),
+    }
+}
+
 fn print_row(_format: Format, row: &Row, outcome: &SyncOutcome) {
     if outcome.up_to_date {
         output::line(format!(

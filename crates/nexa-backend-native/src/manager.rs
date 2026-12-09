@@ -63,9 +63,29 @@ pub struct ManagerSpec {
     /// Refresh metadata.
     pub refresh: Command,
     /// Flags that turn a change into a plan, or `None` when the manager cannot plan.
+    ///
+    /// Each of the six here is a genuine simulation, checked once so the capability is not a guess:
+    /// `apt-get -s`, `dnf --downloadonly`, `pacman --print` (for `-S`/`-R` it prints the targets and
+    /// exits), `zypper --dry-run`, `apk --simulate`, `emerge --pretend`. xbps has none that Nexa
+    /// trusts, and xbps does not claim `dry_run` (D-046).
     pub dry_run: Option<&'static [&'static str]>,
     /// Lock files that mean "another operation is running". Read, never touched.
+    ///
+    /// Only list a lock whose *presence* means contention. Debian's `/var/lib/dpkg/lock` and
+    /// `/var/lib/dpkg/lock-frontend` are the opposite — dpkg creates them on first use and keeps
+    /// them, so an idle machine has both — and listing them made Nexa refuse every apt command as
+    /// "busy". apt has no entry here; its own stderr is the authority instead
+    /// ([`Self::lock_in_stderr`]), which is why every manager gets its stderr checked now.
     pub locks: &'static [&'static str],
+    /// Whether a lock is reported through the manager's own error output.
+    ///
+    /// When a manager keeps its lock files for its whole life, "the file exists" cannot answer
+    /// "is somebody running", and a non-blocking `flock` probe is only available from Rust 1.89
+    /// while the workspace's MSRV is 1.85. The manager knows: it prints "Could not get lock",
+    /// "another app is currently holding the yum lock", and so on, and Nexa already looks for
+    /// those phrases in [`crate::engine::is_lock_contention`]. So the refusal happens *after* the
+    /// attempt, from a message the manager wrote, rather than before it from a guess.
+    pub lock_in_stderr: bool,
     /// The output dialect of [`Self::list_installed`].
     pub listing: Listing,
 }
@@ -78,13 +98,26 @@ impl ManagerSpec {
     /// install it cannot perform.
     #[must_use]
     pub fn capabilities_for(&self, privileged: bool) -> Capabilities {
-        let mut caps = Capabilities::from_iter_caps([
-            Capability::PackageSearch,
-            Capability::PackageInfo,
-            Capability::PackageVerification,
-            Capability::TransactionHistory,
-            Capability::OfflineOperations,
-        ]);
+        // Everything here is backed by a method that runs a spec command: `search`, `info`,
+        // `verify`, and `run(refresh)` — reachable from the CLI through `nexa update`.
+        //
+        // Two capabilities were listed here without a caller and are gone:
+        //
+        // * `transaction_history` — no `SystemBackend` method reads a manager's history, so nothing
+        //   could reach it (the same reasoning that removed `rollback`, D-043).
+        // * `offline_operations` — every command in this crate either needs the network or needs
+        //   nothing, and none of them is offline-specific. A package that is already downloaded is
+        //   installed by `install` with the same argv as any other, so "offline operations" was a
+        //   property of the manager's cache, not of anything Nexa does differently.
+        // * `package_verification` — `verify` treated any exit status a manager was willing to
+        //   give as "verified": dpkg treats an unreadable file as a warning, rpm and pacman treat
+        //   their own complaint as a non-zero exit. Nexa reported "verified" from that, which is
+        //   the one answer a verification must never invent. It returns with a parser that
+        //   understands each manager's report (D-046).
+        //
+        // Both return when a method exists to reach them. See D-046.
+        let mut caps =
+            Capabilities::from_iter_caps([Capability::PackageSearch, Capability::PackageInfo]);
         if self.dry_run.is_some() {
             caps = caps.with(Capability::DryRun);
         }
@@ -157,7 +190,11 @@ specs! {
         verify: Command { program: "dpkg", args: &["--verify"] },
         refresh: Command { program: "apt-get", args: &["update"] },
         dry_run: Some(&["--simulate", "--quiet", "--no-download"]),
-        locks: &["/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock"],
+        // Deliberately empty: dpkg leaves both of its lock files on an idle machine. Contention
+        // arrives as "Could not get lock /var/lib/dpkg/lock-frontend" on stderr, which
+        // `is_lock_contention` recognises, and that is a fact rather than an inference.
+        locks: &[],
+        lock_in_stderr: true,
         listing: Listing::TabSeparated,
     };
 
@@ -184,6 +221,7 @@ specs! {
         refresh: Command { program: "dnf", args: &["makecache"] },
         dry_run: Some(&["--downloadonly"]),
         locks: &["/var/lib/rpm/.rpm.lock", "/var/lib/dnf/rpmdb_lock.pid"],
+        lock_in_stderr: false,
         listing: Listing::TabSeparated,
     };
 
@@ -205,6 +243,7 @@ specs! {
         refresh: Command { program: "pacman", args: &["-Sy"] },
         dry_run: Some(&["--print"]),
         locks: &["/var/lib/pacman/db.lck"],
+        lock_in_stderr: false,
         listing: Listing::Delimited(' '),
     };
 
@@ -228,6 +267,7 @@ specs! {
         refresh: Command { program: "zypper", args: &["--non-interactive", "refresh"] },
         dry_run: Some(&["--dry-run"]),
         locks: &["/var/run/zypp.pid"],
+        lock_in_stderr: false,
         listing: Listing::Delimited('|'),
     };
 
@@ -248,6 +288,7 @@ specs! {
         refresh: Command { program: "apk", args: &["update"] },
         dry_run: Some(&["--simulate"]),
         locks: &["/lib/apk/db/lock"],
+        lock_in_stderr: false,
         listing: Listing::SpaceSeparated,
     };
 
@@ -270,6 +311,7 @@ specs! {
         // xbps has no simulation flag Nexa trusts; saying so is better than improvising.
         dry_run: None,
         locks: &["/var/db/xbps/.xbps_install_plist.lock"],
+        lock_in_stderr: false,
         listing: Listing::SpaceSeparated,
     };
 
@@ -293,6 +335,7 @@ specs! {
         refresh: Command { program: "emerge", args: &["--sync"] },
         dry_run: Some(&["--pretend"]),
         locks: &["/var/lib/portage/.emerge.lock"],
+        lock_in_stderr: false,
         listing: Listing::SpaceSeparated,
     };
 }
@@ -302,6 +345,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
+    use nexa_backend::Capability;
 
     #[test]
     fn every_native_backend_has_exactly_one_spec() {
@@ -427,6 +471,42 @@ mod tests {
     }
 
     #[test]
+    fn every_claimed_capability_is_reachable_from_a_system_backend_method() {
+        // This is D-046 as a test: whatever a manager claims must be something `SystemBackend`
+        // can actually ask it for. `Capability::method` is the table; this asserts the claim sets
+        // never step outside it.
+        for spec in ALL {
+            for capability in spec.capabilities_for(true).iter() {
+                assert!(
+                    capability.method().is_some(),
+                    "{} claims {}, which no SystemBackend method performs",
+                    spec.id.as_str(),
+                    capability.as_str()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_native_manager_claims_verification_it_cannot_report() {
+        // `verify` asked the manager and called any zero exit "verified", including dpkg's warning
+        // about a file it could not read. Withholding the capability is the honest state until a
+        // parser understands the report (D-046).
+        for spec in ALL {
+            assert!(
+                !spec
+                    .capabilities_for(true)
+                    .has(Capability::PackageVerification),
+                "{} still claims package_verification",
+                spec.id.as_str()
+            );
+        }
+        // The command itself stays in the spec: it is the argv a future parser will run, and
+        // removing it would delete working code.
+        assert_eq!(APT.verify.program, "dpkg");
+    }
+
+    #[test]
     fn dry_run_is_promised_only_where_a_flag_exists() {
         let with_dry_run: Vec<&str> = ALL
             .iter()
@@ -467,8 +547,19 @@ mod tests {
     }
 
     #[test]
-    fn every_manager_declares_its_lock_files() {
-        for spec in ALL {
+    fn lock_files_are_absolute_and_only_listed_when_presence_means_contention() {
+        // apt declares none, deliberately: dpkg keeps both of its lock files on an idle machine,
+        // so presence answers nothing and the manager's own stderr is the authority instead. Every
+        // other manager creates its lock while it runs.
+        // Read through the lookup a caller uses, so the assertions are about the spec the engine
+        // resolves rather than about a constant clippy can fold away.
+        let apt = spec_for(BackendId::Apt).expect("apt has a spec");
+        assert!(
+            apt.locks.is_empty(),
+            "apt must not declare presence-based locks"
+        );
+        assert!(apt.lock_in_stderr, "apt must report contention on stderr");
+        for spec in ALL.iter().filter(|spec| spec.id != BackendId::Apt) {
             assert!(!spec.locks.is_empty(), "{}: no lock files", spec.id);
             for lock in spec.locks {
                 assert!(
@@ -477,6 +568,38 @@ mod tests {
                     spec.id
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_metadata_refresh_never_mentions_a_package_or_changes_one() {
+        // `nexa update` reaches exactly this command and nothing else (D-044). If a refresh spec
+        // ever grew an install-ish argument, `update` would silently start changing packages.
+        for spec in ALL {
+            assert!(
+                spec.capabilities_for(true)
+                    .has(Capability::RepositoryManagement),
+                "{}: no metadata refresh",
+                spec.id
+            );
+            for arg in spec.refresh.args {
+                assert!(
+                    !arg.starts_with('-') || arg.len() > 1,
+                    "{}: `{arg}` is not an argument",
+                    spec.id
+                );
+                assert!(
+                    !["install", "remove", "upgrade", "-Syu", "-Su"].contains(arg),
+                    "{}: a refresh must not change a package (`{arg}`)",
+                    spec.id
+                );
+            }
+            // No refresh command takes a package name: everything it does is metadata-wide.
+            assert!(
+                spec.refresh.args.iter().all(|arg| !arg.is_empty()),
+                "{}: an empty argument in a refresh command",
+                spec.id
+            );
         }
     }
 

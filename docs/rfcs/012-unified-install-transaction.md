@@ -1050,13 +1050,38 @@ checking each against the source. That is why this is a mapping and not a list.
 No InstallPlan, no plan digest, no consent binding, no installer, no journal migration, no download
 pipeline, no CLI install flag, and no capability behaviour was added by Stage B.
 
-### 21.7 Verification run
+### 21.7 A finding from writing the tests: github cannot be searched
 
-The checks are run on CI, not locally: this environment has no Rust toolchain, so `cargo` is not
-available here and the CI run is the only compiler. §21.8 records the run for the commit that
-contains these decisions.
+Not a defect introduced by this stage, and not fixed by it, but worth recording because the tests
+walked into it twice.
 
-### 21.8 CI run for this section
+`nexa-source-github` claims `detect`, `info`, `resolve`, `download` — and **not** `search`, which is
+honest: a GitHub release is found by naming a repository, not by searching. But `nexa resolve` only
+asks sources that claim `search`, and it skips the rest **without a failure row**:
 
-See the accompanying Stage B finalization report for the run id, the per-job conclusions and the
-per-step results. A local `cargo check` was **not** performed and is not claimed.
+```rust
+if !adapter.supports(SourceCapability::Search) { continue; }
+```
+
+So `nexa resolve foo --source github` returns an empty result and an empty `failed_sources` — which
+is the one thing this command is documented not to do. "Nothing was asked" and "nothing matched"
+look identical. The capability contract is correct; the CLI's silence is not.
+
+This belongs to the install/search path, which Stage B is forbidden to touch, so it is recorded for
+Stage C rather than fixed. Narrowing a resolve to a single source that cannot search should say so.
+
+### 21.8 Verification run
+
+`cargo` is **not** available in the environment these changes were made in, so nothing was compiled
+locally and no local result is claimed. The checks ran on CI, which is the only compiler available:
+run `48244592783` on branch `arena/dbef1378-nexa`.
+
+| Job | Result | Steps |
+|---|---|---|
+| `rustfmt` | success | `cargo fmt --all -- --check` |
+| `check-test-clippy` | success | `cargo check`, `cargo test`, `cargo clippy -D warnings`, `cargo test --doc`, `cargo build --release` |
+| `msrv (1.85)` | success | `cargo check` on 1.85.0 |
+| `aarch64 (build and test)` | success | `cargo test`, `cargo clippy` on aarch64 |
+
+`cargo doc --workspace --no-deps` is not a separate CI step; doc comments are compiled by
+`cargo test --doc`, which passed.

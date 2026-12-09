@@ -282,12 +282,11 @@ impl Compatibility {
         // so the result is `NeedsValidation` where a requirement exists and `Unknown` where none
         // does. `evaluate` is what compares against a real machine.
         let checks = stated.checks(&MachineContext::undetected());
-        let unmodelled = stated.unmodelled.clone();
-        let verdict = overall(&checks, &unmodelled);
+        let verdict = overall(&checks, &stated.unmodelled);
         Self {
             verdict,
             checks,
-            unmodelled,
+            unmodelled: stated.unmodelled,
         }
     }
 

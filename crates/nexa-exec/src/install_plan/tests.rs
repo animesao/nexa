@@ -133,8 +133,7 @@ fn a_builds_installable_plan_with_all_fields_preserved() {
 #[test]
 fn a_rejects_unknown_compatibility_verdict() {
     let mut input = minimal_input();
-    input.candidate.compatibility.verdict = Verdict::Unknown;
-    input.compatibility.verdict = Verdict::Unknown;
+    input.compatibility.checks = Vec::new();
     let result = InstallPlanBuilder::from(input).build();
     assert!(matches!(result, Err(PlanError::NotInstallable { .. })));
 }
@@ -142,8 +141,11 @@ fn a_rejects_unknown_compatibility_verdict() {
 #[test]
 fn a_rejects_incompatible_verdict() {
     let mut input = minimal_input();
-    input.candidate.compatibility.verdict = Verdict::Incompatible;
-    input.compatibility.verdict = Verdict::Incompatible;
+    input.compatibility.checks = vec![Check::violated(
+        CompatibilityField::Architecture,
+        "x86_64",
+        Some("aarch64".to_string()),
+    )];
     let result = InstallPlanBuilder::from(input).build();
     assert!(matches!(result, Err(PlanError::NotInstallable { .. })));
 }
@@ -271,15 +273,15 @@ fn b_re_serialisation_does_not_change_the_digest() {
 #[test]
 fn b_unordered_collections_are_deterministic() {
     // The same unmodelled constraints in different orders must produce the same digest.
+    // Unmodelled is only set on the candidate's compatibility; `from_resolver` evaluates the
+    // top-level compatibility, so empty unmodelled there keeps the plan installable.
     let mut first = minimal_input();
     first.candidate.compatibility.unmodelled =
         vec!["z-constraint".to_string(), "a-constraint".to_string()];
-    first.compatibility.unmodelled = first.candidate.compatibility.unmodelled.clone();
 
     let mut second = minimal_input();
     second.candidate.compatibility.unmodelled =
         vec!["a-constraint".to_string(), "z-constraint".to_string()];
-    second.compatibility.unmodelled = second.candidate.compatibility.unmodelled.clone();
 
     let p_first = build_plan(first);
     let p_second = build_plan(second);
@@ -376,7 +378,7 @@ fn c_source_kind_changes_digest_affects_action() {
 fn c_provenance_fingerprint_changes_digest_origin_field() {
     let base = digest_of(&build_plan(minimal_input()));
     let mut input = minimal_input();
-    input.candidate.provenance.source_package_id = "other/repo".to_string();
+    input.candidate.provenance.source_id = "other-source".to_string();
     let changed = digest_of(&build_plan(input));
     assert_ne!(base, changed);
     // Reason: the fingerprint identifies the exact source/origin.
@@ -403,9 +405,6 @@ fn c_compatibility_verdict_changes_digest_action_gate() {
 #[test]
 fn c_trust_level_changes_digest_consent_gate() {
     let base = digest_of(&build_plan(minimal_input()));
-    let mut input = minimal_input();
-    input.candidate.provenance.trust = TrustLevel::Unsigned;
-    let _changed = digest_of(&build_plan(input));
     // Unsigned fails the trust floor so building errors; test the encoding directly instead.
     let mut plan = build_plan(minimal_input());
     plan.trust_level = TrustLevel::Unsigned;
@@ -632,9 +631,9 @@ fn e_no_auto_execution_after_deserialization() {
     // plan and no side effect from deserializing.
     let plan = build_plan(minimal_input());
     let serialised = SerialisedPlan::from_plan(&plan);
-    let _restored: InstallPlanV1 = serde_json::from_slice(&serialised.to_bytes()).unwrap();
+    let _restored: SerialisedPlan = serde_json::from_slice(&serialised.to_bytes()).unwrap();
     // If we got here, nothing ran — the test's success is the absence of any execution.
-    let _ = plan.plan_version;
+    let _ = _restored.plan.plan_version;
 }
 
 // -----------------------------------------------------------------------------

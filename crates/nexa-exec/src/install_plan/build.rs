@@ -212,8 +212,7 @@ mod tests {
     #[test]
     fn unknown_compatibility_is_rejected() {
         let mut input = minimal_input();
-        input.candidate.compatibility.verdict = Verdict::Unknown;
-        input.compatibility.verdict = Verdict::Unknown;
+        input.compatibility.checks = Vec::new();
         let builder = InstallPlanBuilder::from(input);
         assert!(matches!(
             builder.build(),

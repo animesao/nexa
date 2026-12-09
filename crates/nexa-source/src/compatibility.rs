@@ -388,9 +388,7 @@ fn overall(checks: &[Check], unmodelled: &[String]) -> Verdict {
     if !unmodelled.is_empty() || checks.iter().any(|c| c.result == Verdict::NeedsValidation) {
         return Verdict::NeedsValidation;
     }
-    let confirmed = checks
-        .iter()
-        .any(|c| c.result == Verdict::Compatible);
+    let confirmed = checks.iter().any(|c| c.result == Verdict::Compatible);
     if confirmed {
         Verdict::Compatible
     } else {
@@ -754,7 +752,11 @@ mod tests {
         // The rule that makes manager-driven candidates work at all: a Nix or AUR candidate states
         // `architecture: any` and no libc, and must still come out compatible.
         let checks = vec![
-            Check::satisfied(CompatibilityField::Architecture, "any", Some("x86_64".into())),
+            Check::satisfied(
+                CompatibilityField::Architecture,
+                "any",
+                Some("x86_64".into()),
+            ),
             Check::unstated(CompatibilityField::Libc, Some("glibc".into())),
             Check::unstated(CompatibilityField::OperatingSystem, Some("linux".into())),
         ];
@@ -769,11 +771,17 @@ mod tests {
             Verdict::Unknown
         );
         assert_eq!(
-            overall(&[Check::violated(CompatibilityField::Libc, "musl", None)], &[]),
+            overall(
+                &[Check::violated(CompatibilityField::Libc, "musl", None)],
+                &[]
+            ),
             Verdict::Incompatible
         );
         assert_eq!(
-            overall(&[Check::unverifiable(CompatibilityField::Libc, "musl", None)], &[]),
+            overall(
+                &[Check::unverifiable(CompatibilityField::Libc, "musl", None)],
+                &[]
+            ),
             Verdict::NeedsValidation
         );
     }

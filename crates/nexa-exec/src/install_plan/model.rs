@@ -92,13 +92,13 @@ impl DigestAlgorithm {
     /// The algorithm this implementation uses, and the only one that validates.
     #[must_use]
     pub fn current() -> Self {
-        DigestAlgorithm::Sha256
+        Self::Sha256
     }
 
     /// Whether this build can compute and verify digests with this algorithm.
     #[must_use]
     pub fn is_supported(self) -> bool {
-        matches!(self, DigestAlgorithm::Sha256)
+        matches!(self, Self::Sha256)
     }
 
     /// Parse an algorithm from its string form, returning `None` for algorithms this build does
@@ -139,7 +139,7 @@ impl PlanAction {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            PlanAction::Install => "install",
+            Self::Install => "install",
         }
     }
 }
@@ -150,9 +150,10 @@ impl std::fmt::Display for PlanAction {
     }
 }
 
-/// The expected artifact, when the package is an artifact the backend fetches rather than a
-/// package a manager installs. `None` means the source installs through a manager instead, so
-/// there is no artifact digest to verify — that is a real answer, not a missing one.
+/// The expected artifact, when the package is an artifact rather than a manager install.
+///
+/// `None` means the source installs through a manager instead, so there is no artifact digest
+/// to verify — that is a real answer, not a missing one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanArtifact {
     /// The container format.
@@ -168,9 +169,10 @@ pub struct PlanArtifact {
     pub size: Option<u64>,
 }
 
-/// The trust basis on which this plan was built: where the trust came from and how it compared
-/// against the policy floor. All of these are derived data — nothing here is consent given, and
-/// nothing here can be flipped to make an untrusted plan look trusted.
+/// The trust basis on which this plan was built.
+///
+/// Derived data — nothing here is consent given, and nothing here can be flipped to make an
+/// untrusted plan look trusted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanTrustBasis {
     /// Where the metadata establishing this trust level came from.
@@ -182,9 +184,11 @@ pub struct PlanTrustBasis {
     pub consent_required: bool,
 }
 
-/// A snapshot of the compatibility evaluation that produced this plan's verdict. Stored as a
-/// summary rather than the full [`nexa_source::Compatibility`] so the canonical encoding stays in
-/// this module's control, while keeping everything a user needs to understand *why*.
+/// A snapshot of the compatibility evaluation that produced this plan's verdict.
+///
+/// Stored as a summary rather than the full [`nexa_source::Compatibility`] so the canonical
+/// encoding stays in this module's control, while keeping everything a user needs to understand
+/// *why*.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanCompatibility {
     /// The overall verdict.
@@ -411,7 +415,7 @@ impl InstallPlanV1 {
 
         let unmet_fields: Vec<CompatibilityField> =
             verdict.unmet().iter().map(|check| check.field).collect();
-        let unmodelled: Vec<String> = verdict.unmodelled.iter().map(|s| s.clone()).collect();
+        let unmodelled: Vec<String> = verdict.unmodelled.iter().cloned().collect();
 
         let artifact = match &candidate.artifact {
             Some(a) => {

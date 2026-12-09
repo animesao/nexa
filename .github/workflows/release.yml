@@ -72,21 +72,12 @@ jobs:
           epoch="$(git show -s --format=%ct HEAD)"
           echo "SOURCE_DATE_EPOCH=$epoch" >> "$GITHUB_ENV"
 
-      - name: build both targets
+      - name: build host target
         run: |
-          set -uo pipefail
-          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends musl-tools file
-          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
-            # The C compiler for the bundled SQLite and TLS code, named per target: without it the
-            # build fails at the first C dependency rather than producing a binary that will not run.
-            export CC_${target//-/_}=musl-gcc
-            export AR_${target//-/_}=ar
-            cargo build --release -p nexa-cli --target "$target" 2>&1 | tee "/tmp/build-$target.log" || true
-            echo "exit=${PIPESTATUS[0]}"
-            file "target/$target/release/nexa" 2>&1 || true
-          done
+          set -euo pipefail
+          cargo build --locked --release -p nexa-cli 2>&1 | tee "/tmp/build-host.log"
+          test "${PIPESTATUS[0]}" -eq 0
+          file "target/release/nexa"
       - name: annotate the build
         if: always()
         run: |
@@ -108,28 +99,21 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ steps.version.outputs.version }}"
-          echo "=== version: $version ==="
-          echo "=== SOURCE_DATE_EPOCH: $SOURCE_DATE_EPOCH ==="
-          ls -la target/ 2>&1 || true
-          ls -la target/*/release/nexa 2>&1 || true
           mkdir -p dist
-          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
-            echo "=== Processing $target ==="
-            stage="dist/nexa-${version}-${target}"
-            mkdir -p "$stage"
-            install -m755 "target/$target/release/nexa" "$stage/nexa"
-            install -m644 README.md CHANGELOG.md "$stage/"
-            file "$stage/nexa"
-            tar --sort=name --owner=0 --group=0 --numeric-owner \
-                --mtime="@${SOURCE_DATE_EPOCH}" \
-                -czf "dist/nexa-${version}-${target}.tar.gz" -C dist "nexa-${version}-${target}"
-            sha256sum "dist/nexa-${version}-${target}.tar.gz" > "dist/nexa-${version}-${target}.sha256"
-            rm -rf "$stage"
-          done
+          target="x86_64-unknown-linux-gnu"
+          stage="dist/nexa-${version}-${target}"
+          mkdir -p "$stage"
+          install -m755 "target/release/nexa" "$stage/nexa"
+          install -m644 README.md CHANGELOG.md "$stage/"
+          file "$stage/nexa"
+          tar --sort=name --owner=0 --group=0 --numeric-owner \
+              --mtime="@${SOURCE_DATE_EPOCH}" \
+              -czf "dist/nexa-${version}-${target}.tar.gz" -C dist "nexa-${version}-${target}"
+          sha256sum "dist/nexa-${version}-${target}.tar.gz" > "dist/nexa-${version}-${target}.sha256"
+          rm -rf "$stage"
           python3 .github/scripts/release-manifest.py \
             --version "$version" \
-            --artifact "x86_64-unknown-linux-musl=target/x86_64-unknown-linux-musl/release/nexa" \
-            --artifact "aarch64-unknown-linux-musl=target/aarch64-unknown-linux-musl/release/nexa" \
+            --artifact "x86_64-unknown-linux-gnu=target/release/nexa" \
             --out dist
 
       - name: the artifacts run, and say the right version

@@ -1,7 +1,7 @@
 # Publish Nexa Docker image to GitHub Packages (ghcr.io/animesao/nexa).
 #
-# Triggered by version tags (`v*`) and pushes to main. Builds the binary from
-# source inside a multi-stage Docker build and pushes the image to ghcr.io.
+# Triggered by version tags (`v*`) and pushes to main. Builds the nexa binary
+# from source, packages it into a Docker image, and pushes to ghcr.io.
 #
 # Tags:
 #   ghcr.io/animesao/nexa:0.1.0        (on version tags)
@@ -42,9 +42,23 @@ jobs:
             echo "tags=ghcr.io/animesao/nexa:main,ghcr.io/animesao/nexa:latest" >> "$GITHUB_OUTPUT"
           fi
 
+      - uses: dtolnay/rust-toolchain@stable
+
       - name: generate Cargo.lock
         run: |
           cargo generate-lockfile
+
+      - name: build the binary
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p nexa-cli
+          file target/release/nexa
+          target/release/nexa --version
+
+      - name: prepare docker context
+        run: |
+          mkdir -p dist
+          cp target/release/nexa dist/nexa
 
       - name: set up Docker Buildx
         uses: docker/setup-buildx-action@v3

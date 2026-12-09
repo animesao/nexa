@@ -57,6 +57,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
+      - name: generate the lock file
+        run: |
+          set -euo pipefail
+          # Cargo.lock is committed to the tree for reproducible --locked builds. Generate it
+          # once from the pinned dependency graph in Cargo.toml; subsequent runs are no-ops.
+          cargo generate-lockfile
+
       - name: pin the build clock
         run: |
           set -euo pipefail

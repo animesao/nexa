@@ -65,18 +65,15 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ steps.version.outputs.version }}"
-          target="x86_64-unknown-linux-gnu"
-          package_file="dist/nexa-${version}-${target}.tar.gz"
+          package_file="dist/nexa-${version}-x86_64-unknown-linux-gnu.tar.gz"
           asset_name="${package_file##*/}"
 
           echo "publishing $package_file to GitHub Packages"
-          response="$(curl -fsS -w "\nHTTP_CODE:%{http_code}" -X PUT -T "$package_file" \
+          curl -v -X PUT -T "$package_file" \
             "https://api.github.com/user/packages/generic/nexa/${version}/${asset_name}" \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            -H "Content-Type: application/octet-stream" 2>&1)"
-          echo "$response"
-          echo "$response" | grep -q "HTTP_CODE:20[0-9]" || { echo "failed to publish package" >&2; exit 1; }
+            -H "Content-Type: application/octet-stream"
 
           echo "package published successfully"

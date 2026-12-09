@@ -22,8 +22,6 @@
 //! SHA-256 is used because [`nexa_security`] already depends on `sha2`; no new cryptographic
 //! dependency is introduced.
 
-use std::fmt::Write as _;
-
 use nexa_security::hash::Digest as SecurityDigest;
 use serde::de::Error as _;
 use serde::{Deserialize, Serialize, Serializer};

@@ -43,8 +43,6 @@
 //! canonical bytes ([`crate::install_plan::digest`]), never over this struct's `Debug` or over
 //! pretty-printed JSON.
 
-use std::fmt::Write as _;
-
 use serde::{Deserialize, Serialize};
 
 use crate::install_plan::canonical::Value;
@@ -285,7 +283,7 @@ impl InstallPlanV1 {
                     ),
                     (
                         "unmet_fields",
-                        Value::sorted_list(
+                        canonical::sorted_list(
                             self.compatibility
                                 .unmet_fields
                                 .iter()
@@ -294,7 +292,7 @@ impl InstallPlanV1 {
                     ),
                     (
                         "unmodelled",
-                        Value::sorted_list(
+                        canonical::sorted_list(
                             self.compatibility
                                 .unmodelled
                                 .iter()
@@ -400,7 +398,7 @@ impl InstallPlanV1 {
         }
 
         let trust_level = candidate.provenance.trust;
-        let trust_floor = policy.trust_floor();
+        let trust_floor = Policy::trust_floor();
         let trust_floor_met = trust_level >= trust_floor;
         if !trust_floor_met {
             return Err(crate::install_plan::integrity::PlanError::BelowTrustFloor {
@@ -425,7 +423,7 @@ impl InstallPlanV1 {
                 };
                 Some(PlanArtifact {
                     format: a.format,
-                    digest_algorithm: DigestAlgorithm::Sha256.as_str().to_string(),
+                    digest_algorithm: "sha256".to_string(),
                     digest: digest.clone(),
                     size: a.size,
                 })

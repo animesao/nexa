@@ -52,12 +52,11 @@ fn minimal_input() -> PlanInput {
             },
             compatibility: Compatibility {
                 verdict: Verdict::Compatible,
-                checks: vec![Check {
-                    field: CompatibilityField::Source,
-                    id: "source".to_string(),
-                    satisfied: true,
-                    detail: None,
-                }],
+                checks: vec![Check::satisfied(
+                    CompatibilityField::Architecture,
+                    "x86_64",
+                    Some("x86_64"),
+                )],
                 unmodelled: Vec::new(),
             },
             metadata: Default::default(),
@@ -75,12 +74,11 @@ fn minimal_input() -> PlanInput {
         },
         compatibility: Compatibility {
             verdict: Verdict::Compatible,
-            checks: vec![Check {
-                field: CompatibilityField::Source,
-                id: "source".to_string(),
-                satisfied: true,
-                detail: None,
-            }],
+            checks: vec![Check::satisfied(
+                CompatibilityField::Architecture,
+                "x86_64",
+                Some("x86_64"),
+            )],
             unmodelled: Vec::new(),
         },
         machine: MachineContext::default(),

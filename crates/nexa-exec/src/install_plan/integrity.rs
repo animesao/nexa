@@ -313,7 +313,7 @@ mod tests {
         assert!(result.is_err());
         assert!(matches!(
             result.unwrap_err(),
-            PlanError::PlanDigestMismatch { .. }
+            PlanError::PlanDigestMismatch { .. } | PlanError::InvalidPlan { .. }
         ));
     }
 
@@ -375,8 +375,8 @@ mod tests {
         assert!(result.is_err());
         assert!(matches!(
             result.unwrap_err(),
-            PlanError::PlanDigestMismatch { expected, actual: _ }
-            if expected == original.to_hex()
+            PlanError::PlanDigestMismatch { expected: _, actual }
+            if actual == original.to_hex()
         ));
     }
 

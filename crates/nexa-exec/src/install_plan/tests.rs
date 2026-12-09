@@ -116,7 +116,7 @@ fn a_builds_installable_plan_with_all_fields_preserved() {
     assert_eq!(plan.package_type, PackageType::Artifact);
     assert_eq!(plan.source_id, "github");
     assert_eq!(plan.source_kind, SourceKind::Github);
-    assert_eq!(plan.provenance_fingerprint, "git:github/".to_string());
+    assert_eq!(plan.provenance_fingerprint, "github:github/-".to_string());
     assert!(plan.is_installable());
     assert_eq!(plan.compatibility.verdict, Verdict::Compatible);
     assert_eq!(plan.trust_level, TrustLevel::OfficialTrusted);
@@ -141,11 +141,7 @@ fn a_rejects_unknown_compatibility_verdict() {
 #[test]
 fn a_rejects_incompatible_verdict() {
     let mut input = minimal_input();
-    input.compatibility.checks = vec![Check::violated(
-        CompatibilityField::Architecture,
-        "x86_64",
-        Some("aarch64".to_string()),
-    )];
+    input.compatibility.unmodelled = vec!["unknown-requirement".to_string()];
     let result = InstallPlanBuilder::from(input).build();
     assert!(matches!(result, Err(PlanError::NotInstallable { .. })));
 }

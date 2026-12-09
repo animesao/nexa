@@ -176,35 +176,31 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
         text.stdout
     );
 
-    // The second half proves the two facts are independent *without touching a network*.
+    // The second half proves the two facts are independent without any network at all: `configured`
+    // is a configuration answer, and a source can stop working while staying configured.
     //
-    // `source search` cannot be narrowed to one source - its CLI has no `--source` - and it asks the
-    // AUR, whose adapter answers `available()` on any machine. That is how an earlier version of
-    // this test made a real request from CI. `resolve` does have `--source`, so it is the command
-    // that can be pointed at github alone, and its proxy is set to a closed port so the request
-    // cannot succeed by accident.
-    let unreachable = fixture.run_env(
-        &[
-            "--json", "resolve", "firefox", "--source", "github",
-        ],
-        &[
-            ("HTTPS_PROXY", "http://127.0.0.1:9"),
-            ("https_proxy", "http://127.0.0.1:9"),
-        ],
+    // The nix binary this fixture pins in `[backend] nix_binary` is overwritten with something that
+    // refuses to run, which is a failure `available()` cannot see - it does no I/O, so nixpkgs stays
+    // configured - but that nixpkgs' `search` cannot survive. Asking nixpkgs alone keeps every other
+    // source out of it: `source search` has no `--source` and would ask the AUR, which is how an
+    // earlier version of this test made a real request from CI.
+    assert!(
+        fixture.nix.exists(),
+        "the fixture pins a nix binary: {}",
+        fixture.nix.display()
     );
-    let report: Value = serde_json::from_str(&unreachable.stdout)
-        .unwrap_or_else(|error| {
-            panic!(
-                "not JSON ({error}):\nstdout:\n{}\nstderr:\n{}",
-                unreachable.stdout, unreachable.stderr
-            )
-        });
+    // Same path, same mode, new contents: the adapter still finds it, so `available()` is happy.
+    std::fs::write(&fixture.nix, "#!/bin/sh\nexit 1\n").expect("break the nix binary");
+
+    let report = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
     let failures = report["failed_sources"]
         .as_array()
         .expect("failed_sources is an array");
     assert!(
-        failures.iter().any(|failure| failure["source"] == "github"),
-        "a source that `source list` calls configured must be *named* when it cannot be reached, \
+        failures
+            .iter()
+            .any(|failure| failure["source"] == "nixpkgs"),
+        "a source `source list` still calls configured must be *named* when it cannot answer, \
          not reported as available: {report}"
     );
     assert!(
@@ -212,5 +208,19 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
             .as_array()
             .is_some_and(|accepted| accepted.is_empty()),
         "and it contributed no candidate: {report}"
+    );
+
+    // And it is still configured, which is the point: the two facts disagree on purpose.
+    let after = json(&fixture, &["--json", "source", "list"]);
+    let nixpkgs_row = after
+        .as_array()
+        .expect("an array")
+        .iter()
+        .find(|row| row["id"] == "nixpkgs")
+        .expect("nixpkgs is listed");
+    assert_eq!(
+        nixpkgs_row["configured"],
+        Value::Bool(true),
+        "a broken binary does not make a source unconfigured: {nixpkgs_row}"
     );
 }

@@ -132,7 +132,7 @@ impl InstallPlanBuilder {
 mod tests {
     use super::*;
     use crate::install_plan::model::{PlanAction, PlanVersion};
-    use nexa_source::Verdict;
+    use nexa_source::{Check, CompatibilityField, Verdict};
 
     fn minimal_input() -> PlanInput {
         PlanInput {

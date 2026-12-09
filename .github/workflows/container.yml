@@ -62,11 +62,8 @@ jobs:
           cp target/release/nexa dist/nexa
 
       - name: log in to ghcr.io
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: animesao
-          password: ${{ secrets.NEXA_PAT }}
+        run: |
+          echo "${{ secrets.NEXA_PAT }}" | docker login ghcr.io -u animesao --password-stdin
 
       - name: build and push
         run: |

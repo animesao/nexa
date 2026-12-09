@@ -307,7 +307,7 @@ mod tests {
         let mut bytes = SerialisedPlan::from_plan(&plan).to_bytes();
         // Flip a byte deep in the JSON.
         if let Some(b) = bytes.iter_mut().find(|b| **b != b'"' && **b != b',') {
-            *b = *b ^ 0x01;
+            *b ^= 0x01;
         }
         let result = UnverifiedPlan::new(bytes).verify();
         assert!(result.is_err());

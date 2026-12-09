@@ -277,8 +277,10 @@ fn unknown_compatibility_is_a_refusal_by_default() {
         "1.0",
         TrustLevel::UserTrusted,
         "github",
+        // A bare `.bin` states nothing: no architecture, no libc, and (unlike an AppImage) no
+        // implied OS. Every check is therefore unstated, and nothing is confirmed.
         Some(Artifact {
-            architecture: "unknown".to_string(),
+            architecture: String::new(),
             ..artifact("x86_64", ArtifactFormat::Binary)
         }),
     );
@@ -302,7 +304,7 @@ fn unknown_compatibility_can_be_offered_when_the_policy_allows_it() {
         TrustLevel::UserTrusted,
         "github",
         Some(Artifact {
-            architecture: "unknown".to_string(),
+            architecture: String::new(),
             ..artifact("x86_64", ArtifactFormat::Binary)
         }),
     );

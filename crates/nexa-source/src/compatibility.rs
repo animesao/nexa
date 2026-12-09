@@ -365,11 +365,21 @@ impl Compatibility {
 ///    never averaged away by requirements that passed;
 /// 2. otherwise any `NeedsValidation` check, or any unmodelled requirement, makes it
 ///    `NeedsValidation`;
-/// 3. otherwise any `Unknown` check makes it `Unknown`;
-/// 4. only if every check passed, and there was at least one, is it `Compatible`.
+/// 3. otherwise, if no check actually *passed*, it is `Unknown` - nothing was confirmed;
+/// 4. otherwise it is `Compatible`.
 ///
-/// Rule 4's "at least one" is load-bearing: zero checks means nothing was confirmed, so the answer
-/// is `Unknown`, not vacuously `Compatible`.
+/// # Why an unstated requirement is neutral, and this is the subtle part
+///
+/// A `Candidate` that states no libc has not *failed* a libc check: it has no libc requirement, so
+/// there is nothing to satisfy. Counting "not stated" as "unknown" would make every Nix and AUR
+/// candidate - which state `architecture: "any"` and nothing else, because a recipe or a
+/// derivation is architecture-neutral - permanently incompatible with everything, and the resolver
+/// useless for the case it exists to serve. That was the first thing this function got wrong.
+///
+/// Rule 3 is what keeps the failure mode closed: if the source stated nothing *at all*, no check
+/// passed, and the answer is `Unknown` rather than a vacuous success. So the two rules together
+/// say: "we confirmed something, and contradicted nothing" is compatible, while "we confirmed
+/// nothing" is not.
 #[must_use]
 fn overall(checks: &[Check], unmodelled: &[String]) -> Verdict {
     if checks.iter().any(|c| c.result == Verdict::Incompatible) {
@@ -378,10 +388,14 @@ fn overall(checks: &[Check], unmodelled: &[String]) -> Verdict {
     if !unmodelled.is_empty() || checks.iter().any(|c| c.result == Verdict::NeedsValidation) {
         return Verdict::NeedsValidation;
     }
-    if checks.is_empty() || checks.iter().any(|c| c.result == Verdict::Unknown) {
-        return Verdict::Unknown;
+    let confirmed = checks
+        .iter()
+        .any(|c| c.result == Verdict::Compatible);
+    if confirmed {
+        Verdict::Compatible
+    } else {
+        Verdict::Unknown
     }
-    Verdict::Compatible
 }
 
 /// What a source stated, in a form that can be re-evaluated against a different machine.
@@ -733,6 +747,35 @@ mod tests {
     #[test]
     fn a_vacuous_success_is_not_a_success() {
         assert_eq!(overall(&[], &[]), Verdict::Unknown);
+    }
+
+    #[test]
+    fn an_unstated_requirement_is_neutral_not_disqualifying() {
+        // The rule that makes manager-driven candidates work at all: a Nix or AUR candidate states
+        // `architecture: any` and no libc, and must still come out compatible.
+        let checks = vec![
+            Check::satisfied(CompatibilityField::Architecture, "any", Some("x86_64".into())),
+            Check::unstated(CompatibilityField::Libc, Some("glibc".into())),
+            Check::unstated(CompatibilityField::OperatingSystem, Some("linux".into())),
+        ];
+        assert_eq!(overall(&checks, &[]), Verdict::Compatible);
+    }
+
+    #[test]
+    fn something_confirmed_with_nothing_contradicted_is_the_only_way_to_be_compatible() {
+        // All three failure directions, in one place.
+        assert_eq!(
+            overall(&[Check::unstated(CompatibilityField::Libc, None)], &[]),
+            Verdict::Unknown
+        );
+        assert_eq!(
+            overall(&[Check::violated(CompatibilityField::Libc, "musl", None)], &[]),
+            Verdict::Incompatible
+        );
+        assert_eq!(
+            overall(&[Check::unverifiable(CompatibilityField::Libc, "musl", None)], &[]),
+            Verdict::NeedsValidation
+        );
     }
 
     #[test]

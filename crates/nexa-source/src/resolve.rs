@@ -179,14 +179,22 @@ impl fmt::Display for Rejection {
                 )
             }
             Self::UnknownCompatibility { fields } => {
-                write!(
-                    f,
-                    "compatibility unknown - the source stated no {}",
-                    fields.join(", ")
-                )
+                if fields.is_empty() {
+                    f.write_str("compatibility unknown - the source stated nothing checkable")
+                } else {
+                    write!(
+                        f,
+                        "compatibility unknown - the source stated no {}",
+                        fields.join(", ")
+                    )
+                }
             }
             Self::NeedsValidation { fields } => {
-                write!(f, "needs validation: {}", fields.join(", "))
+                if fields.is_empty() {
+                    f.write_str("needs validation this build cannot perform")
+                } else {
+                    write!(f, "needs validation: {}", fields.join(", "))
+                }
             }
             Self::InsufficientTrust { actual, required } => {
                 write!(f, "{actual} is below the required {required}")
@@ -194,9 +202,21 @@ impl fmt::Display for Rejection {
             Self::ConsentRequired { trust } => {
                 write!(f, "a {trust} source needs `--allow-untrusted`")
             }
-            Self::InvalidCandidate { problems } => write!(f, "{}", problems.join("; ")),
+            Self::InvalidCandidate { problems } => {
+                if problems.is_empty() {
+                    // Never print nothing: an empty sentence in a table is indistinguishable from a
+                    // missing row, and this variant is only reached with a reason.
+                    f.write_str("the candidate contradicts its own provenance")
+                } else {
+                    write!(f, "{}", problems.join("; "))
+                }
+            }
             Self::MissingMetadata { fields } => {
-                write!(f, "the source stated no {}", fields.join(", "))
+                if fields.is_empty() {
+                    f.write_str("the source did not state everything an install needs")
+                } else {
+                    write!(f, "the source stated no {}", fields.join(", "))
+                }
             }
             Self::Duplicate { kept } => write!(f, "the same package was already offered as {kept}"),
             Self::NotUsable { source_kind } => {

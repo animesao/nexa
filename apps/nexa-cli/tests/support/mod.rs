@@ -214,6 +214,16 @@ cmd="$1"
 shift
 
 case "$cmd" in
+  search)
+    # The 2.21+ list shape. `nexa resolve` converts these into unified candidates; the fake answers
+    # with firefox only, and with two attributes so ranking has something to order.
+    cat <<'JSON'
+{"results":[
+  {"attrPath":"legacyPackages.x86_64-linux.firefox","name":"firefox-128.0","version":"128.0","description":"A web browser"},
+  {"attrPath":"legacyPackages.x86_64-linux.firefox-esr","name":"firefox-esr-115.0","version":"115.0","description":"An older web browser"}
+]}
+JSON
+    ;;
   store)
     case "$1" in
       ping) echo "pong" ;;

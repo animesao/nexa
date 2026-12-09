@@ -192,7 +192,10 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
     // Same path, same mode, new contents: the adapter still finds it, so `available()` is happy.
     std::fs::write(&fixture.nix, "#!/bin/sh\nexit 1\n").expect("break the nix binary");
 
-    let report = json(&fixture, &["--json", "resolve", "firefox", "--source", "nixpkgs"]);
+    let report = json(
+        &fixture,
+        &["--json", "resolve", "firefox", "--source", "nixpkgs"],
+    );
     let failures = report["failed_sources"]
         .as_array()
         .expect("failed_sources is an array");

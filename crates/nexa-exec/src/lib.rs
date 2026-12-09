@@ -9,7 +9,7 @@
 //! 1. **Nothing is recorded as success before the backend confirms it.** A distribution manager
 //!    exits zero and prints prose; that is not a confirmation. After a change Nexa re-asks the
 //!    backend what it has and looks for the package. Found → `installed`. Gone → `removed`.
-//!    Neither → [`Outcome::Ambiguous`], which is recorded as `ambiguous` and never as success.
+//!    Neither → [`OutcomeStatus::Ambiguous`], which is recorded as `ambiguous` and never as success.
 //! 2. **A plan is shown before it is executed, and it is a real object.** [`Plan`] is printible,
 //!    serialisable and carries every "why": which backend, which identifier, which capabilities,
 //!    whether it needs root, and what would have to be true for it to work.

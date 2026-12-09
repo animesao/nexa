@@ -75,7 +75,10 @@ pub struct EngineConfig {
     /// Where to note a change before running it, so an interrupted run is discoverable.
     ///
     /// `None` disables journalling entirely, which is what a read-only caller wants. Writing the
-    /// note can never fail a change: see [`crate::journal`].
+    /// note can never fail a change: see [`Journal`].
+    ///
+    /// (`Journal` is re-exported at the crate root; the module it lives in is private, which is why
+    /// this links to the type and not to `crate::journal`.)
     pub journal: Option<Journal>,
 }
 

@@ -147,6 +147,38 @@ Uninstalling removes Nexa. It does **not** remove packages Nexa installed — th
 system manager now, and `nexa remove` is how they go. That is a deliberate asymmetry: the package
 manager must never take the machine's packages with it when it is uninstalled.
 
+## 8. Installer script
+
+`scripts/install.sh` downloads a release tarball from GitHub Releases, verifies its SHA-256
+digest, and installs the `nexa` binary into a directory on your `PATH`:
+
+```sh
+# Install the latest release
+curl -fsSL https://raw.githubusercontent.com/animesao/nexa/main/scripts/install.sh | sh
+
+# Install a specific version
+NEXA_VERSION=0.1.0 curl -fsSL ... | sh
+
+# Install to a custom prefix
+NEXA_PREFIX=$HOME/.local/bin curl -fsSL ... | sh
+
+# Skip digest verification (not recommended)
+NEXA_INSECURE=1 curl -fsSL ... | sh
+```
+
+The script detects your OS and architecture from `uname`, picks the matching release asset,
+verifies the checksum, and falls back to `~/.local/bin` when `/usr/local/bin` is not writable.
+
+## 9. Future packaging
+
+The single-tarball install path is intentional for now. Later packaging options:
+
+- **`.deb` / `.rpm`** — distribution packages built from the release tarball
+- **Homebrew** — `brew install animesao/nexa/nexa`
+- **Nix derivation** — `nix/` directory already contains the NixOS module; a derivation can
+  build from source or fetch the release binary
+- **`cargo install nexa-cli`** — once crates are published to crates.io
+
 ## 8. Release notes
 
 Generated from `git log --no-merges` between the previous tag and this one, grouped by the

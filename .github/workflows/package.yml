@@ -21,6 +21,7 @@ jobs:
   publish:
     name: publish generic package
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +62,7 @@ jobs:
 
       - name: publish to GitHub Packages
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.NEXA_PAT }}
         run: |
           set -euo pipefail
           version="${{ steps.version.outputs.version }}"

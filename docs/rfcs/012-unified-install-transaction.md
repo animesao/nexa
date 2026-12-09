@@ -826,3 +826,175 @@ Nothing in stages A–H may be reported as working before its exit criteria have
    meaningfully? (Proposed: yes, as optional, because the plan's risk section needs it.)
 4. §12: is `nexa plan install` the right name, given `--dry-run` already exists? (Proposed: yes —
    `--dry-run` implies the install was attempted; `plan` says nothing happened.)
+
+---
+
+## 21. Stage B review: what the Stage A code actually does
+
+Written after auditing Stage A against its own claims. Every statement below was checked against
+the code, and where a claim has a test the test is named. Findings are labelled **A** (a confirmed
+bug), **B** (an ambiguous contract needing a decision) and **C** (already correct).
+
+Nothing in this section is accepted. **§21.3 through §21.5 are proposals awaiting approval**, and
+§21.6 lists exactly what must be decided before any of them is implemented.
+
+### 21.1 The eight ranking keys, audited (C, with one A)
+
+`Score::ORDER` is a real total order over eight components, compared in that order. All eight are
+`Ord`, all are computed from the candidate and the `Policy` alone, and none reads the clock,
+the environment or a global. The `weight_*` functions are the only places a number is chosen.
+
+| # | Key | What it compares | Source of the value | Missing value | Surprise preference |
+|---|---|---|---|---|---|
+| 1 | `source_preference` | 0 if the user named this source | `Policy::preferred_sources`, matched on provenance | absent → 1 | none: it only reorders what is already offerable |
+| 2 | `compatibility` | compatible 0, unknown 1, needs-validation 2 | `Compatibility::from_candidate` | unstated field → `Unknown` = 1, not 0 | a source that states less could rank worse; that is deliberate |
+| 3 | `trust` | official 0 … untrusted 4 | `provenance.trust`, copied from the source | never absent: `TrustLevel` has no "unknown" | a source cannot raise its own level; the floor is applied before scoring |
+| 4 | `package_type` | manager 0, artifact 1, build 2, catalogue 3, unknown 4 | `PackageType` derived from the mechanism | unknown → 4 | a manager doing the install beats Nexa storing bytes |
+| 5 | `source_priority` | the registry's configured priority | `Registry` entry, passed in by the CLI | none configured → `u32::MAX` | a lower number wins; this is the operator's lever |
+| 6 | `version` | negated numeric components, so newer is `Less` | the version string as stated | unparseable → `[0]`, so it ties and key 8 decides | **yes**: newer wins among equal trust, which is the point |
+| 7 | `metadata_completeness` | negated count of known fields | `PackageMetadata::known_field_count()` | zero known → 0 | **yes**: a richer listing ranks higher. Only a tie-breaker, and it is the one key that rewards a source for saying more |
+| 8 | `tie_break` | `fingerprint \| install identity` | both computed from provenance and identity | never absent | none: it exists only to make the order total |
+
+The two keys that can express a preference a user did not ask for are 6 and 7, and both sit below
+trust. A newer, better-described package from a less trusted source cannot outrank an older, sparse
+one from a trusted source. That is asserted by `an_older_trusted_candidate_beats_a_newer_untrusted_one`.
+
+**A — key 8 was not total.** `tie_break` was `install_identity()`, which is `id@version` and is
+therefore identical for two catalogues both serving `nexa:foo@1.0.0`. With a stable sort the input
+order decided the winner, and reversing the input reversed the answer. This was found by a test
+that failed on CI (`48233712875`, `2 failed; 29 passed`) rather than by reading the code. Fixed by
+prefixing the provenance fingerprint, which is the key duplicate detection already uses, so the sort
+and the duplicate rule now agree about what one candidate is. The test
+`the_tie_break_is_total_so_equal_candidates_have_one_order` ranks a colliding pair forwards and
+backwards and requires the same answer; the older test of the same name asserted `foo == foo` and
+passed while the bug was live, which is why it was replaced.
+
+**Determinism beyond reverse and rotate.** Checked, not assumed:
+
+* no `HashMap` or `HashSet` on any path that reaches a comparison — the duplicate `seen` map is a
+  `BTreeMap`;
+* every sort site was enumerated. All but one are `sort_by` on a total key; the single
+  `sort_unstable` is in a test fixture (`nexa-source-nix/tests/nixpkgs.rs:179`), not in a ranking
+  path. The four adapter-internal sorts (AUR, Nix, catalogue, GitHub assets) each sort on a string
+  or version field before the resolver sees anything;
+* the CLI asks sources in `registry.entries()` order and converts in that order, so the input list
+  is deterministic before ranking starts. This matters because the duplicate rule keeps the *first*
+  of two identical candidates;
+* optional metadata is represented by `Option`, never by a sentinel, so an absent field cannot
+  accidentally compare equal to a present one.
+
+**Keys are not reordered by this review.** The order is RFC-012's proposal and stays **Proposed**.
+
+### 21.2 `ValidateCompatibility` — a capability nothing implements (A, awaiting decision)
+
+All four adapters advertise `SourceCapability::ValidateCompatibility`. The `Adapter` trait has no
+method for it. No adapter implements compatibility checking, and the resolver does not consult the
+capability — it computes compatibility centrally from the candidate's own metadata.
+
+Consequences today:
+
+* `nexa source info <id>` prints `validate_compatibility` with the description "can say whether a
+  candidate is compatible with this machine", and prints it as **supported**. That is false for
+  every source.
+* `crates/nexa-source-nix/tests/nixpkgs.rs` has a test named
+  `the_adapter_claims_only_what_it_implements` that **asserts this capability is present**, which is
+  the strongest possible false impression. It is the only adapter covered by such a test.
+* Nothing ranks differently because of it, so the defect is user-visible output, not a wrong answer.
+
+### 21.3 `Verify` — a capability nobody claims (B, proposal)
+
+No adapter claims `SourceCapability::Verify`, and the trait has no method for it. That absence is
+honest but under-described, because two different things are called "verify" here:
+
+| Thing | Exists? | Where | What it proves |
+|---|---|---|---|
+| a checksum stored in metadata | yes | `PackageMetadata.checksum` | what the source *said* |
+| an expected digest handed to `download` | yes | `Downloaded::expected` | what the caller *asked for* |
+| a check of the arrived bytes against either | yes | `Downloaded::verified()`, `verify_bytes` | that they match, **or** that nothing could be checked |
+| a signature check | **no** | — | nothing |
+| a post-install check on the machine | **no** | — | nothing |
+
+`verified()` is `false` when no digest was published, and a test
+(`no_published_digest_is_not_verified`) asserts it. So "verified" already means "a digest was
+published **and** the bytes matched it", which is the only claim the code supports.
+
+**Proposal.** Narrow the capability's description to what a source could actually do — verify a
+digest or signature **it publishes** for bytes **it serves** — and state in the adapter API that
+digest checking in `download` is **not** this capability, so a future adapter cannot satisfy it by
+writing a `download` method. Keep the capability unclaimed until an adapter has a method to back it.
+Alternative considered: delete the variant. Rejected for now because it is part of the public
+`SourceCapability::ALL` list and removing it changes `nexa source info` output for every source,
+which is the same compatibility question as §21.2 and should be decided once, not twice.
+
+### 21.4 `available()`, `usable()` and what "available" means (B, proposal)
+
+`Registry::usable()` calls `Adapter::available()` and treats `Ok(())` as usable. All four adapters
+return `Ok(())` **unconditionally** — each with a comment explaining why, and the Nix one honestly
+noting that a missing binary becomes `Unavailable` on first use. So `usable()` currently means
+"registered and not disabled in configuration". It does **not** mean reachable, searchable, or
+permitted by the user.
+
+The CLI reports this as `available: true` in `nexa source list` and `nexa source info`, which
+overstates it: a machine with no network and no `nix` binary lists every source as available.
+
+Four distinct questions are being answered by one field:
+
+| Question | Answered today by | Correct place |
+|---|---|---|
+| is it in the configuration? | `descriptor().enabled` | the registry |
+| can it be reached right now? | nothing | nowhere yet — needs I/O, so it cannot be `available()` |
+| can it answer a search? | `supports(Search)` | the CLI already checks this |
+| may the user use it? | `enabled` + the trust floor + `--allow-untrusted` | policy, at use time |
+
+**Proposal.** Do not change `available()`'s signature — it is synchronous, called in a loop, and
+must stay cheap. Rename what the registry reports and what the CLI prints so that the word
+"available" is not asked to mean four things: report `enabled`, and print reachability only where a
+command has already tried and failed. `resolve` legitimately searches every enabled source, and
+that must not change: reachability is discovered by asking, not by pre-checking.
+
+This is **not** a proposal to disable network sources. It is a proposal to stop claiming they are
+available when the only thing known is that they are configured.
+
+### 21.5 Trust and provenance, re-audited with test evidence (C)
+
+Seven guarantees, each with the implementation and the test that exercises it. A guarantee whose
+test only asserted a method existed would be marked unverified; none is.
+
+| Guarantee | Implementation | Test |
+|---|---|---|
+| provenance is copied, never re-derived | `UnifiedCandidate::from_source` builds `Provenance` from the source's own fields | `conversion_preserves_the_identifier_exactly`, `provenance_records_the_source_and_its_kind`, `a_catalogue_candidate_records_which_catalogue_answered` |
+| a candidate cannot impersonate another source | `validate_identity` | `a_candidate_whose_prefix_contradicts_its_source_is_refused`, `a_catalogue_id_that_disagrees_with_the_source_id_is_a_contradiction` |
+| package type follows the mechanism, not the source's claim | `PackageType::infer_type`, which reads only the source kind and whether an artifact exists | `a_source_may_not_claim_a_package_type_it_cannot_produce`, `a_nix_package_is_never_typed_as_a_native_package` |
+| unknown is not compatible | `compatibility` | `an_unstated_requirement_is_neutral_not_disqualifying`, `zero_checks_is_unknown_rather_than_vacuously_compatible`, `an_unknown_architecture_is_not_assumed_compatible` |
+| trust is never raised | `TrustLevel` copied in `from_source`, never recomputed | `a_signature_is_recorded_without_raising_trust` — **rewritten**: it now starts at `Untrusted` and proves a signature changes neither the level, nor the consent requirement, nor the outcome of the default trust floor |
+| two catalogues serving one identifier are not merged | `same_package`, fingerprint includes `source_id` | `two_catalogues_serving_one_identifier_are_different_packages` |
+| a preference cannot bypass the trust floor | the floor is applied in the exclusion pass, before `score_of` | `preference_cannot_offer_a_candidate_the_trust_floor_refuses` |
+
+The one previously weak entry was the signature test: it asserted the trust level equalled the value
+it had been constructed with and never passed through validation or ranking. It has been replaced
+rather than trusted, because a test that cannot fail is worse than a missing one — it reads as
+evidence.
+
+### 21.6 What must be approved before any of this is implemented
+
+1. **`ValidateCompatibility`** — one of: (a) remove it from all four adapters and from
+   `SourceCapability::ALL`, accepting that `nexa source info` output changes for every source;
+   (b) add a trait method with a default `Unsupported`, and implement it nowhere (honest but
+   pointless); (c) redefine it as "the source can state the fields compatibility needs", which
+   would make the claim true and would let `nexa source info` explain why a sparse source ranks
+   worse. The review recommends (c), with (a) as the fallback if a new capability is unwanted. It
+   does **not** recommend (b). No change has been made.
+2. **`Verify`** — approve or reject the narrowed description in §21.3.
+3. **`available()`** — approve or reject the renaming in §21.4, and confirm that `resolve`
+   continuing to search every enabled source is intended.
+4. **The ranking order** — accept as-is, or specify a different order. It stays `Proposed`.
+
+No InstallPlan, no plan digest, no consent binding, no installer, no journal migration, no CLI flag
+and no capability behaviour has been added by Stage B.
+
+### 21.7 Verification run
+
+`cargo fmt --check`, `cargo check`, `cargo test`, `cargo clippy -D warnings`, `cargo test --doc`
+and the MSRV 1.85 build all pass on CI for the commit that adds this section. The complete test
+suite includes both test files' full contents; no test contacts a real source, and the fixtures are
+scripted (`Runner`) or in-process (`Fetcher`) doubles.

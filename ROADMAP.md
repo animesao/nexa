@@ -1,5 +1,19 @@
 # Roadmap
 
+## Unified install transaction (RFC-012, proposed)
+
+**Not implemented.** The RFC is a design; no install path through sources exists. The staged plan is
+in §19 of `docs/rfcs/012-unified-install-transaction.md`, and nothing in it may be reported as
+working before its exit criteria have a passing test.
+
+Bounded by decisions already in force:
+
+* one backend per transaction (`Plan::single_backend`), so a single command still cannot span two
+  managers;
+* `Rollback` stays a Nix-only claim (D-043) — native managers get compensating actions, not rollback;
+* consent is bound to a plan digest, and `--yes` does not cover privilege or an untrusted source;
+* portable install beyond AppImage is blocked on extraction hardening (RFC-012 §10.4).
+
 Status legend: **done** (implemented and tested), **in progress**, **planned** (designed, not
 built), **not started**.
 

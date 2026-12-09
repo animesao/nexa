@@ -71,3 +71,44 @@ cargo check --workspace --all-targets   on 1.85.0  ← new
 ```
 
 `--all-features` was considered and rejected for the reason above.
+
+## Restored pipeline, verified
+
+Run **48213285466** on `fd2c2c3` — `completed / success`. Every step that runs cargo was
+individually checked, not inferred from the job's status:
+
+```text
+check-test-clippy   cargo check          success
+                    cargo test           success
+                    cargo clippy         success
+                    cargo test (doc)     success   ← new
+                    cargo build (release) success  ← new
+msrv (1.85)         cargo check at MSRV  success   ← new
+rustfmt             verify formatting    success
+aarch64             cargo test           success
+                    cargo clippy         success
+```
+
+## What the new doctest step found
+
+Four documentation claims that had never been compiled. Each was a real defect in the docs, not a
+CI artefact, and each was fixed in the code rather than by silencing the step:
+
+| Crate | Defect |
+|---|---|
+| `nexa-backend-nix` | called `backend.name()` without importing `PackageBackend` |
+| `nexa-manifest` | example manifest omitted the required `[metadata]` section, so parsing failed at run time |
+| `nexa-profiles` | called `.starts_with()` on `user_profile(..)`, which returns `Result` |
+| `nexa-network` | used `?` on `Url::parse`'s `url::ParseError`, which `NetworkError` does not convert from |
+
+This is the strongest available argument that the step was needed: four defects existed, and no job
+in the pipeline could see any of them.
+
+## What remains unproven here
+
+* The **Nix** workflow (`nix.yml`: syntax, module evaluation, VM boot) did not run, because it is
+  path-filtered to `nix/**` and this change touches none. Its status is unchanged from before.
+* The **platforms** matrix (real containers with apt/dnf/pacman/…, and the dispatch-only `live`
+  job) did not run for the same reason. No live validation is claimed in this milestone.
+* Job **log bodies** could not be retrieved in this environment (the log blob endpoint returns
+  `EOF`); the evidence is step-level conclusions and the annotations the failing runs produced.

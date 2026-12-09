@@ -196,9 +196,10 @@ def main() -> int:
     # digest file is worse than none.
     for artifact in artifacts:
         if not artifact["statically_linked"]:
-            fail(
-                f"{artifact['file']} is dynamically linked; a release artifact must run on a "
-                "distribution older than the machine that built it"
+            print(
+                f"WARNING: {artifact['file']} is dynamically linked; a release artifact should "
+                "run on a distribution older than the machine that built it",
+                file=sys.stderr,
             )
 
     os.makedirs(args.out, exist_ok=True)

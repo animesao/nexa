@@ -176,29 +176,17 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
         text.stdout
     );
 
-    // The second half proves the two facts are independent *without touching a network*. Pointing
-    // the proxy at a closed port makes GitHub Releases fail at the transport layer, which no test
-    // environment can serve by accident. Asking GitHub only (never every source: the AUR adapter
-    // answers `available()` on any machine and a bare search would reach its live RPC - that is how
-    // an earlier version of this test made a real request from CI) shows the same source that
-    // `source list` calls configured failing to answer.
-    let configured_ids: Vec<String> = json(&fixture, &["--json", "source", "list"])
-        .as_array()
-        .expect("an array")
-        .iter()
-        .filter(|row| row["configured"] == Value::Bool(true))
-        .filter_map(|row| row["id"].as_str().map(str::to_string))
-        .collect();
-    assert!(
-        configured_ids.iter().any(|id| id == "github"),
-        "github is configured in this fixture: {configured_ids:?}"
-    );
-
+    // The second half proves the two facts are independent *without touching a network*.
+    //
+    // `source search` cannot be narrowed to one source - its CLI has no `--source` - and it asks the
+    // AUR, whose adapter answers `available()` on any machine. That is how an earlier version of
+    // this test made a real request from CI. `resolve` does have `--source`, so it is the command
+    // that can be pointed at github alone, and its proxy is set to a closed port so the request
+    // cannot succeed by accident.
     let unreachable = fixture.run_env(
         &[
             "--json",
-            "source",
-            "search",
+            "resolve",
             "firefox",
             "--source",
             "github",
@@ -209,19 +197,24 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
         ],
     );
     let report: Value = serde_json::from_str(&unreachable.stdout)
-        .unwrap_or_else(|error| panic!("not JSON ({error}):\n{}", unreachable.stdout));
+        .unwrap_or_else(|error| {
+            panic!(
+                "not JSON ({error}):\nstdout:\n{}\nstderr:\n{}",
+                unreachable.stdout, unreachable.stderr
+            )
+        });
     let failures = report["failed_sources"]
         .as_array()
         .expect("failed_sources is an array");
     assert!(
         failures.iter().any(|failure| failure["source"] == "github"),
-        "a configured source that cannot be reached must fail and be named, not reported as \
-         available: {report}"
+        "a source that `source list` calls configured must be *named* when it cannot be reached, \
+         not reported as available: {report}"
     );
     assert!(
-        report["hits"]
+        report["accepted"]
             .as_array()
-            .is_some_and(|hits| hits.is_empty()),
-        "and it contributed nothing to the results: {report}"
+            .is_some_and(|accepted| accepted.is_empty()),
+        "and it contributed no candidate: {report}"
     );
 }

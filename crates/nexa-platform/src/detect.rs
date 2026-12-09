@@ -264,7 +264,7 @@ fn detect_container() -> ContainerKind {
     }
 }
 
-/// Runs detection against a [`Sys`].
+/// Runs detection against a [`Sys`] syscall surface.
 #[derive(Debug)]
 pub struct Detector {
     sys: Box<dyn Sys>,

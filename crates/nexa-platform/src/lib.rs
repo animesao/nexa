@@ -29,7 +29,9 @@ mod privilege;
 
 pub use arch::{Architecture, CpuArch, Userland};
 pub use command::Probe;
-pub use detect::{Detector, Platform};
+// `Sys` is the argument `Detector::new` takes, so a caller injecting a test surface has to be able
+// to name it. It was `pub` in a public module that was not re-exported.
+pub use detect::{Detector, Platform, Sys};
 pub use discover::{BackendId, Manager, Tool};
 pub use distro::{Distribution, DistroFamily};
 pub use init::{InitSystem, SystemdAvailability};

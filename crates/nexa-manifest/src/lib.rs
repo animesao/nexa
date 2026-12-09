@@ -43,7 +43,11 @@ mod variants;
 
 pub use diagnostic::{Diagnostic, DiagnosticCode, Severity};
 pub use error::ManifestError;
-pub use flake_ref::{FULL_REVISION_LEN, FlakeRef};
+// `FlakeRefError` is returned by `FlakeRef::parse`, so it has to be nameable by a caller: a public
+// function whose error type cannot be written down is not usable API. It was `pub` inside a private
+// module, which meant `nexa_manifest::FlakeRefError` did not exist and the doc link to it did not
+// resolve. Caught by `cargo doc -D warnings`, which is now part of CI.
+pub use flake_ref::{FULL_REVISION_LEN, FlakeRef, FlakeRefError};
 pub use id::{PackageId, PackageIdError};
 pub use license::{License, LicenseFamily};
 pub use manifest::{

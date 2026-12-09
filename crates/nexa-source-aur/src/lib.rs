@@ -7,8 +7,10 @@
 //! verify and no binary to hash. So:
 //!
 //! * Every candidate is [`TrustLevel::Untrusted`], and the install path requires an explicit flag.
-//! * [`AurSource::plan`] produces a [`BuildPlan`] that carries a [`review::Review`] - the lines that
-//!   fetch, the lines that expect root, the missing checksums - rather than a warning sentence.
+//! * A [`BuildPlan`] carries a [`review::Review`] - the lines that fetch, the lines that expect
+//!   root, the missing checksums - rather than a warning sentence. The plan is built directly with
+//!   [`BuildPlan::for_user`]; an earlier version of this sentence named an `AurSource::plan` method
+//!   that was never written, and the review is produced by [`review::review_pkgbuild`].
 //! * A plan cannot be constructed for a root user. Not "should not": [`BuildPlan::for_user`]
 //!   returns an error, so no caller can forget the check.
 //!
@@ -77,7 +79,6 @@ impl AurSource {
                 SourceCapability::Search,
                 SourceCapability::Info,
                 SourceCapability::Resolve,
-                SourceCapability::ValidateCompatibility,
             ]),
             // Not "user-trusted": nothing about the AUR is signed, and the user's decision to use it
             // is expressed by passing the flag at install time, not by a setting.
@@ -361,6 +362,59 @@ mod tests {
     )]
 
     use super::*;
+    use nexa_network::FetchResponse;
+
+    /// A fetcher that refuses: constructing an adapter must not reach the network, and these
+    /// capability tests must not either.
+    #[derive(Debug)]
+    struct Offline;
+
+    #[async_trait]
+    impl Fetcher for Offline {
+        async fn get(
+            &self,
+            url: &Url,
+            _conditional: Option<&nexa_network::Conditional>,
+        ) -> Result<FetchResponse, NetworkError> {
+            Err(NetworkError::Policy {
+                url: url.to_string(),
+                reason: "this test does not use the network".to_string(),
+            })
+        }
+    }
+
+    #[test]
+    fn it_does_not_claim_a_capability_it_has_no_method_for() {
+        // The contract this asserts is the one the trait can actually keep: every capability a
+        // source claims has a method behind it, and the two capabilities with no method are not
+        // claimed by anyone.
+        //
+        // `ValidateCompatibility` and `Verify` both used to appear in adapter capability lists.
+        // `ValidateCompatibility` was claimed by all four adapters and backed by nothing; `Verify`
+        // was claimed by none but described as though it were implemented. Neither is a per-source
+        // question: compatibility is decided centrally by the resolver, and digest checking lives
+        // in `download`.
+        let adapter = AurSource::new(Arc::new(Offline), AurConfig::default());
+        for unbacked in [
+            SourceCapability::ValidateCompatibility,
+            SourceCapability::Verify,
+        ] {
+            assert!(
+                !adapter.supports(unbacked),
+                "`{unbacked}` has no method on `Adapter`, so claiming it is a false claim"
+            );
+        }
+        // And the claim that survives is real: every capability it does claim has a method.
+        for claimed in adapter.descriptor().capabilities.iter() {
+            assert!(
+                !matches!(
+                    claimed,
+                    SourceCapability::ValidateCompatibility | SourceCapability::Verify
+                ),
+                "`{claimed}` is claimed with no method behind it"
+            );
+        }
+    }
 
     #[test]
     fn a_search_term_is_encoded_for_the_path() {

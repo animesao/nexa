@@ -3,8 +3,9 @@
 //! The AUR is not a binary repository. It is a set of recipes that run on *the user's machine*, as
 //! the user, executing whatever `build()` says. Two consequences shape this module:
 //!
-//! * A package from the AUR is [`TrustLevel::Untrusted`] by construction. There is no signature to
-//!   check, so "trusted" would be a claim Nexa cannot support.
+//! * A package from the AUR is [`TrustLevel::Untrusted`](nexa_source::TrustLevel::Untrusted) by
+//!   construction. There is no signature to check, so "trusted" would be a claim Nexa cannot
+//!   support.
 //! * The review is not a warning dialog. [`Review`] collects the specific facts a person needs to
 //!   make a decision - which sources are fetched, which commands run as root, whether a checksum is
 //!   missing - because "be careful" is not information.

@@ -18,8 +18,9 @@ use nexa_platform::{BackendId, Platform, PlatformReport};
 /// The capabilities each backend claims, as the adapters themselves compute them.
 ///
 /// This is the same information `nexa backend info` prints; it is duplicated here as a function
-/// rather than a table so the router can be tested without constructing an adapter. Callers that
-/// want the adapters' own answer (the CLI does) can pass a richer [`FactSource`].
+/// rather than a table so the router can be tested without constructing an adapter. A caller that
+/// wants the adapters' own answer must ask the adapters - there is no injection point here, and an
+/// earlier version of this sentence linked to a `FactSource` type that was never written.
 #[must_use]
 pub fn claimed_capabilities(backend: BackendId, privileged: bool) -> Capabilities {
     match backend {

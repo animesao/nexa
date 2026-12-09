@@ -314,17 +314,45 @@ async fn a_pacman_identifier_is_not_answered_by_nixpkgs() {
 }
 
 #[test]
+fn no_adapter_claims_a_capability_the_trait_has_no_method_for() {
+    // The claim→method contract, from the direction that matters: a capability with no method is a
+    // false claim wherever it appears. `ValidateCompatibility` was claimed by all four adapters and
+    // implemented by none; `Verify` is claimed by none and implemented by none.
+    let adapter = source(Vec::new());
+    for unbacked in [
+        SourceCapability::ValidateCompatibility,
+        SourceCapability::Verify,
+    ] {
+        assert!(
+            !adapter.supports(unbacked),
+            "`{unbacked}` has no method on `Adapter`"
+        );
+    }
+}
+
+#[test]
 fn the_adapter_claims_only_what_it_implements() {
     let adapter = source(Vec::new());
-    // These are implemented above.
+    // These are implemented above, in this file, and each has a test that exercises the method.
     for claimed in [
         SourceCapability::Detect,
         SourceCapability::Search,
         SourceCapability::Info,
         SourceCapability::Resolve,
-        SourceCapability::ValidateCompatibility,
     ] {
         assert!(adapter.supports(claimed), "{claimed} is implemented");
+    }
+    // `ValidateCompatibility` used to be in the list above. It has no trait method and this adapter
+    // never implemented it, so requiring it here made the test certify a claim that did not exist.
+    // Compatibility is computed by the resolver from the candidate's own metadata.
+    for absent_in_fact in [
+        SourceCapability::ValidateCompatibility,
+        SourceCapability::Verify,
+    ] {
+        assert!(
+            !adapter.supports(absent_in_fact),
+            "{absent_in_fact} has no method on `Adapter` and must not be claimed"
+        );
     }
     // These are not, and the adapter does not pretend: installation belongs to the Nix backend,
     // removal to the profile machinery, and nixpkgs has no "refresh" of its own.

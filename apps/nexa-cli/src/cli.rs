@@ -62,6 +62,33 @@ pub enum Command {
         channel: Option<String>,
     },
 
+    /// Rank the candidates several sources offer for a query, and explain the choice.
+    ///
+    /// This asks every enabled source and reports what each one offered, which lost, and why. It
+    /// **installs nothing**: RFC-012 puts planning and execution in a later stage, and no flag on
+    /// this command reaches them.
+    ///
+    /// `nexa search` is unchanged and still reads only the configured registry; this is the
+    /// cross-source question, which is why it has its own name.
+    Resolve {
+        /// What to look for.
+        query: String,
+        /// Sort candidates from this source first. May be repeated.
+        #[arg(long = "prefer", value_name = "SOURCE")]
+        prefer: Vec<String>,
+        /// Ask only these sources, by id (`nixpkgs`, `aur`, `github`). May be repeated.
+        ///
+        /// Without it every enabled source is asked, including ones that reach the network.
+        #[arg(long = "source", value_name = "SOURCE")]
+        only: Vec<String>,
+        /// Offer candidates whose compatibility could not be confirmed, with the doubt recorded.
+        #[arg(long)]
+        allow_unknown_compatibility: bool,
+        /// Offer candidates from untrusted sources, marking each as needing consent.
+        #[arg(long)]
+        allow_untrusted: bool,
+    },
+
     /// Show a package's manifest.
     Info {
         /// Package id.

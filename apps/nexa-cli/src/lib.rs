@@ -103,6 +103,26 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
         Command::Search { query, channel } => {
             commands::search::run(&ctx, &query, channel.as_deref(), format)
         }
+        Command::Resolve {
+            query,
+            prefer,
+            only,
+            allow_unknown_compatibility,
+            allow_untrusted,
+        } => {
+            commands::resolve::run(
+                ctx.config(),
+                &query,
+                &commands::resolve::Options {
+                    prefer,
+                    only,
+                    allow_unknown: allow_unknown_compatibility,
+                    allow_untrusted,
+                },
+                format,
+            )
+            .await
+        }
         Command::Info {
             package,
             version,

@@ -194,6 +194,10 @@ pub struct SignedRepository {
 /// Store path for hello.
 pub const HELLO: &str = "/nix/store/2c3d4f5g6h7j8k9l0m1n2p3q4r5s6v0x-hello-1.0.0";
 
+/// A port nothing listens on. Setting the proxy variables to it makes every outbound HTTP client
+/// fail at connect time, which is what keeps the CLI tests off the network.
+const CLOSED_PORT: &str = "http://127.0.0.1:9";
+
 const SCRIPT: &str = r#"#!/bin/sh
 set -eu
 state="@STATE@"
@@ -214,6 +218,16 @@ cmd="$1"
 shift
 
 case "$cmd" in
+  search)
+    # The 2.21+ list shape. `nexa resolve` converts these into unified candidates; the fake answers
+    # with firefox only, and with two attributes so ranking has something to order.
+    cat <<'JSON'
+{"results":[
+  {"attrPath":"legacyPackages.x86_64-linux.firefox","name":"firefox-128.0","version":"128.0","description":"A web browser"},
+  {"attrPath":"legacyPackages.x86_64-linux.firefox-esr","name":"firefox-esr-115.0","version":"115.0","description":"An older web browser"}
+]}
+JSON
+    ;;
   store)
     case "$1" in
       ping) echo "pong" ;;
@@ -554,20 +568,40 @@ command_timeout_secs = 60
         }
     }
 
-    /// Run the real `nexa` binary against this fixture.
-    pub fn run(&self, args: &[&str]) -> Output {
-        let output = Command::new(env!("CARGO_BIN_EXE_nexa"))
+    /// The base command every invocation is built from.
+    ///
+    /// **The network is cut off here, for every test, by default.** The proxy variables point at a
+    /// closed port and `NO_PROXY` is cleared, so anything that tries to reach the AUR RPC, the
+    /// GitHub API or a catalogue fails immediately instead of succeeding slowly. This is not
+    /// belt-and-braces: an earlier Stage B test ran `nexa source search` without `--source`, which
+    /// asks the AUR adapter, and CI really did contact the live AUR and really did render real
+    /// package rows. A test that cannot reach the network cannot do that again - and a test that
+    /// *needs* a network response would be a test asserting something about the internet, which is
+    /// not what any of these are for.
+    fn command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_nexa"));
+        command
             .arg("--config")
             .arg(&self.config)
-            .args(args)
             .env("HOME", self.dir.path())
             .env("PATH", self.path_with(&[]))
             .env("NEXA_STATE_DIR", &self.state_dir)
             .env("XDG_CACHE_HOME", &self.cache_dir)
+            .env("HTTP_PROXY", CLOSED_PORT)
+            .env("HTTPS_PROXY", CLOSED_PORT)
+            .env("http_proxy", CLOSED_PORT)
+            .env("https_proxy", CLOSED_PORT)
+            .env("ALL_PROXY", CLOSED_PORT)
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
             .env_remove("XDG_CONFIG_HOME")
-            .env_remove("RUST_LOG")
-            .output()
-            .expect("run nexa");
+            .env_remove("RUST_LOG");
+        command
+    }
+
+    /// Run the real `nexa` binary against this fixture.
+    pub fn run(&self, args: &[&str]) -> Output {
+        let output = self.command().args(args).output().expect("run nexa");
         Output {
             status: output.status.code().unwrap_or(-1),
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -576,18 +610,12 @@ command_timeout_secs = 60
     }
 
     /// Run the binary with extra environment variables.
+    ///
+    /// The proxy variables set by [`Fixture::command`] are still in place, so passing one here is
+    /// the only way to point a fetch somewhere else - and no test does, on purpose.
     pub fn run_env(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_nexa"));
-        command
-            .arg("--config")
-            .arg(&self.config)
-            .args(args)
-            .env("HOME", self.dir.path())
-            .env("PATH", self.path_with(&[]))
-            .env("NEXA_STATE_DIR", &self.state_dir)
-            .env("XDG_CACHE_HOME", &self.cache_dir)
-            .env_remove("XDG_CONFIG_HOME")
-            .env_remove("RUST_LOG");
+        let mut command = self.command();
+        command.args(args);
         for (key, value) in env {
             command.env(key, value);
         }

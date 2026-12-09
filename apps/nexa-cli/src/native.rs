@@ -234,9 +234,9 @@ pub fn backend_for_plan(
 /// Execute a plan and record what the backend confirmed.
 ///
 /// # Errors
-/// [`PlanError`] when the plan cannot run as written, and state failures when the ledger cannot be
-/// written — an error, not a warning: an attempt nobody can read later is the failure this ledger
-/// exists to prevent.
+/// [`nexa_exec::PlanError`] when the plan cannot run as written, and state failures when the
+/// ledger cannot be written — an error, not a warning: an attempt nobody can read later is the
+/// failure this ledger exists to prevent.
 pub async fn execute_and_record(
     ctx: &Context,
     plan: &Plan,

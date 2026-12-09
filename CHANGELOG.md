@@ -6,6 +6,51 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+* **Unified package candidate** (`nexa_source::UnifiedCandidate`): a source's `Candidate` plus a
+  typed package type, immutable provenance, a four-state compatibility verdict and twelve optional
+  metadata fields where `None` means unknown. Existing `Candidate` and all four adapters are
+  unchanged.
+* **Compatibility evaluation** against a machine, field by field, with the rule that an unstated
+  requirement is neutral while "nothing confirmed" is `Unknown` — which is what makes a Nix or AUR
+  candidate usable without calling an unknown artifact compatible.
+* **Deterministic resolver** (`nexa_source::rank`): a total order over eight documented keys, with
+  trust compared before version, and thirteen typed rejection reasons so nothing is dropped
+  silently.
+* **`nexa resolve <query>`**: ranks the candidates several sources offer and explains the choice,
+  in text and `--json`. `--source` narrows to specific sources, `--prefer` reorders what the policy
+  offers, and `--allow-untrusted` / `--allow-unknown-compatibility` relax the two overridable
+  refusals. It installs nothing.
+
+### Changed
+
+* **`nexa source list|info` report `configured`, not `available`.** `Adapter::available()` answers
+  from configuration alone — it is synchronous and does no I/O — so printing `available: yes` claimed
+  a source worked when the only fact known was that it was set up. The column, the JSON field and the
+  `info` line are now `configured`, and a note says it is not a reachability claim. The method keeps
+  its name; `resolve` still asks every enabled source and reports the ones that fail.
+* **`nexa resolve` accounts for sources it did not ask.** A source that does not support `search`
+  (github, honestly) now appears in a new `skipped_sources` list with the missing capability, instead
+  of disappearing. `nexa resolve foo --source github` used to exit 0 with an empty result, which read
+  as "no such package"; it now fails and says the source cannot search. A source that answered and
+  found nothing still succeeds, and a source that failed is still `failed_sources` - four outcomes,
+  four different reports.
+* **`validate_compatibility` is no longer advertised by any adapter.** It had no trait method and
+  nothing implemented it — deciding whether a candidate fits is the resolver's job. Removed from all
+  four descriptors; the enum variant is kept inert so an older `--json` document still parses. It now
+  appears under "not supported" in `nexa source info`.
+
+### Fixed
+
+* The resolver's eighth ranking key was not a total order: it was `id@version`, which two catalogues
+  can both produce, so two otherwise-equal candidates were ordered by the input order and reversing
+  the input reversed the answer. It is now the provenance fingerprint followed by the identity.
+  Found by a test that failed on CI, not by inspection.
+* `nexa-source-nix` spawned a bare `nix` regardless of `[backend] nix_binary`, so a machine with a
+  pinned path reported nixpkgs as unavailable while `nexa install` worked through the backend. The
+  adapter now honours the configured binary.
+
 Nothing has been released yet. This section records what exists in the tree, so it must only
 list things that are implemented.
 

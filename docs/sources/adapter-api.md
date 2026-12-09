@@ -66,12 +66,80 @@ refresh  download  verify  validate_compatibility  check_updates
 
 The rule is enforced by construction: `Adapter::search` (and its siblings) have **default
 implementations that return `SourceError::Unsupported`**. A source overrides only what it really
-implements, and every adapter has a test asserting that the capabilities it claims are the ones it
-implements — and that the ones it does not claim are absent. `nexa source list` prints the resulting
-set, so a capability cannot be advertised by existing in an enum.
+implements. `nexa source list` prints the resulting set, so a capability cannot be advertised by
+existing in an enum.
+
+Two capabilities in that list have **no method behind them**, and no adapter claims either:
+
+* `validate_compatibility` was claimed by all four adapters until Stage B removed the claim. Nothing
+  implemented it, and nothing could: deciding whether a candidate fits a machine is the resolver's
+  job, computed centrally from the candidate's own metadata, so no source is ever asked. The variant
+  is deliberately **kept in the enum** so an older `--json` document or a stored capability set
+  still deserialises; it is now inert and must not be claimed by any adapter.
+* `verify` is claimed by nobody, correctly. See [Digests and verification](#digests-and-verification)
+  for what it would have to mean.
+
+Every adapter has a test asserting that it does **not** claim either of them. That is the contract
+the trait can keep: a claimed capability has a method, and a capability without a method is not
+claimed. Each of the four adapters' test modules has
+`it_does_not_claim_a_capability_it_has_no_method_for` (the Nix one is
+`no_adapter_claims_a_capability_the_trait_has_no_method_for` in `tests/nixpkgs.rs`), and
+`the_adapter_claims_only_what_it_implements` in the same file is the positive half: the capabilities
+it does claim are the ones it really implements.
+
+**Migration note.** Removing the claim changed public output: `nexa source info` and
+`nexa source list --json` no longer print `validate_compatibility` for any source, and the
+"capabilities" line in `nexa source info` moved it from supported to `not supported`. Any consumer
+matching on the string will see it disappear from the supported list and appear in the unsupported
+list; nothing else changed shape. The enum value itself still parses, so a document produced by an
+older build loads without error.
 
 `Unsupported` is not a failure. It is not transient, it does not stop a search across other sources,
 and it is the correct answer for a source declining an operation it never claimed.
+
+## Digests and verification
+
+Five different things get called "verified". They are not interchangeable, and the code supports
+exactly two of them:
+
+| Thing | Exists? | Where | What it proves |
+|---|---|---|---|
+| a checksum in the metadata | yes | `PackageMetadata.checksum` | what the **source said**; Nexa has not checked it |
+| an expected digest given to `download` | yes | `Downloaded::expected` | what the **caller asked for** |
+| a comparison of arrived bytes against that digest | yes | `Downloaded::verified()`, `verify_bytes` | that they match, **or** that nothing could be checked |
+| a signature check | **no** | — | nothing |
+| a post-install check on the machine | **no** | — | nothing |
+
+`verified()` is `false` when no digest was published — "no digest to check" is not "verified" — and
+`no_published_digest_is_not_verified` asserts it.
+
+`SourceCapability::Verify` means the third row only, and it means the whole of it: obtain an
+expected digest from a trusted source, obtain the bytes, compute the digest independently, compare,
+and **refuse to pass the artifact on when they differ**. Digest checking inside `download` is *not*
+this capability, because the expected digest there comes from the caller rather than from a trust
+decision about the source. No adapter claims `Verify`, and this document is not a claim that any
+does.
+
+## `available()` means configured
+
+`Adapter::available()` is synchronous, cheap, and called in a loop, so it cannot do I/O. All four
+adapters answer from configuration alone and return `Ok(())`; a failure becomes a named
+`SourceError::Unavailable` when a command first tries to use the source.
+
+Four questions are separate and only two can be answered cheaply:
+
+| Question | Who answers | Cost |
+|---|---|---|
+| configured? | `Adapter::available()` | none |
+| permitted? | `enabled` plus `TrustLevel::requires_consent` | none |
+| searchable? | the claimed capabilities | none |
+| reachable right now? | nothing, until a command tries and reports the failure | one request |
+
+`nexa source list` and `nexa source info` therefore report **`configured`**, not `available`. An
+earlier version printed `available`, which read as "this works" when the only fact known was "this
+is set up". `resolve` still asks every enabled source: reachability is discovered by asking, not by
+pre-checking. **Do not** turn `available()` into a network probe, and do not treat `configured` as
+permission to use a source — consent is the trust rule's job.
 
 ## Trust
 
@@ -115,12 +183,14 @@ Nixpkgs 40, AUR 60, GitHub 70, community catalogue 80, user catalogue 90, unsign
 Rules that hold for every adapter:
 
 * **`available()` is synchronous and cheap.** It is called in a loop over every source. It answers
-  "is the tool here / is this even the right distribution" — not "does the network work".
+  "is this configured" — not "is the tool here" and not "does the network work". Its result is
+  reported as `configured`.
 * **No shell strings, ever.** A command is an `Invocation`: a program and an argument vector. Tests
   assert that metacharacters stay in one element.
-* **Downloads are verified.** `download` returns `Downloaded`, which carries the SHA-256 of what
-  actually arrived beside the digest that was published, and `verify_bytes` refuses a mismatch.
-  `verified()` is **false** when nothing was published — "no digest to check" is not "verified".
+* **Downloads are verified against what the caller expected.** `download` returns `Downloaded`,
+  which carries the SHA-256 of what actually arrived beside the expected digest, and `verify_bytes`
+  refuses a mismatch. `verified()` is **false** when nothing was expected — "no digest to check" is
+  not "verified". This is not `SourceCapability::Verify`; see above.
 
 ## Testing without the tool
 

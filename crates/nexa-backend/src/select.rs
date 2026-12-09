@@ -299,8 +299,8 @@ pub const RULES: &[&str] = &[
 ///
 /// [`select`] answers "which variant?"; this is the evidence behind the answer. They are
 /// separated so a caller that must *show* the rejections (the CLI's router does) can do so without
-/// re-running the checks or parsing a sentence out of an error. Both go through the same
-/// [`check`], so there is exactly one implementation of the rules.
+/// re-running the checks or parsing a sentence out of an error. Both go through the same private
+/// `check`, so there is exactly one implementation of the rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Evaluation {
     /// Candidates that passed every check, in manifest order, unranked.

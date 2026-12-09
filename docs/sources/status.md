@@ -24,6 +24,24 @@ milestone was found by a failing CI job and re-verified by a green one.
 | Download verification (`sha256`, refuses mismatch) | DONE | `download::tests::*` pinned to the SHA-256 test vectors |
 | `Fetcher::get_with_headers` (token never in a URL) | DONE | added with a default that *refuses*, so a fetcher cannot silently drop the credential |
 
+## Unified candidate and resolver (RFC-012 Stage A)
+
+| Item | Status | Evidence |
+|---|---|---|
+| `UnifiedCandidate`: typed package type, provenance, compatibility, 12 optional metadata fields | DONE | `candidate::tests::*` and `tests/unified_candidate.rs` — provenance is copied verbatim, and a source may not claim a type it cannot produce |
+| Four-state compatibility with field-level checks | DONE | `compatibility::tests::*` — including that an unstated requirement is neutral while "we confirmed nothing" is `Unknown` |
+| Validation split into identity / shape / trust | DONE | `tests/unified_candidate.rs` — each stage asserted separately, and unknown metadata does **not** invalidate |
+| Deterministic ranking over eight documented keys | **ACCEPTED** | `tests/resolver.rs` — the input is rotated and reversed and the order does not change; the tie-break is the fingerprint-prefixed identity, so two catalogues serving one `id@version` cannot tie |
+| Typed rejections, nothing dropped silently | DONE | 13 variants, `every_rejection_has_a_stable_code` |
+| Duplicate and confusion handling | DONE | `(fingerprint, identity)` keying; a repository path and a package name are not merged |
+| `nexa resolve` with `--json` | DONE | `apps/nexa-cli/tests/resolve.rs`, ten tests, offline |
+| `SourceCapability::ValidateCompatibility` | **REMOVED FROM ALL ADAPTERS** | the claim was false — no trait method, nothing implemented it. Removed from the four descriptors; the enum variant is kept inert so old documents still deserialise. Each adapter has a test asserting it does not claim it. See RFC-012 §21.2 |
+| `SourceCapability::Verify` | **DEFINED, UNCLAIMED, UNIMPLEMENTED** | means checking fetched bytes against an expected digest from a trusted source. No adapter claims it and none implements it; `download`'s digest check takes its expectation from the caller, which is a weaker thing. RFC-012 §21.3 |
+| `resolve --source github` says nothing | **FIXED (B.1)** | `resolve` now reports a source it did not ask in `skipped_sources`, with the missing capability and a sentence saying so, and fails when no source was asked at all. Four outcomes are distinguishable: empty search, failure, skip, not selected. RFC-012 §21.9 |
+| reporting `configured`, not `available` | **FIXED** | `available()` answers from configuration alone, so the CLI now reports `configured` and states that it does not mean the source was reached. The method keeps its name; the output does not overstate it. `resolve` still searches every enabled source. RFC-012 §21.4 |
+| Install / remove / upgrade through sources | NOT IMPLEMENTED | Stage A stops at ranking. No plan, no consent token, no journal |
+| Live validation of any source | NOT IMPLEMENTED | no real source was contacted in this milestone |
+
 ## Sources
 
 | Source | Status | What is exercised | What is not |
@@ -65,7 +83,7 @@ milestone was found by a failing CI job and re-verified by a green one.
 | local Nexa registry for portable apps, XDG layout | unchanged | `nexa-backend-apps` AppImage store |
 | safe extraction (tar/zip) | NOT IMPLEMENTED | no extraction code was added; `target.xz`/portable install is not implemented |
 | ownership and rollback for portable apps | NOT IMPLEMENTED | — |
-| unified `search`/`info`/`install`/`remove`/`refresh`/`check-updates`/`upgrade` | PARTIAL | `source list/info/search` exist; `refresh` is `update` (D-044) and unchanged; install/remove/upgrade/check-updates are not routed through sources |
+| unified `search`/`info`/`install`/`remove`/`refresh`/`check-updates`/`upgrade` | PARTIAL | `source list/info/search` exist, and `resolve` was added; `refresh` is `update` (D-044) and unchanged; install/remove/upgrade/check-updates are not routed through sources |
 | TUF trust levels that change install behaviour | PARTIAL | the *level* is implemented and changes behaviour; the TUF verification it would rest on exists in `nexa-security` and is not yet consulted by the catalogue adapter |
 | index generator (deterministic, sharded, ETag) | NOT IMPLEMENTED | `nexa-repository` writes indexes for publishing; no catalogue-scale generator |
 | community repositories over Git/HTTPS/local | PARTIAL | HTTPS and a local directory are representable; the Git transport is not implemented |

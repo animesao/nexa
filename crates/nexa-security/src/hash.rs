@@ -35,7 +35,8 @@ impl Digest {
     /// Hash a file, refusing anything larger than `max_bytes`.
     ///
     /// # Errors
-    /// - [`SecurityError::Io`] on read failure,
+    /// - [`SecurityError::Metadata`] when the file cannot be stat'ed or opened (both are reported
+    ///   as metadata failures, because the caller's fix is the same: a path that is not readable),
     /// - [`SecurityError::LimitExceeded`] when the file is too large.
     pub fn of_file(path: impl AsRef<Path>, max_bytes: u64) -> Result<Self, SecurityError> {
         let path = path.as_ref();

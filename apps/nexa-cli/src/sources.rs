@@ -70,6 +70,10 @@ pub fn build(config: &Config, selection: &Selection) -> anyhow::Result<Registry>
             runner,
             NixSourceConfig {
                 channel: channel_name.clone(),
+                // The same program the backend is configured to run. Before this, the adapter
+                // spawned a bare `nix` whatever `[backend] nix_binary` said, so a machine with a
+                // pinned path reported nixpkgs as unavailable while `nexa install` worked.
+                binary: config.backend.nix_binary.clone(),
                 ..NixSourceConfig::default()
             },
         );
@@ -122,9 +126,15 @@ pub fn offline_selection() -> Selection {
 
 /// The selection a user gets when they name no source.
 ///
-/// The AUR is only meaningful where pacman exists, so it is included only when the configured
-/// backend is pacman or none was pinned and the machine is Arch. That check lives in
-/// [`AurSource::available`] rather than here, so this function stays a pure policy statement.
+/// Every source this build can construct, unconditionally. There is deliberately no
+/// distribution check here, and there is none anywhere else either: `AurSource::available` returns
+/// `Ok(())` for every machine, so the AUR is registered, listed as available, and asked on a Debian
+/// box as readily as on Arch. Its candidates are then filtered by compatibility and trust like any
+/// other, and an install from it needs `--allow-untrusted`.
+///
+/// An earlier version of this comment claimed the Arch check lived in `AurSource::available`. It
+/// does not. Recorded here rather than quietly corrected, because "the AUR is available everywhere"
+/// is a real behaviour a reviewer should see stated.
 #[must_use]
 pub fn default_selection() -> Selection {
     Selection::all()

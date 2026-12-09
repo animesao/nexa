@@ -81,7 +81,10 @@ fn minimal_input() -> PlanInput {
             )],
             unmodelled: Vec::new(),
         },
-        machine: MachineContext::default(),
+        machine: MachineContext {
+            architecture: Some("x86_64".to_string()),
+            ..Default::default()
+        },
         policy: Policy::default(),
         backend_id: "nix".to_string(),
         intent: PlanIntent {

@@ -185,7 +185,10 @@ mod tests {
                 )],
                 unmodelled: Vec::new(),
             },
-            machine: Default::default(),
+            machine: MachineContext {
+                architecture: Some("x86_64".to_string()),
+                ..Default::default()
+            },
             policy: Policy::default(),
             backend_id: "nix".to_string(),
             intent: PlanIntent {

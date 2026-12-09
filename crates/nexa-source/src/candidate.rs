@@ -1,6 +1,6 @@
 //! The unified package candidate: one package, from one source, with its unknowns intact.
 //!
-//! [`Candidate`](crate::model::Candidate) is what a source returns, and it is deliberately small:
+//! [`Candidate`] is what a source returns, and it is deliberately small:
 //! nine fields every adapter can fill without lying. A resolver needs more than that - what kind of
 //! thing the candidate is, what it needs to run, where it came from, and which fields nobody
 //! supplied - and it needs all of it *without* the source gaining an opinion about policy.

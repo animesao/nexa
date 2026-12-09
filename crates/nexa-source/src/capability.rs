@@ -33,9 +33,27 @@ pub enum SourceCapability {
     Refresh,
     /// Can fetch the bytes of an artifact.
     Download,
-    /// Can verify a digest or a signature it published.
+    /// Verifies bytes it fetched against an expected digest from a trusted source.
+    ///
+    /// **No source claims this yet, and the `Adapter` trait has no method for it.** The checks that
+    /// do exist are not this: [`crate::download::Downloaded::verified`] compares arrived bytes with
+    /// the digest the *caller* passed to `download`, which is a different question with its own
+    /// honest answer (`false` when nothing was published). A checksum sitting in
+    /// [`crate::candidate::PackageMetadata`] is a third thing: it is what the source *said*, not
+    /// something Nexa checked.
+    ///
+    /// Signature checking and post-install integrity checking do not exist at all.
     Verify,
-    /// Can say whether a candidate is compatible with this machine.
+    /// Historically: "can say whether a candidate is compatible with this machine".
+    ///
+    /// **No adapter claims this and none should.** Even the wording was wrong: deciding whether a
+    /// candidate fits is the resolver's job, computed centrally from the candidate's own metadata,
+    /// and no source is asked. The `Adapter` trait has no method for it.
+    ///
+    /// The variant is kept, not deleted, so that a `nexa source info --json` document written by an
+    /// older build still deserialises and a stored capability set still round-trips. It is
+    /// recognisable and inert: see `docs/sources/adapter-api.md` for the migration note. If the
+    /// variant is ever reused, it must mean something an adapter can actually be asked to do.
     ValidateCompatibility,
     /// Can check for a newer version of what it installed.
     CheckUpdates,
@@ -93,8 +111,12 @@ impl SourceCapability {
             Self::Upgrade => "upgrades a package",
             Self::Refresh => "refreshes its own metadata",
             Self::Download => "fetches an artifact's bytes",
-            Self::Verify => "verifies a digest or signature it published",
-            Self::ValidateCompatibility => "says whether a candidate fits this machine",
+            Self::Verify => "checks fetched bytes against an expected digest from a trusted source",
+            // Printed only if something claims it, which nothing does. Kept accurate anyway so a
+            // future reuse cannot inherit a stale sentence.
+            Self::ValidateCompatibility => {
+                "reserved; no source can answer this, because the resolver decides compatibility"
+            }
             Self::CheckUpdates => "reports newer versions of what it installed",
         }
     }

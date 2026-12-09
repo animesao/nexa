@@ -87,7 +87,6 @@ impl NixpkgsSource {
                 SourceCapability::Search,
                 SourceCapability::Info,
                 SourceCapability::Resolve,
-                SourceCapability::ValidateCompatibility,
             ]),
             TrustLevel::OfficialTrusted,
         );

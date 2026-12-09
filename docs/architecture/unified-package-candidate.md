@@ -188,11 +188,34 @@ The comparison key is a total order over eight documented components, applied in
 | 8 | `tie_break` | `provenance fingerprint` then install identity, so the order is **total** |
 
 **Trust is compared before version.** A newer package from a less-trusted source does not outrank an
-older one from a trusted source. This is asserted by a test, because the failure looks like a feature.
+older one from a trusted source. Asserted by `an_older_trusted_candidate_beats_a_newer_untrusted_one`,
+because the failure looks like a feature.
 
-**Source preference is compared before trust.** Naming `--prefer aur` puts AUR candidates first among
-those the policy offers. It does not override the trust floor: a preference reorders what is offered,
-it does not make something offerable. Both halves have a test.
+**Source preference (key 1) is compared before trust (key 3), and source priority (key 5) after it.**
+That asymmetry is deliberate and is not a ranking key at all in the first case:
+
+> **The trust floor is a filter that runs before any scoring, not key 3.**
+> Key 3 orders candidates that *already passed* the floor. The floor itself
+> (`Policy::require_trust`) is applied in the exclusion pass in `rank()`, alongside the compatibility
+> and duplicate checks, so a candidate below it is rejected with `ConsentRequired` and never reaches
+> `score_of`. That is why a preference cannot bring it back: there is nothing left to prefer.
+> `--allow-untrusted` lowers the floor; it does not touch the order.
+
+So the two statements that look contradictory are both true, and separate:
+
+* **Among candidates that passed the floor**, naming a source puts its candidates first *even when
+  another candidate is more trusted* — because key 1 is compared before key 3. Naming `--prefer aur`
+  on an Arch box deliberately offers `aur:foo` (untrusted) above `nixpkgs:foo` (official).
+  `scenario_a_preference_outranks_higher_trust_among_offerable_candidates` proves this, and proves
+  the baseline (without the preference the official one wins) so the test measures the preference.
+* **A candidate below the floor is never offered**, whatever the preference.
+  `scenario_b_the_trust_floor_rejects_before_ranking_and_preference_cannot_undo_it` and
+  `preference_cannot_offer_a_candidate_the_trust_floor_refuses` prove it, asserting the rejection
+  reason is `ConsentRequired` rather than a ranking outcome.
+
+`source_priority` is compared *after* trust, so a configured priority cannot beat a trust
+difference — it only settles candidates of equal trust. A user who wants a source to win on trust
+must prefer it (key 1), not raise its priority.
 
 **Determinism** means the input order cannot decide the winner. The tests rotate and reverse the
 input and assert the output is identical. Key 8 is the fingerprint-prefixed identity, not the
@@ -205,9 +228,11 @@ anything unparseable would make the AUR unrankable. Two documented consequences:
 dominates (because it is read from `1:2` as `1`), and a prerelease suffix compares equal to its
 release and falls through to the tie-break.
 
-**This policy is proposed, not accepted.** It implements RFC-012's Stage B plan and there is no
-`D-050` recording it as a binding decision. Nothing in this stage can install, so an unagreed policy
-can change an order and never a machine.
+**This policy is accepted.** The key order, and the split between the trust *floor* (a filter) and
+trust *ranking* (key 3), were reviewed and approved as the resolver's contract; RFC-012 §21.1 and
+§21.6 record the review. Nothing in this stage can install, so the order still cannot change a
+machine — but it is no longer provisional, and a future change to it is an architecture change, not
+a tuning exercise.
 
 ---
 
@@ -285,25 +310,26 @@ Said plainly, because each of these is easy to assume from the presence of a typ
 
 ---
 
-## 12. Known defect: a capability nothing implements
+## 12. Resolved defect: a capability nothing implemented
 
-All four adapters advertise `SourceCapability::ValidateCompatibility`. The `Adapter` trait has no
-method for it, and none of the four implements compatibility checking. `nexa source info` therefore
-prints a capability that cannot be honoured.
+All four adapters used to advertise `SourceCapability::ValidateCompatibility`. The `Adapter` trait
+has no method for it, none of the four implemented it, and `nexa source info` printed it as
+supported.
 
-This stage did **not** fix it, deliberately:
+**Fixed.** The claim was removed from the descriptors of `nexa-source-aur`, `nexa-source-catalogue`,
+`nexa-source-github` and `nexa-source-nix`. Compatibility is computed centrally, from the candidate's
+own metadata, which is the opposite of per-adapter checking — so no method was added to replace it.
+Each adapter has a test asserting it does not claim either capability that has no method behind it.
 
-* compatibility is now computed in one place, from the candidate's own metadata, which is the
-  opposite of per-adapter checking;
-* removing the claim changes what `nexa source info` prints for every source, which is a
-  user-visible change to a shipped command and deserves its own review.
+The enum variant is deliberately kept. Deleting it would break deserialising a document written by an
+older build and change the public `SourceCapability::ALL` list, for no benefit: an unclaimed variant
+is inert. It is documented as reserved.
 
-It is recorded here and in `docs/sources/status.md` rather than quietly left in place. The resolver
-does not consult the capability: it evaluates compatibility itself, so the false claim cannot change
-a ranking.
+**Migration:** `nexa source info` and `--json` no longer list `validate_compatibility` as supported;
+it now appears under `not supported:`. Full table in RFC-012 §21.2.
 
-The same review should decide what `SourceCapability::Verify` means now that digests are verified in
-`download`.
+`SourceCapability::Verify` is defined but unimplemented and unclaimed — see RFC-012 §21.3. Digest
+checking in `download` is a different, weaker guarantee and is not this capability.
 
 ---
 

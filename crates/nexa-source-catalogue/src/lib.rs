@@ -135,7 +135,6 @@ impl CatalogueSource {
                 SourceCapability::Info,
                 SourceCapability::Resolve,
                 SourceCapability::Download,
-                SourceCapability::ValidateCompatibility,
             ]),
             trust,
         );
@@ -390,6 +389,26 @@ mod tests {
     )]
 
     use super::*;
+
+    /// A fetcher that refuses: constructing an adapter must not reach the network, and these
+    /// capability tests must not either.
+    #[derive(Debug)]
+    struct Offline;
+
+    #[async_trait]
+    impl Fetcher for Offline {
+        async fn get(
+            &self,
+            url: &Url,
+            _conditional: Option<&nexa_network::Conditional>,
+        ) -> Result<nexa_network::FetchResponse, NetworkError> {
+            Err(NetworkError::Policy {
+                url: url.to_string(),
+                reason: "this test does not use the network".to_string(),
+            })
+        }
+    }
+
     use chrono::{TimeZone as _, Utc};
     use nexa_repository::{FORMAT_VERSION, RepositoryKind};
 
@@ -403,6 +422,53 @@ mod tests {
             channels: vec![nexa_manifest::Channel::Stable],
             trusted_keyids: keyids.iter().map(|key| (*key).to_string()).collect(),
             generated_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+        }
+    }
+
+    #[test]
+    fn it_does_not_claim_a_capability_it_has_no_method_for() {
+        // The contract this asserts is the one the trait can actually keep: every capability a
+        // source claims has a method behind it, and the two capabilities with no method are not
+        // claimed by anyone.
+        //
+        // `ValidateCompatibility` and `Verify` both used to appear in adapter capability lists.
+        // `ValidateCompatibility` was claimed by all four adapters and backed by nothing; `Verify`
+        // was claimed by none but described as though it were implemented. Neither is a per-source
+        // question: compatibility is decided centrally by the resolver, and digest checking lives
+        // in `download`.
+        // Reuses this module's own fixture builder rather than hand-building an index, so the test
+        // cannot drift from what a real catalogue looks like.
+        let adapter = CatalogueSource::new(
+            index(RepositoryKind::Local, &[]),
+            ChannelIndex {
+                format: FORMAT_VERSION,
+                repository: "catalogue".to_string(),
+                channel: nexa_manifest::Channel::Stable,
+                generated_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+                packages: Vec::new(),
+                signature: None,
+            },
+            Arc::new(Offline),
+            CatalogueConfig::new("x86_64-linux", "x86_64"),
+        );
+        for unbacked in [
+            SourceCapability::ValidateCompatibility,
+            SourceCapability::Verify,
+        ] {
+            assert!(
+                !adapter.supports(unbacked),
+                "`{unbacked}` has no method on `Adapter`, so claiming it is a false claim"
+            );
+        }
+        // And the claim that survives is real: every capability it does claim has a method.
+        for claimed in adapter.descriptor().capabilities.iter() {
+            assert!(
+                !matches!(
+                    claimed,
+                    SourceCapability::ValidateCompatibility | SourceCapability::Verify
+                ),
+                "`{claimed}` is claimed with no method behind it"
+            );
         }
     }
 

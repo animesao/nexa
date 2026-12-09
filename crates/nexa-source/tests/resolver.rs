@@ -764,6 +764,152 @@ fn a_tie_break_that_ignores_the_source_makes_the_order_depend_on_input() {
     );
 }
 
+// ---------------------------------------------------------------- preference vs. trust floor
+//
+// Two questions that look alike and are not:
+//
+//   A. Among candidates that already passed the floor, may a preference put a less-trusted source
+//      ahead of a more trusted one?              -> yes, key 1 is compared before key 3.
+//   B. May a preference bring back a candidate the floor refused?  -> no, ever. The floor runs
+//      before scoring, so no preference can reach it.
+//
+// Both are tested from the behaviour, not from the key list, because the key list is what is in
+// question. Scenario A is the one that distinguishes "preference before trust" from "trust first,
+// preference only as a tie-break": if the preference were compared *after* trust, A would fail
+// while B would still pass.
+
+#[test]
+fn scenario_a_preference_outranks_higher_trust_among_offerable_candidates() {
+    // The preferred source is `aur`, which is Untrusted. The other is `nexa-official`, which is
+    // OfficialTrusted. Both pass the floor: `Policy::default()` requires UserTrusted, and the
+    // explicit `require_trust: Untrusted` below makes that unambiguous rather than implied by
+    // `consent_threshold`.
+    //
+    // Everything else is equal on purpose: same identifier, same version, both `Nexa`-kind with no
+    // artifact so both infer `Catalogue`, same metadata completeness, no configured priority. The
+    // only differences that survive to the comparison are preference (key 1) and trust (key 3),
+    // and key 1 is compared first. Different source ids also keep them out of the duplicate rule.
+    let preferred_untrusted = make(
+        "nexa:foo",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::Untrusted,
+        "nexa-community",
+        None,
+    );
+    let other_trusted = make(
+        "nexa:foo",
+        SourceKind::Nexa,
+        "1.0.0",
+        TrustLevel::OfficialTrusted,
+        "nexa-official",
+        None,
+    );
+    let policy = Policy {
+        require_trust: TrustLevel::Untrusted,
+        preferred_sources: vec!["nexa-community".to_string()],
+        ..Policy::default()
+    };
+
+    let result = resolve::rank(
+        vec![other_trusted, preferred_untrusted],
+        &machine(),
+        &policy,
+        &[],
+    );
+
+    assert_eq!(
+        result.accepted.len(),
+        2,
+        "both candidates pass the floor, so this is a ranking question: {:?}",
+        result.rejected
+    );
+    let order: Vec<&str> = result
+        .accepted
+        .iter()
+        .map(|ranked| ranked.candidate.provenance.source_id.as_str())
+        .collect();
+    assert_eq!(
+        order,
+        ["nexa-community", "nexa-official"],
+        "preference (key 1) must be compared before trust (key 3) among offerable candidates"
+    );
+
+    // The premise, asserted rather than assumed: without the preference the trusted one wins, so
+    // the reversal above is caused by the preference and not by something else in the score.
+    let unranked = resolve::rank(
+        vec![
+            make(
+                "nexa:foo",
+                SourceKind::Nexa,
+                "1.0.0",
+                TrustLevel::Untrusted,
+                "nexa-community",
+                None,
+            ),
+            make(
+                "nexa:foo",
+                SourceKind::Nexa,
+                "1.0.0",
+                TrustLevel::OfficialTrusted,
+                "nexa-official",
+                None,
+            ),
+        ],
+        &machine(),
+        &Policy {
+            require_trust: TrustLevel::Untrusted,
+            ..Policy::default()
+        },
+        &[],
+    );
+    let baseline: Vec<&str> = unranked
+        .accepted
+        .iter()
+        .map(|ranked| ranked.candidate.provenance.source_id.as_str())
+        .collect();
+    assert_eq!(
+        baseline,
+        ["nexa-official", "nexa-community"],
+        "without a preference, higher trust wins - so the test above is measuring the preference"
+    );
+}
+
+#[test]
+fn scenario_b_the_trust_floor_rejects_before_ranking_and_preference_cannot_undo_it() {
+    // The preferred source offers a candidate *below* the floor. The expectation is not "it ranks
+    // last": it is that it never reaches the ranking at all, and that the rejection names the trust
+    // reason rather than a ranking outcome.
+    let preferred_below_floor = aur("128.0");
+    let policy = Policy {
+        require_trust: TrustLevel::UserTrusted,
+        preferred_sources: vec!["aur".to_string()],
+        ..Policy::default()
+    };
+
+    let result = resolve::rank(vec![preferred_below_floor], &machine(), &policy, &[]);
+
+    assert!(
+        result.accepted.is_empty(),
+        "a preference must not return a candidate the floor refused: {:?}",
+        result.accepted
+    );
+    assert_eq!(result.rejected.len(), 1, "refused, not dropped silently");
+    let rejected = &result.rejected[0];
+    assert!(
+        matches!(
+            rejected.reason,
+            Rejection::ConsentRequired {
+                trust: TrustLevel::Untrusted
+            }
+        ),
+        "the reason must be the floor, not a ranking outcome: {:?}",
+        rejected.reason
+    );
+    // And it is refused rather than hidden: the row carries the source id so the CLI can print it.
+    assert_eq!(rejected.source_id, "aur");
+}
+
 #[test]
 fn preference_cannot_offer_a_candidate_the_trust_floor_refuses() {
     // The brief's key requirement, tested directly rather than inferred from the key order.

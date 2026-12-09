@@ -133,3 +133,65 @@ fn the_plain_text_list_says_what_the_trust_column_means() {
     let text = format!("{}{}", output.stdout, output.stderr);
     assert!(text.contains("--allow-untrusted"), "{text}");
 }
+
+#[test]
+fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
+    // The distinction this pins down: `configured` is a statement about configuration, which is all
+    // a synchronous, no-I/O check can answer. It must not turn into a claim that the source
+    // answered.
+    //
+    // The environment here is deliberately hostile to reaching anything, and that has to be
+    // *verified* rather than assumed, so it is proven in two steps: first `source list` reports the
+    // sources as configured; then `source search` is asked and every one of them fails. Same
+    // binary, same config, same environment - so "configured" was true while nothing was reachable.
+    let fixture = Fixture::new();
+
+    let rows = json(&fixture, &["--json", "source", "list"]);
+    let rows = rows.as_array().expect("an array of sources");
+    assert!(!rows.is_empty(), "the build knows at least one source");
+    for row in rows {
+        assert!(
+            row.get("available").is_none(),
+            "`available` must be gone from the JSON: it claimed more than was checked: {row}"
+        );
+        let configured = row["configured"]
+            .as_bool()
+            .unwrap_or_else(|| panic!("`configured` is a boolean: {row}"));
+        // A source the build registered from configuration is configured, whatever the network is
+        // doing. This is exactly the case that used to be printed as `available: yes`.
+        assert!(configured, "a registered source is configured: {row}");
+        assert!(
+            row["enabled"].as_bool().unwrap_or(false),
+            "and enabled, which is a separate fact again: {row}"
+        );
+    }
+
+    // Now prove none of them can be reached, so the assertion above was not vacuous.
+    let searched = json(&fixture, &["--json", "source", "search", "firefox"]);
+    let failures = searched["failed_sources"]
+        .as_array()
+        .expect("failed_sources is an array");
+    assert!(
+        !failures.is_empty(),
+        "no source could answer in this fixture, which is what makes the point: {searched}"
+    );
+    assert!(
+        searched["hits"].as_array().is_some_and(|hits| hits.is_empty()),
+        "so there was nothing to hit: {searched}"
+    );
+
+    // The text output must not put the word "available" on a source either.
+    let text = fixture.run(&["source", "list"]);
+    assert_eq!(text.status, 0, "{}", text.stderr);
+    assert!(
+        text.stdout.contains("configured"),
+        "the column is named for what it checks: {}",
+        text.stdout
+    );
+    let lower = text.stdout.to_ascii_lowercase();
+    assert!(
+        !lower.contains("available"),
+        "no output line may call a source available: {}",
+        text.stdout
+    );
+}

@@ -1,8 +1,19 @@
 //! `nexa source list|info|search`.
 //!
-//! These report the source layer as it actually is on this machine. `list` runs every adapter's
-//! availability check and prints the reason for each one that cannot be used, because "Nixpkgs:
-//! unavailable" and "Nixpkgs: not configured" are different facts and a user needs to know which.
+//! These report the source layer as it is **configured**, which is the only thing that can be
+//! answered without doing I/O. Four questions get confused with each other and are kept apart here:
+//!
+//! | Question | Answered here? | By what |
+//! |---|---|---|
+//! | configured? | **yes** | `Adapter::available()`, which every adapter answers from configuration alone |
+//! | reachable right now? | **no** | nothing yet; a command that tries and fails reports it |
+//! | searchable? | yes | the claimed `search`/`info` capabilities |
+//! | permitted? | yes | `enabled` plus the trust level that decides consent |
+//!
+//! `nexa source list` used to print `available` for the first of those, which overstated it: a
+//! machine with no network and no `nix` binary listed every source as available, because
+//! `available()` answers "is this configured" and must stay cheap and synchronous. The column and
+//! the JSON field are now called `configured`, and no output claims a source was reached.
 
 use std::fmt::Write as _;
 
@@ -31,9 +42,14 @@ pub struct Listing {
     pub requires_consent: bool,
     /// Whether the user has it enabled.
     pub enabled: bool,
-    /// Whether it can be used here and now.
-    pub available: bool,
-    /// Why not, when it cannot.
+    /// Whether it is configured on this machine.
+    ///
+    /// This is `Adapter::available()`, which is synchronous and does no I/O, so it cannot know
+    /// whether the source is reachable: all four adapters answer from configuration alone. It is
+    /// **not** a statement that the source answered, that it can be searched, or that the user may
+    /// install from it. Renamed from `available` for exactly that reason.
+    pub configured: bool,
+    /// Why it is not configured, when the adapter can say.
     pub reason: Option<String>,
     /// What it can do.
     pub capabilities: Vec<&'static str>,
@@ -53,7 +69,7 @@ pub fn list(config: &Config, format: Format) -> Result<()> {
         .map(|entry| {
             let adapter = entry.adapter.as_ref();
             let descriptor = adapter.descriptor();
-            let availability = adapter.available();
+            let configuration = adapter.available();
             Listing {
                 id: descriptor.id.clone(),
                 name: descriptor.name.clone(),
@@ -62,8 +78,8 @@ pub fn list(config: &Config, format: Format) -> Result<()> {
                 trust: descriptor.trust.as_str(),
                 requires_consent: descriptor.trust.requires_consent(),
                 enabled: descriptor.enabled,
-                available: availability.is_ok(),
-                reason: availability.err().map(|error| error.to_string()),
+                configured: configuration.is_ok(),
+                reason: configuration.err().map(|error| error.to_string()),
                 capabilities: descriptor
                     .capabilities
                     .iter()
@@ -76,14 +92,14 @@ pub fn list(config: &Config, format: Format) -> Result<()> {
     if format.is_json() {
         return output::json(&rows);
     }
-    output::line("source     kind      trust      available  capabilities");
+    output::line("source     kind      trust      configured capabilities");
     for listing in &rows {
         output::line(format!(
             "{:<10} {:<9} {:<10} {:<10} {}",
             listing.id,
             listing.kind,
             listing.trust,
-            if listing.available { "yes" } else { "no" },
+            if listing.configured { "yes" } else { "no" },
             if listing.capabilities.is_empty() {
                 "none".to_string()
             } else {
@@ -104,6 +120,11 @@ pub fn list(config: &Config, format: Format) -> Result<()> {
     output::note(
         "a source whose trust is `unsigned` or `untrusted` cannot be installed from without \
          --allow-untrusted",
+    );
+    // "configured" is not "reachable", and saying so costs one line.
+    output::note(
+        "`configured` means the source is set up on this machine; it does not mean it was \
+         reached. `nexa resolve` asks the sources and reports any that fail",
     );
     Ok(())
 }
@@ -164,8 +185,10 @@ pub fn info(config: &Config, id: &str, format: Format) -> Result<()> {
     if !missing.is_empty() {
         let _ = writeln!(text, "not supported: {}", missing.join(", "));
     }
+    // Named `configured` for the same reason as the column: this is a configuration answer, not a
+    // statement about reachability.
     if let Err(error) = adapter.available() {
-        let _ = writeln!(text, "unavailable:  {error}");
+        let _ = writeln!(text, "not configured: {error}");
     }
     if format.is_json() {
         return output::json(&serde_json::json!({

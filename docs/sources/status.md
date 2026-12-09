@@ -31,13 +31,13 @@ milestone was found by a failing CI job and re-verified by a green one.
 | `UnifiedCandidate`: typed package type, provenance, compatibility, 12 optional metadata fields | DONE | `candidate::tests::*` and `tests/unified_candidate.rs` — provenance is copied verbatim, and a source may not claim a type it cannot produce |
 | Four-state compatibility with field-level checks | DONE | `compatibility::tests::*` — including that an unstated requirement is neutral while "we confirmed nothing" is `Unknown` |
 | Validation split into identity / shape / trust | DONE | `tests/unified_candidate.rs` — each stage asserted separately, and unknown metadata does **not** invalidate |
-| Deterministic ranking over eight documented keys | DONE | `tests/resolver.rs` — the input is rotated and reversed and the order does not change |
+| Deterministic ranking over eight documented keys | **ACCEPTED** | `tests/resolver.rs` — the input is rotated and reversed and the order does not change; the tie-break is the fingerprint-prefixed identity, so two catalogues serving one `id@version` cannot tie |
 | Typed rejections, nothing dropped silently | DONE | 13 variants, `every_rejection_has_a_stable_code` |
 | Duplicate and confusion handling | DONE | `(fingerprint, identity)` keying; a repository path and a package name are not merged |
 | `nexa resolve` with `--json` | DONE | `apps/nexa-cli/tests/resolve.rs`, ten tests, offline |
-| **`SourceCapability::ValidateCompatibility`** | **FALSE CLAIM** | claimed by all four adapters, backed by no method. Compatibility is computed centrally instead; see `docs/architecture/unified-package-candidate.md` §12 |
-| **`SourceCapability::Verify`** | **CLAIMED BY NOBODY** | no adapter claims it, which is honest: there is no trait method for it. Digest verification happens in `download` (`Downloaded::verified()`), which is not the same thing as "can verify a digest or a signature it published". Wording to be narrowed by decision, not by this table |
-| **`available()` ≠ reachable ≠ permitted** | **OVERLOADED** | all four adapters return `Ok(())` unconditionally, so the registry's `usable()` means "enabled in configuration", not "reachable" or "the user permits it". `nexa source list` reports it as `available`, which overstates it. `resolve` still searches every enabled source, which is intended |
+| `SourceCapability::ValidateCompatibility` | **REMOVED FROM ALL ADAPTERS** | the claim was false — no trait method, nothing implemented it. Removed from the four descriptors; the enum variant is kept inert so old documents still deserialise. Each adapter has a test asserting it does not claim it. See RFC-012 §21.2 |
+| `SourceCapability::Verify` | **DEFINED, UNCLAIMED, UNIMPLEMENTED** | means checking fetched bytes against an expected digest from a trusted source. No adapter claims it and none implements it; `download`'s digest check takes its expectation from the caller, which is a weaker thing. RFC-012 §21.3 |
+| reporting `configured`, not `available` | **FIXED** | `available()` answers from configuration alone, so the CLI now reports `configured` and states that it does not mean the source was reached. The method keeps its name; the output does not overstate it. `resolve` still searches every enabled source. RFC-012 §21.4 |
 | Install / remove / upgrade through sources | NOT IMPLEMENTED | Stage A stops at ranking. No plan, no consent token, no journal |
 | Live validation of any source | NOT IMPLEMENTED | no real source was contacted in this milestone |
 

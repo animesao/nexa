@@ -322,10 +322,11 @@ impl PackageMetadata {
 
     /// How many fields are known.
     ///
-    /// Used as one ranking input, and it is deliberately *not* a measure of quality: a Nixpkgs
-    /// candidate with three known fields is not worse than a GitHub candidate with eight, because
-    /// they are not competing on the same axis. The resolver weights this last, after trust,
-    /// compatibility and package type.
+    /// Used as one ranking input (key 7 of 8), and it is deliberately *not* a measure of quality: a
+    /// Nixpkgs candidate with three known fields is not worse than a GitHub candidate with eight,
+    /// because they are not competing on the same axis. Being the penultimate key, it only decides
+    /// between candidates that already tie on preference, compatibility, trust, package type,
+    /// configured priority and version.
     #[must_use]
     pub fn known_field_count(&self) -> usize {
         self.fields()

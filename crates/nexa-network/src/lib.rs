@@ -4,7 +4,8 @@
 //! use nexa_network::{FetchPolicy, HttpFetcher, Fetcher, Url};
 //! # async fn demo() -> Result<(), nexa_network::NetworkError> {
 //! let fetcher = HttpFetcher::new(FetchPolicy::default())?;
-//! let url = Url::parse("https://example.org/index.json")?;
+//! // `Url::parse` fails with its own error type, which `NetworkError` does not convert from.
+//! let url = Url::parse("https://example.org/index.json").expect("a literal URL parses");
 //! let response = fetcher.get(&url, None).await?;
 //! println!("{} bytes, status {}", response.body.len(), response.status);
 //! # Ok(())

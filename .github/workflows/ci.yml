@@ -80,6 +80,49 @@ jobs:
         if: failure()
         run: |
           bash .github/scripts/annotate.sh /tmp/clippy.log "cargo clippy"
+      # `cargo test --all-targets` deliberately skips doctests, and several crates in this
+      # workspace document their public API with runnable examples (`nexa-network`'s module docs,
+      # for one). Without this step a doc example can rot into a compile error nobody sees.
+      - name: cargo test (doc)
+        run: |
+          set -o pipefail
+          cargo test --workspace --doc 2>&1 | tee /tmp/doc.log
+      - name: annotate doctests
+        if: failure()
+        run: |
+          bash .github/scripts/annotate.sh /tmp/doc.log "cargo test --doc"
+      # A debug build does not prove the release profile links: LTO and codegen settings differ, and
+      # the shipped binary is a release one. Building the whole workspace here keeps that honest
+      # without waiting for a tag.
+      - name: cargo build (release)
+        run: |
+          set -o pipefail
+          cargo build --workspace --release 2>&1 | tee /tmp/release.log
+      - name: annotate release build
+        if: failure()
+        run: |
+          bash .github/scripts/annotate.sh /tmp/release.log "cargo build --release"
+
+  # `rust-toolchain.toml` pins the toolchain CI *develops* with (currently 1.91.0), while
+  # `Cargo.toml` declares `rust-version = "1.85"`. Those are two different promises: the first is
+  # what the jobs above test, the second is what a user's older toolchain is promised. Only a job
+  # that installs the declared MSRV can keep the second promise honest, and until this existed the
+  # `rust-version` field was an untested claim.
+  msrv:
+    name: msrv (1.85)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo check at the declared MSRV
+        run: |
+          set -o pipefail
+          cargo check --workspace --all-targets 2>&1 | tee /tmp/msrv.log
+      - name: annotate msrv
+        if: failure()
+        run: |
+          bash .github/scripts/annotate.sh /tmp/msrv.log "cargo check at MSRV 1.85"
 
   # The workspace built and tested on the architecture the release ships for that is not the
   # developer's. A cross-compile proves the code compiles; only running it proves the tests pass on

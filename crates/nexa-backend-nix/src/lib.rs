@@ -4,9 +4,12 @@
 //! [`nexa_backend::PackageBackend`].
 //!
 //! ```
+//! use nexa_backend::PackageBackend as _;
 //! use nexa_backend_nix::{NixBackend, NixConfig};
+//!
 //! let config = NixConfig::default();
 //! let backend = NixBackend::new(config);
+//! // `name` comes from the trait, so it has to be in scope.
 //! assert_eq!(backend.name(), "nix");
 //! ```
 

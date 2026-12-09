@@ -21,6 +21,8 @@
 //! [build]
 //! flake = "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7"
 //! attribute = "hello"
+//! [metadata]
+//! maintainer = "Nexa Test"
 //! "#;
 //! let manifest = Manifest::from_toml_str(toml).expect("valid manifest");
 //! assert_eq!(manifest.package.id.as_str(), "hello");

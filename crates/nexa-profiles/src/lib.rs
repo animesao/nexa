@@ -3,7 +3,9 @@
 //! ```
 //! use nexa_profiles::ProfileLayout;
 //! let layout = ProfileLayout::new("/home/tester", "/home/tester/.local/state/nexa");
-//! assert!(layout.user_profile("default").starts_with("/home/tester/.local/state/nexa"));
+//! // `user_profile` validates the name, so it returns a `Result` rather than a path.
+//! let profile = layout.user_profile("default").expect("a valid profile name");
+//! assert!(profile.starts_with("/home/tester/.local/state/nexa"));
 //! ```
 
 #![deny(missing_docs)]

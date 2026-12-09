@@ -176,7 +176,9 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
         "no source could answer in this fixture, which is what makes the point: {searched}"
     );
     assert!(
-        searched["hits"].as_array().is_some_and(|hits| hits.is_empty()),
+        searched["hits"]
+            .as_array()
+            .is_some_and(|hits| hits.is_empty()),
         "so there was nothing to hit: {searched}"
     );
 

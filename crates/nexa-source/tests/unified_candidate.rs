@@ -4,7 +4,12 @@
 //! document, and none of them needs a network, a package manager or a machine that is not the one
 //! running the test.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 use nexa_source::candidate::{
     MetadataOrigin, PackageMetadata, PackageType, Signature, SignatureKind, UnifiedCandidate,
@@ -254,8 +259,10 @@ fn known_field_count_tracks_the_same_table_as_unknown_fields() {
     let empty = PackageMetadata::default();
     assert_eq!(empty.known_field_count(), 0);
     assert_eq!(empty.unknown_fields().len(), PackageMetadata::FIELD_COUNT);
-    let mut partial = PackageMetadata::default();
-    partial.license = Some("MIT".to_string());
+    let partial = PackageMetadata {
+        license: Some("MIT".to_string()),
+        ..PackageMetadata::default()
+    };
     assert_eq!(partial.known_field_count(), 1);
     assert_eq!(
         partial.unknown_fields().len(),
@@ -438,7 +445,10 @@ fn an_untrusted_source_produces_a_consent_requirement_not_an_error() {
     let converted = unified("aur:yay", SourceKind::Aur, None);
     let findings = validation::validate_trust(&converted);
     assert_eq!(findings.problems.len(), 1);
-    assert_eq!(findings.problems[0].kind, ProblemKind::ConsentRequired);
+    assert_eq!(
+        findings.problems.first().map(|problem| problem.kind),
+        Some(ProblemKind::ConsentRequired)
+    );
     assert!(
         !findings.blocks_install(),
         "consent is a decision for the user, not a defect"

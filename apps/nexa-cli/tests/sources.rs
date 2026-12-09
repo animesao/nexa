@@ -184,21 +184,18 @@ fn a_configured_source_is_reported_as_configured_and_never_as_reachable() {
     // that can be pointed at github alone, and its proxy is set to a closed port so the request
     // cannot succeed by accident.
     let unreachable = fixture.run_env(
-        &[
-            "--json", "resolve", "firefox", "--source", "github",
-        ],
+        &["--json", "resolve", "firefox", "--source", "github"],
         &[
             ("HTTPS_PROXY", "http://127.0.0.1:9"),
             ("https_proxy", "http://127.0.0.1:9"),
         ],
     );
-    let report: Value = serde_json::from_str(&unreachable.stdout)
-        .unwrap_or_else(|error| {
-            panic!(
-                "not JSON ({error}):\nstdout:\n{}\nstderr:\n{}",
-                unreachable.stdout, unreachable.stderr
-            )
-        });
+    let report: Value = serde_json::from_str(&unreachable.stdout).unwrap_or_else(|error| {
+        panic!(
+            "not JSON ({error}):\nstdout:\n{}\nstderr:\n{}",
+            unreachable.stdout, unreachable.stderr
+        )
+    });
     let failures = report["failed_sources"]
         .as_array()
         .expect("failed_sources is an array");

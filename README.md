@@ -258,6 +258,35 @@ See `docs/development/release-engineering.md` for the full release engineering s
 `docs/development/adding-packages.md` for a complete guide to publishing your own package
 to a Nexa repository.
 
+## Pre-installed packages
+
+The Nexa package database already includes packages you can install right away.
+
+### Cardinal — daemonless Linux OCI container runtime
+
+**Cardinal** is available as `nexa install cardinal`. One command installs everything:
+
+```bash
+# Installs nexa, Nix, registers the Cardinal repository, syncs, and installs cardinal
+curl -fsSL https://raw.githubusercontent.com/animesao/nexa/main/scripts/install.sh | sh
+
+# Verify
+cardinal version
+nexa verify
+```
+
+- **Package ID:** `cardinal`
+- **Version:** `2.5.0`
+- **Backend:** `nix` (Nix is installed automatically by the installer)
+- **Flake:** pinned to `github:animesao/cardinal/497f53779d4e734fe371ecb495613cb22e5b2df3`
+- **Systems:** `x86_64-linux`, `aarch64-linux`
+- **License:** `Apache-2.0`
+- **Channel:** `testing`
+
+See `contrib/nexa/README.md` for the full manifest, test repository, and manual install steps.
+
+---
+
 ## Publishing your own package to Nexa
 
 Any developer can publish a package so users can install it with `nexa install <your-package>`.

@@ -1,7 +1,7 @@
 # Contributors to Nexa
 
 Thank you to everyone who has contributed to Nexa! This file is generated automatically
-from git history by the `.github/workflows/contributors.yml` workflow. Do not edit by hand;
+from git history by the .github/workflows/contributors.yml workflow. Do not edit by hand;
 changes will be overwritten on the next run.
 
 ## How to be added
@@ -14,11 +14,11 @@ commit and add your name.
 
 | Contributor | Commits | GitHub |
 |-------------|---------|--------|
-| animesao | 179 | [animesao](https://github.com/animesao) |
-| Nexa Agent | 90 | |
-| nexa agent | 36 | |
-| nexa-format-bot | 127 | |
-| arena-ai-coding-agent[bot] | 1 | |
-| arena | 233 | |
+| arena | 233 |  |
+| animesao | 191 | [animesao](https://github.com/animesao) |
+| nexa-format-bot | 127 |  |
+| Nexa Agent | 90 |  |
+| nexa agent | 36 |  |
+| arena-ai-coding-agent[bot] | 1 |  |
 
 _Commit counts reflect all history on the default branch as of the last workflow run._

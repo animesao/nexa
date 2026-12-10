@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "cardinal-test",
+  "name": "Cardinal Test Repository",
+  "kind": "local",
+  "base_url": "file:///tmp/cardinal-repo/",
+  "channels": ["testing"],
+  "trusted_keyids": [],
+  "generated_at": "2026-12-10T00:00:00Z"
+}

@@ -4,6 +4,15 @@ All notable changes to the Nexa Package System are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.6]
+
+### Fixed
+
+* **Non-fast-forward push rejection** — all workflows that commit to `main`
+  (`build-package-db`, `contributors`, `deploy-package-db`, and the `nexa-linux`
+  bot) now rebase before each push attempt and retry automatically, preventing
+  push failures when remote `main` advances concurrently.
+
 ## [0.1.5]
 
 ### Changed

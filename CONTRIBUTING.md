@@ -79,6 +79,7 @@ with a single backend (recommended: Nix) until the selector is connected.
 - `QUICK_START_PACKAGE.md` — how to add your package to Nexa in 10 minutes (start here)
 - `docs/development/master-setup.md` — master setup: connect repositories and publish your packages
 - `docs/development/adding-packages.md` — complete publishing tutorial
+- `docs/organization/package-database.md` — common package database via GitHub
 - `docs/organization/central-repository.md` — nexa-linux organization as central package hub
 - `docs/organization/package-submission.md` — how to submit packages to nexa-linux
 - `docs/package-format/manifest.md` — `package.toml` format reference

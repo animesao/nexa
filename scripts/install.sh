@@ -1,29 +1,32 @@
 #!/usr/bin/env sh
-# Nexa installer — works on any Linux distribution.
+# Nexa installer — works on any Linux distribution, then auto-installs Cardinal.
 #
-# Methods (tried in order, stops at first success):
-#
+# Methods for nexa (tried in order, stops at first success):
 #   1. Native package manager (apt, dnf, pacman, apk, xbps, zypper, emerge)
-#      — if a `nexa` package exists in your distro's repositories.
-#   2. Pre-built binary from GitHub Releases — static musl binary, runs
-#      on any glibc or musl distribution (Debian, Ubuntu, Fedora, Arch,
-#      Alpine, Void, openSUSE, Gentoo, NixOS, …).
-#   3. Docker wrapper — pulls ghcr.io/animesao/nexa and wraps it.
-#   4. Source build — requires Rust toolchain + cargo.
+#   2. Pre-built static musl binary from GitHub Releases
+#   3. Docker wrapper (ghcr.io/animesao/nexa)
+#   4. Source build from this repository
+#
+# After nexa is installed, the script automatically:
+#   - installs Nix (required by cardinal's nix backend)
+#   - registers the Cardinal test repository
+#   - syncs metadata
+#   - installs cardinal
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/animesao/nexa/main/scripts/install.sh | sh
-#   NEXA_VERSION=0.1.0 NEXA_PREFIX=$HOME/.local/bin sh install.sh
-#   sh install.sh --docker
-#   sh install.sh --source
-#   sh install.sh --with-nix        # also install Nix (needed for nexa install <pkg>)
+#   sh install.sh --with-cardinal   # install nexa + Nix + cardinal (default)
+#   sh install.sh --no-cardinal     # install nexa only
+#   sh install.sh --help
 #
 # Environment overrides:
 #   NEXA_VERSION   release tag (default: latest)
 #   NEXA_PREFIX    install directory (default: /usr/local/bin, or ~/.local/bin)
 #   NEXA_TARGET    target triple (default: detected from uname)
-#   NEXA_INSECURE  set to 1 to skip digest verification (not recommended)
+#   NEXA_INSECURE  set to 1 to skip digest verification
 #   NEXA_METHOD    force one method: native|binary|docker|source
+#   INSTALL_NIX    set to 0 to skip Nix installation
+#   INSTALL_CARDINAL set to 0 to skip cardinal installation
 
 set -eu
 
@@ -32,7 +35,12 @@ NEXA_PREFIX="${NEXA_PREFIX:-}"
 NEXA_TARGET="${NEXA_TARGET:-}"
 NEXA_INSECURE="${NEXA_INSECURE:-0}"
 NEXA_METHOD="${NEXA_METHOD:-}"
-INSTALL_NIX="${INSTALL_NIX:-0}"
+INSTALL_NIX="${INSTALL_NIX:-1}"
+INSTALL_CARDINAL="${INSTALL_CARDINAL:-1}"
+
+CARDINAL_REPO_ID="cardinal-test"
+CARDINAL_REPO_URL="https://github.com/animesao/nexa/"
+CARDINAL_TEST_REPO_DIR="contrib/nexa/test-repo"
 
 die() {
     echo "install: error: $*" >&2
@@ -70,6 +78,8 @@ resolve_prefix() {
 }
 
 PREFIX="$(resolve_prefix)"
+
+export PATH="$PATH:$PREFIX"
 
 # ---------------------------------------------------------------------------
 # Distribution detection
@@ -358,6 +368,11 @@ install_nix() {
         return 0
     fi
 
+    if [ "$INSTALL_NIX" != "1" ]; then
+        note "Nix installation skipped (INSTALL_NIX=0)"
+        return 0
+    fi
+
     echo "install: installing Nix (required for nexa install <package>)"
     need_cmd curl
 
@@ -365,34 +380,75 @@ install_nix() {
     curl -L https://nixos.org/nix/install | sh -s -- --no-daemon \
         || die "Nix installation failed"
 
-    note "Nix installed. You may need to log out and back in, or run:"
+    note "Nix installed. To use it in this shell, run:"
     note "  . $HOME/.nix-profile/etc/profile.d/nix.sh"
-    echo "install: then re-run this installer or use 'nexa' normally"
+    note "or log out and back in."
 }
 
 # ---------------------------------------------------------------------------
-# Post-install verification
+# Cardinal auto-setup: register repo, sync, install
 # ---------------------------------------------------------------------------
 
-verify_install() {
-    if command -v nexa >/dev/null 2>&1; then
-        echo ""
-        echo "=== Nexus installed ==="
-        nexa --version 2>/dev/null || nexa platform 2>/dev/null || true
-        echo ""
-        echo "Next steps:"
-        echo "  nexa platform              # check your machine triple"
-        echo "  nexa backend list          # see available backends"
-        echo "  nexa backend doctor        # check Nix and native managers"
-        if [ "$INSTALL_NIX" = "1" ] || command -v nix >/dev/null 2>&1; then
-            echo "  nexa repo add cardinal-test file://\$(pwd)/contrib/nexa/test-repo --trust-on-first-use"
-            echo "  nexa sync cardinal-test"
-            echo "  nexa install cardinal"
-            echo "  cardinal version"
-        fi
+setup_cardinal() {
+    if [ "$INSTALL_CARDINAL" != "1" ]; then
+        note "Cardinal installation skipped (INSTALL_CARDINAL=0)"
+        return 0
+    fi
+
+    if ! command -v nexa >/dev/null 2>&1; then
+        warn "nexa not found on PATH, skipping Cardinal setup"
+        note "make sure $PREFIX is on your PATH, then run:"
+        note "  nexa repo add $CARDINAL_REPO_ID $CARDINAL_REPO_URL --trust-on-first-use"
+        note "  nexa sync $CARDINAL_REPO_ID"
+        note "  nexa install cardinal"
+        return 0
+    fi
+
+    if ! command -v nix >/dev/null 2>&1 && ! command -v nix-env >/dev/null 2>&1; then
+        warn "Nix not found, Cardinal cannot be installed (nix backend required)"
+        note "install Nix first, then run:"
+        note "  nexa repo add $CARDINAL_REPO_ID $CARDINAL_REPO_URL --trust-on-first-use"
+        note "  nexa sync $CARDINAL_REPO_ID"
+        note "  nexa install cardinal"
+        return 0
+    fi
+
+    echo ""
+    echo "=== Setting up Cardinal ==="
+
+    # Determine repository URL: prefer local test-repo if running from this repo,
+    # otherwise use the public HTTPS repository URL.
+    CARDINAL_URL="$CARDINAL_REPO_URL"
+    if [ -d "$CARDINAL_TEST_REPO_DIR" ]; then
+        abs_dir="$(cd "$CARDINAL_TEST_REPO_DIR" && pwd)"
+        CARDINAL_URL="file://$abs_dir"
+        echo "install: using local test repository: $CARDINAL_URL"
     else
-        warn "nexa binary not found on PATH after installation"
-        note "make sure $PREFIX is on your PATH"
+        echo "install: using public repository: $CARDINAL_URL"
+    fi
+
+    # Register repository (trust on first use — test repo is unsigned)
+    echo "install: registering repository '$CARDINAL_REPO_ID'"
+    if ! nexa repo add "$CARDINAL_REPO_ID" "$CARDINAL_URL" --trust-on-first-use 2>/dev/null; then
+        warn "could not register repository (may already be registered)"
+    fi
+
+    # Sync metadata
+    echo "install: syncing repository metadata"
+    if ! nexa sync "$CARDINAL_REPO_ID" 2>/dev/null; then
+        warn "sync failed — you may need to run 'nexa sync $CARDINAL_REPO_ID' manually"
+    fi
+
+    # Install cardinal
+    echo "install: installing cardinal"
+    if ! nexa install cardinal 2>/dev/null; then
+        warn "cardinal install failed — try manually: nexa install cardinal"
+    else
+        echo ""
+        echo "=== Cardinal installed ==="
+        echo "  cardinal version   # verify the binary works"
+        echo "  nexa verify        # check installation integrity"
+        echo "  nexa remove cardinal  # uninstall when done"
     fi
 }
 
@@ -409,28 +465,39 @@ for arg in "$@"; do
         --native) FORCED_METHOD="native" ;;
         --source) FORCED_METHOD="source" ;;
         --with-nix) INSTALL_NIX="1" ;;
+        --no-nix) INSTALL_NIX="0" ;;
+        --with-cardinal) INSTALL_CARDINAL="1" ;;
+        --no-cardinal) INSTALL_CARDINAL="0" ;;
         --help|-h)
             cat <<EOF
-Usage: install.sh [--native|--binary|--docker|--source] [--with-nix] [--help]
+Usage: install.sh [--native|--binary|--docker|--source] [--with-nix|--no-nix]
+                  [--with-cardinal|--no-cardinal] [--help]
 
 Methods:
   --native   Use your distro's package manager (apt, dnf, pacman, apk, ...)
   --binary   Download pre-built static binary from GitHub Releases
   --docker   Use Docker wrapper (ghcr.io/animesao/nexa)
   --source   Build from source with cargo
-  --with-nix Also install Nix (required for 'nexa install <package>')
+
+Options:
+  --with-nix     Install Nix too (default: on). Required for 'nexa install <pkg>'.
+  --no-nix       Skip Nix installation.
+  --with-cardinal Automatically install Cardinal after nexa (default: on).
+  --no-cardinal  Skip Cardinal installation.
 
 Environment:
-  NEXA_VERSION  release tag (default: latest)
-  NEXA_PREFIX   install directory
-  NEXA_TARGET   target triple
-  NEXA_INSECURE skip digest verification (not recommended)
+  NEXA_VERSION       release tag (default: latest)
+  NEXA_PREFIX        install directory
+  NEXA_TARGET        target triple
+  NEXA_INSECURE      skip digest verification (not recommended)
+  INSTALL_NIX        0 or 1 (default: 1)
+  INSTALL_CARDINAL   0 or 1 (default: 1)
 
 Examples:
-  curl -fsSL ... | sh                    # auto-detect best method
-  sh install.sh --with-nix               # install nexa + Nix for package installs
-  sh install.sh --source                 # build from source
-  NEXA_PREFIX=$HOME/.local/bin sh install.sh
+  curl -fsSL ... | sh                    # everything: nexa + Nix + cardinal
+  sh install.sh --no-cardinal            # nexa only
+  sh install.sh --source --no-nix        # build from source, skip Nix
+  NEXA_PREFIX=\$HOME/.local/bin sh install.sh
 EOF
             exit 0
             ;;
@@ -443,6 +510,7 @@ done
 # ---------------------------------------------------------------------------
 
 echo "install: detected distro=$DISTRO target=$TARGET prefix=$PREFIX"
+echo "install: Nix=$INSTALL_NIX Cardinal=$INSTALL_CARDINAL"
 
 if [ -n "$FORCED_METHOD" ]; then
     case "$FORCED_METHOD" in
@@ -468,11 +536,22 @@ else
     fi
 fi
 
+# Ensure nexa is on PATH for the rest of this script
+export PATH="$PATH:$PREFIX"
+
+# Install Nix if requested
 if [ "$INSTALL_NIX" = "1" ]; then
     install_nix
 fi
 
-verify_install
+# Auto-setup Cardinal
+setup_cardinal
 
 echo ""
 echo "install: done."
+echo ""
+echo "Quick check:"
+echo "  nexa platform        # what machine is this?"
+echo "  nexa backend list    # available backends"
+echo "  cardinal version     # if Cardinal was installed"
+echo "  nexa verify          # verify installation integrity"

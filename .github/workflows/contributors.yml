@@ -1,7 +1,8 @@
-# Automatically regenerate CONTRIBUTORS.md from git history.
+# Automatically regenerate CONTRIBUTORS.md and the Contributors section of
+# CONTRIBUTING.md from git history.
 #
-# Runs on every push to main. Extracts unique commit authors, rebuilds
-# CONTRIBUTORS.md, and commits the change back to the same branch if it differs.
+# Runs on every push to main. Extracts unique commit authors, rebuilds both
+# files, and commits the changes back to the same branch if they differ.
 
 name: Contributors
 
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   update-contributors:
-    name: update CONTRIBUTORS.md
+    name: update contributors files
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,8 +29,18 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Build the contributor table from git history on the current branch.
-          tmp="$(mktemp)"
+          # Build the contributor table rows from git history.
+          rows="$(git log --format='%an' | sort | uniq -c | sort -rn | while read -r count name; do
+            email="$(git log -1 --format='%ae' --author="$name")"
+            case "$email" in
+              *animesao*)   login="[animesao](https://github.com/animesao)" ;;
+              *)            login="" ;;
+            esac
+            printf "| %s | %s | %s |\n" "$name" "$count" "$login"
+          done)"
+
+          # --- CONTRIBUTORS.md (full file) ---
+          tmp_contributors="$(mktemp)"
           {
             echo "# Contributors to Nexa"
             echo
@@ -47,32 +58,58 @@ jobs:
             echo
             echo "| Contributor | Commits | GitHub |"
             echo "|-------------|---------|--------|"
-            git log --format='%an' | sort | uniq -c | sort -rn | while read -r count name; do
-              # Resolve a GitHub login from the email when possible.
-              email="$(git log -1 --format='%ae' --author="$name")"
-              case "$email" in
-                *animesao*)   login="[animesao](https://github.com/animesao)" ;;
-                *)            login="" ;;
-              esac
-              printf "| %s | %s | %s |\n" "$name" "$count" "$login"
-            done
+            printf '%s\n' "$rows"
             echo
             echo "_Commit counts reflect all history on the default branch as of the last workflow run._"
-          } > "$tmp"
+          } > "$tmp_contributors"
 
-          if ! cmp -s "$tmp" CONTRIBUTORS.md; then
-            cp "$tmp" CONTRIBUTORS.md
+          contributors_changed=false
+          if ! cmp -s "$tmp_contributors" CONTRIBUTORS.md; then
+            cp "$tmp_contributors" CONTRIBUTORS.md
+            contributors_changed=true
+          fi
+          rm -f "$tmp_contributors"
+
+          # --- CONTRIBUTING.md (section between markers) ---
+          tmp_contributing="$(mktemp)"
+          awk -v rows="$rows" '
+            BEGIN { in_block = 0 }
+            /<!-- BEGIN CONTRIBUTORS -->/ {
+              print
+              print ""
+              print "| Contributor | Commits | GitHub |"
+              print "|-------------|---------|--------|"
+              print rows
+              print ""
+              in_block = 1
+              next
+            }
+            /<!-- END CONTRIBUTORS -->/ {
+              in_block = 0
+              print
+              next
+            }
+            in_block == 0 { print }
+          ' CONTRIBUTING.md > "$tmp_contributing"
+
+          contributing_changed=false
+          if ! cmp -s "$tmp_contributing" CONTRIBUTING.md; then
+            cp "$tmp_contributing" CONTRIBUTING.md
+            contributing_changed=true
+          fi
+          rm -f "$tmp_contributing"
+
+          if [ "$contributors_changed" = "true" ] || [ "$contributing_changed" = "true" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
-          rm -f "$tmp"
 
       - name: commit changes
         if: steps.gen.outputs.changed == 'true'
         run: |
           git config user.name "nexa-format-bot"
           git config user.email "format-bot@users.noreply.github.com"
-          git add CONTRIBUTORS.md
-          git commit -m "docs: regenerate CONTRIBUTORS.md from git history"
+          git add CONTRIBUTORS.md CONTRIBUTING.md
+          git commit -m "docs: regenerate contributors from git history"
           git push

@@ -29,3 +29,13 @@ Packages are contributed as a `package.toml` manifest plus reproducible Nix inpu
 validated with `nexa-build` and submitted with `nexa-publish` to the **testing** channel.
 Nothing reaches `stable` without the review process described in
 `docs/contributing/repository-policy.md`.
+
+<!-- BEGIN CONTRIBUTORS -->
+## Contributors
+
+This list is generated automatically from git history by
+`.github/workflows/contributors.yml`. Do not edit by hand.
+
+| Contributor | Commits | GitHub |
+|-------------|---------|--------|
+<!-- END CONTRIBUTORS -->

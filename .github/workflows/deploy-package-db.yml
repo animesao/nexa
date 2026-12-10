@@ -1,0 +1,76 @@
+# Deploy Nexa package database to GitHub Pages.
+#
+# Runs on every push to main. Copies the package database files
+# (repository.json, stable/index.json, testing/index.json, packages/, metadata/)
+# to the gh-pages branch so they are served by GitHub Pages at
+# https://animesao.github.io/nexa/.
+#
+# After enabling GitHub Pages in repository settings (Source: gh-pages branch),
+# users can connect with:
+#   nexa repo add nexa-linux https://animesao.github.io/nexa/ --root-key <fingerprint>
+
+name: Deploy Package Database to Pages
+
+"on":
+  push:
+    branches:
+      - "main"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    name: deploy to gh-pages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: generate stable index
+        run: |
+          python3 scripts/generate-index.py \
+            --repo-root . \
+            --channel stable \
+            --output stable/index.json
+
+      - name: generate testing index
+        run: |
+          python3 scripts/generate-index.py \
+            --repo-root . \
+            --channel testing \
+            --output testing/index.json
+
+      - name: deploy to gh-pages
+        run: |
+          git config user.name "nexa-bot"
+          git config user.email "nexa-bot@users.noreply.github.com"
+
+          # Create or switch to gh-pages branch
+          git checkout gh-pages 2>/dev/null || git checkout --orphan gh-pages
+
+          # Remove old files (except .git)
+          find . -maxdepth 1 -not -name '.git' -not -name '.' -not -name '..' -exec rm -rf {} + 2>/dev/null || true
+
+          # Copy package database files from main
+          git checkout main -- repository.json stable/ testing/index.json packages/ metadata/ 2>/dev/null || true
+
+          # Commit and push
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: regenerate package database index for GitHub Pages"
+            git push origin gh-pages
+          else
+            echo "No changes to deploy"
+          fi
+
+          # Switch back to main
+          git checkout main

@@ -1,0 +1,59 @@
+# Build and publish the shared Nexa package database.
+#
+# Runs on every push to main. Scans packages/*/*/package.toml, generates
+# stable/index.json and testing/index.json, commits them back to the repo.
+#
+# This is what turns a folder of packages into a queryable "package database"
+# that users can connect to with `nexa repo add`.
+
+name: Build Package Database
+
+"on":
+  push:
+    branches:
+      - "main"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-index:
+    name: build package index
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: generate stable index
+        run: |
+          python3 scripts/generate-index.py \
+            --repo-root . \
+            --channel stable \
+            --output stable/index.json
+
+      - name: generate testing index
+        run: |
+          python3 scripts/generate-index.py \
+            --repo-root . \
+            --channel testing \
+            --output testing/index.json
+
+      - name: commit index changes
+        run: |
+          git config user.name "nexa-bot"
+          git config user.email "nexa-bot@users.noreply.github.com"
+          git add stable/index.json testing/index.json
+          if git diff --cached --quiet; then
+            echo "No changes to index"
+          else
+            git commit -m "docs: regenerate package database index"
+            git push
+          fi

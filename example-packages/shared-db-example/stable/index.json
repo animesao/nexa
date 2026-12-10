@@ -1,0 +1,74 @@
+{
+  "format": 1,
+  "repository": "nexa-linux",
+  "channel": "stable",
+  "generated_at": "2026-12-10T07:27:53Z",
+  "packages": [
+    {
+      "id": "alice.hello",
+      "version": "1.0.0",
+      "systems": [
+        "x86_64-linux",
+        "aarch64-linux"
+      ],
+      "manifest_sha256": "sha256:a958d0307ac22a36fad0b236436b0258cfe3e6ba818f515f1c1630d099601430",
+      "manifest_path": "stable/alice/hello/1.0.0/package.toml",
+      "summary": "A friendly greeting program by Alice",
+      "maintainer": "Alice <alice@example.com>",
+      "categories": [
+        "development"
+      ],
+      "keywords": [
+        "example",
+        "greeting",
+        "hello"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/alice/hello",
+      "source_url": "https://github.com/alice/hello",
+      "published_at": "2026-12-10T07:27:53Z",
+      "backend": "nix",
+      "flake": "github:alice/hello/a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0",
+      "attribute": "hello",
+      "artefact_path": null,
+      "artefact_sha256": null,
+      "artefact_size": null,
+      "extra": {}
+    },
+    {
+      "id": "bob.web-server",
+      "version": "2.3.1",
+      "systems": [
+        "x86_64-linux"
+      ],
+      "manifest_sha256": "sha256:19f4c0bbb4467d1677c3d1445303d26018a53c681f97806d5b6948fb4201fc75",
+      "manifest_path": "stable/bob/web-server/2.3.1/package.toml",
+      "summary": "A small web server written in Rust by Bob",
+      "maintainer": "Bob <bob@example.com>",
+      "categories": [
+        "internet",
+        "server"
+      ],
+      "keywords": [
+        "web",
+        "server",
+        "rust"
+      ],
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/bob/web-server",
+      "source_url": "https://github.com/bob/web-server",
+      "published_at": "2026-12-10T07:27:53Z",
+      "backend": "nix",
+      "flake": "github:bob/web-server/b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+      "attribute": "web-server",
+      "artefact_path": null,
+      "artefact_sha256": null,
+      "artefact_size": null,
+      "extra": {}
+    }
+  ],
+  "signature": {
+    "keyid": "",
+    "signature": ""
+  }
+}

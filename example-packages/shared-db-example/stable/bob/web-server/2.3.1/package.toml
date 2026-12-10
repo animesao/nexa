@@ -1,0 +1,37 @@
+schema = 1
+
+[package]
+id = "bob.web-server"
+name = "Web Server"
+version = "2.3.1"
+description = "A small web server written in Rust by Bob"
+license = "Apache-2.0"
+homepage = "https://github.com/bob/web-server"
+source_url = "https://github.com/bob/web-server"
+
+[compatibility]
+systems = ["x86_64-linux"]
+min_nexa = "0.1.0"
+
+[repository]
+channel = "stable"
+
+[[dependencies]]
+id = "openssl"
+kind = "runtime"
+version = ">=1.1.1, <4"
+
+[[dependencies]]
+id = "zlib"
+kind = "runtime"
+
+[build]
+backend = "nix"
+flake = "github:bob/web-server/b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1"
+attribute = "web-server"
+
+[metadata]
+maintainer = "Bob <bob@example.com>"
+categories = ["internet", "server"]
+keywords = ["web", "server", "rust"]
+definition_license = "MIT"

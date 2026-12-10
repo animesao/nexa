@@ -307,7 +307,10 @@ jobs:
 
 ## Связанная документация
 
+- `docs/organization/package-database.md` — общая база данных пакетов через GitHub
+- `docs/organization/package-submission.md` — как отправить пакет в организацию
 - `docs/development/adding-packages.md` — полное руководство по публикации пакетов
+- `QUICK_START_PACKAGE.md` — быстрый старт (10 минут)
 - `docs/development/master-setup.md` — мастер настройки для подключения репозиториев
 - `docs/package-format/manifest.md` — формат `package.toml`
 - `docs/package-format/repository.md` — структура репозитория

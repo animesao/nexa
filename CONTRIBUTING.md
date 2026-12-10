@@ -92,10 +92,11 @@ with a single backend (recommended: Nix) until the selector is connected.
 | Contributor | Commits | GitHub |
 |-------------|---------|--------|
 | arena | 233 |  |
-| animesao | 203 | [animesao](https://github.com/animesao) |
-| nexa-format-bot | 133 |  |
+| animesao | 210 | [animesao](https://github.com/animesao) |
+| nexa-format-bot | 134 |  |
 | Nexa Agent | 90 |  |
 | nexa agent | 36 |  |
+| nexa-bot | 1 |  |
 | arena-ai-coding-agent[bot] | 1 |  |
 
 <!-- END CONTRIBUTORS -->
@@ -105,10 +106,11 @@ with a single backend (recommended: Nix) until the selector is connected.
 | Contributor | Commits | GitHub |
 |-------------|---------|--------|
 | arena | 233 |  |
-| animesao | 203 | [animesao](https://github.com/animesao) |
-| nexa-format-bot | 133 |  |
+| animesao | 210 | [animesao](https://github.com/animesao) |
+| nexa-format-bot | 134 |  |
 | Nexa Agent | 90 |  |
 | nexa agent | 36 |  |
+| nexa-bot | 1 |  |
 | arena-ai-coding-agent[bot] | 1 |  |
 
 <!-- END CONTRIBUTORS -->

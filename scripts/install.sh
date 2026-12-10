@@ -279,15 +279,23 @@ install_binary() {
         echo "install: verifying SHA-256 digest"
         curl -fsSL "$digest_url" -o "$tmpdir/nexa.tar.gz.sha256" \
             || die "could not download digest file"
-        (cd "$tmpdir" && sha256sum -c "nexa.tar.gz.sha256") \
-            || die "digest verification failed — aborting"
+        # Compare hashes directly: the .sha256 file names the original artifact,
+        # but we saved it as nexa.tar.gz, so sha256sum -c would fail on name mismatch.
+        expected_hash="$(awk '{print $1}' "$tmpdir/nexa.tar.gz.sha256")"
+        actual_hash="$(sha256sum "$tmpdir/nexa.tar.gz" | awk '{print $1}')"
+        if [ "$expected_hash" != "$actual_hash" ]; then
+            die "digest verification failed: expected $expected_hash, got $actual_hash"
+        fi
+        echo "install: SHA-256 verified"
     else
         warn "digest verification skipped (NEXA_INSECURE=1)"
     fi
 
     tar -xzf "$tmpdir/nexa.tar.gz" -C "$tmpdir"
 
-    install -m755 "$tmpdir/nexa-${version}-${target}/nexa" "$PREFIX/nexa" \
+    # The tarball contains a directory named without the leading 'v'
+    # (e.g. nexa-0.1.7-x86_64-unknown-linux-gnu/, not nexa-v0.1.7-...).
+    install -m755 "$tmpdir/nexa-${version_no_v}-${target}/nexa" "$PREFIX/nexa" \
         || die "could not install to $PREFIX/nexa"
 
     echo "install: nexa installed to $PREFIX/nexa"

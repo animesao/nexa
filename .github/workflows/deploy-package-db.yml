@@ -2,10 +2,12 @@
 #
 # Runs on every push to main. Copies the package database files
 # (repository.json, stable/index.json, testing/index.json, packages/, metadata/)
-# to the gh-pages branch so they are served by GitHub Pages at
-# https://animesao.github.io/nexa/.
+# to the animesao.github.io repository under /nexa/ subdirectory,
+# so they are served by GitHub Pages at https://animesao.github.io/nexa/.
 #
-# After enabling GitHub Pages in repository settings (Source: gh-pages branch),
+# Requires secret NEXA_PAGES_PAT with write access to animesao.github.io.
+#
+# After enabling GitHub Pages in animesao.github.io repository settings,
 # users can connect with:
 #   nexa repo add nexa-linux https://animesao.github.io/nexa/ --root-key <fingerprint>
 
@@ -18,11 +20,11 @@ name: Deploy Package Database to Pages
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   deploy:
-    name: deploy to gh-pages
+    name: deploy package database to animesao.github.io
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,28 +51,40 @@ jobs:
             --channel testing \
             --output testing/index.json
 
-      - name: deploy to gh-pages
+      - name: deploy to animesao.github.io/nexa/
+        env:
+          NEXA_PAGES_PAT: ${{ secrets.NEXA_PAGES_PAT }}
         run: |
+          set -euo pipefail
+
+          if [ -z "$NEXA_PAGES_PAT" ]; then
+            echo "error: NEXA_PAGES_PAT secret is not set"
+            echo "Add a PAT with write access to animesao.github.io as repository secret NEXA_PAGES_PAT"
+            exit 1
+          fi
+
           git config user.name "nexa-bot"
           git config user.email "nexa-bot@users.noreply.github.com"
 
-          # Create or switch to gh-pages branch
-          git checkout gh-pages 2>/dev/null || git checkout --orphan gh-pages
+          TMPDIR="$(mktemp -d)"
+          trap 'rm -rf "$TMPDIR"' EXIT
 
-          # Remove old files (except .git)
-          find . -maxdepth 1 -not -name '.git' -not -name '.' -not -name '..' -exec rm -rf {} + 2>/dev/null || true
+          # Clone animesao.github.io (the Pages site repository)
+          git clone "https://x-access-token:${NEXA_PAGES_PAT}@github.com/animesao/animesao.github.io.git" "$TMPDIR/pages"
 
-          # Copy package database files from main
-          git checkout main -- repository.json stable/ testing/index.json packages/ metadata/ 2>/dev/null || true
+          # Prepare /nexa/ subdirectory
+          mkdir -p "$TMPDIR/pages/nexa"
+          rm -rf "$TMPDIR/pages/nexa"/*
+
+          # Copy package database files from this repository
+          cp -r repository.json stable/ testing/ packages/ metadata/ "$TMPDIR/pages/nexa/" 2>/dev/null || true
 
           # Commit and push
+          cd "$TMPDIR/pages"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "docs: regenerate package database index for GitHub Pages"
-            git push origin gh-pages
+            git commit -m "docs: regenerate nexa package database index"
+            git push origin main
           else
             echo "No changes to deploy"
           fi
-
-          # Switch back to main
-          git checkout main

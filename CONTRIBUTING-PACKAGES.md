@@ -206,7 +206,7 @@ print('OK')
 
 ```bash
 # Пользователь подключается к репозиторию
-nexa repo add nexa-linux https://github.com/animesao/nexa/ --root-key <fingerprint>
+nexa repo add nexa-linux https://animesao.github.io/nexa/ --root-key <fingerprint>
 
 # Синхронизируется
 nexa sync nexa-linux

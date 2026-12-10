@@ -133,6 +133,8 @@ detect_target() {
                 x86_64|amd64) echo "x86_64-unknown-linux-gnu" ;;
                 aarch64|arm64)  echo "aarch64-unknown-linux-gnu" ;;
                 riscv64)        echo "riscv64gc-unknown-linux-gnu" ;;
+                armv7l)         echo "armv7l-unknown-linux-gnueabihf" ;;
+                ppc64le)        echo "powerpc64le-unknown-linux-gnu" ;;
                 *) die "unsupported architecture: $arch" ;;
             esac
             ;;
@@ -247,6 +249,13 @@ resolve_version() {
 install_binary() {
     version="$(resolve_version)"
     target="$TARGET"
+
+    case "$target" in
+        armv7l-*|powerpc64le-*)
+            warn "pre-built binary for $target may not be available in GitHub Releases"
+            warn "consider building from source: sh install.sh --source"
+            ;;
+    esac
 
     echo "install: nexa version $version for $target"
 

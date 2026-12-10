@@ -1,0 +1,51 @@
+# Verify release artifacts after a new tag is pushed.
+#
+# Downloads the release tarball, verifies its SHA-256 digest,
+# and runs `nexa --version` to ensure the binary works.
+#
+# Triggered by the same `v*` tags as the release workflow.
+
+name: Verify Release
+
+"on":
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify release artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: get release version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: download release tarball
+        run: |
+          curl -fsSL "https://github.com/animesao/nexa/releases/download/v${{ steps.version.outputs.version }}/nexa-${{ steps.version.outputs.version }}-x86_64-unknown-linux-gnu.tar.gz" \
+            -o /tmp/nexa.tar.gz
+          curl -fsSL "https://github.com/animesao/nexa/releases/download/v${{ steps.version.outputs.version }}/nexa-${{ steps.version.outputs.version }}-x86_64-unknown-linux-gnu.sha256" \
+            -o /tmp/nexa.tar.gz.sha256
+
+      - name: verify SHA-256 digest
+        run: |
+          (cd /tmp && sha256sum -c nexa.tar.gz.sha256)
+
+      - name: extract and run nexa
+        run: |
+          tar -xzf /tmp/nexa.tar.gz -C /tmp
+          /tmp/nexa-${{ steps.version.outputs.version }}-x86_64-unknown-linux-gnu/nexa --version
+
+      - name: verify cardinal package database
+        run: |
+          /tmp/nexa-${{ steps.version.outputs.version }}-x86_64-unknown-linux-gnu/nexa platform

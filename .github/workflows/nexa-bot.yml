@@ -1,0 +1,59 @@
+# nexa-linux bot — automated package database maintainer.
+#
+# Regenerates the shared Nexa package database indexes on a schedule
+# and on demand. Handles rebase conflicts automatically so pushes
+# never fail with non-fast-forward errors.
+
+name: nexa-linux bot
+
+"on":
+  schedule:
+    # Run every 6 hours to catch new package submissions
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Channel to regenerate"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - stable
+          - testing
+      no_push:
+        description: "Commit only, do not push"
+        required: false
+        default: "false"
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  nexa-bot:
+    name: nexa-linux bot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: run nexa-linux bot
+        env:
+          GIT_USER_NAME: "nexa-bot"
+          GIT_USER_EMAIL: "nexa-bot@users.noreply.github.com"
+        run: |
+          chmod +x .github/scripts/nexa-bot.sh
+          CHANNEL="${{ github.event.inputs.channel || 'all' }}"
+          NO_PUSH="0"
+          if [ "${{ github.event.inputs.no_push }}" = "true" ]; then
+            NO_PUSH="1"
+          fi
+          .github/scripts/nexa-bot.sh "$CHANNEL" "$NO_PUSH"

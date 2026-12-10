@@ -1,0 +1,67 @@
+# Test the Nexa installer script on different distributions.
+#
+# Runs install.sh inside Docker containers for Debian, Ubuntu, Fedora,
+# Alpine and other distributions to ensure it works everywhere.
+
+name: Test Installer
+
+"on":
+  push:
+    paths:
+      - "scripts/install.sh"
+  pull_request:
+    paths:
+      - "scripts/install.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-installer:
+    name: test installer on ${{ matrix.distro }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distro:
+          - debian:12
+          - ubuntu:24.04
+          - fedora:41
+          - alpine:3.20
+          - opensuse/leap:15.6
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run installer in container
+        run: |
+          docker run --rm \
+            -v "$(pwd):/nexa:ro" \
+            -w /nexa \
+            "${{ matrix.distro }}" \
+            sh -c "
+              set -e
+
+              # Install basic tools
+              case \$ID in
+                debian|ubuntu)
+                  apt-get update -qq && apt-get install -y -qq curl ca-certificates tar xz-utils sha256sum
+                  ;;
+                fedora)
+                  dnf install -y -q curl ca-certificates tar xz sha256sum
+                  ;;
+                alpine)
+                  apk add --no-cache curl ca-certificates tar xz sha256sum
+                  ;;
+                opensuse*|sles*)
+                  zypper install -y curl ca-certificates tar xz sha256sum
+                  ;;
+              esac
+
+              # Run installer (skip Nix and cardinal to keep test fast)
+              INSTALL_NIX=0 INSTALL_CARDINAL=0 sh scripts/install.sh --binary
+
+              # Verify nexa is installed
+              command -v nexa || { echo 'nexa not found on PATH'; exit 1; }
+              nexa --version || nexa platform
+            "

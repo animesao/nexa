@@ -11,7 +11,7 @@ each backend is an adapter behind one trait.
 
 ## Releases
 
-Nexa is versioned with Semantic Versioning. The current release is **0.1.2**.
+Nexa is versioned with Semantic Versioning. The current release is **0.1.4**.
 
 Releases are published on [GitHub Releases](https://github.com/animesao/nexa/releases) and are also
 available as packages on [GitHub Packages](https://github.com/animesao/nexa/packages):

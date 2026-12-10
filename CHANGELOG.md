@@ -4,6 +4,15 @@ All notable changes to the Nexa Package System are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.9]
+
+### Fixed
+
+* **install.sh Nix installation as root** — when run as root, creates the
+  `nixbld` group and uses the multi-user Nix installer (`--daemon`) instead
+  of single-user (`--no-daemon`), which fails as root with
+  "group nixbld does not exist".
+
 ## [0.1.8]
 
 ### Fixed

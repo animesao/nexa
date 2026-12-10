@@ -4,6 +4,15 @@ All notable changes to the Nexa Package System are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.10]
+
+### Fixed
+
+* **install.sh syntax error on `/bin/sh`** — `sh <(curl ...)` process
+  substitution is a bashism and fails under POSIX `sh` (dash on Ubuntu).
+  Downloads the Nix installer to a temp file first, then runs `sh` on it,
+  which works under any POSIX shell.
+
 ## [0.1.9]
 
 ### Fixed

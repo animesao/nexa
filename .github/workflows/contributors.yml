@@ -108,8 +108,36 @@ jobs:
       - name: commit changes
         if: steps.gen.outputs.changed == 'true'
         run: |
+          set -euo pipefail
+
           git config user.name "nexa-format-bot"
           git config user.email "format-bot@users.noreply.github.com"
           git add CONTRIBUTORS.md CONTRIBUTING.md
           git commit -m "docs: regenerate contributors from git history"
-          git push
+
+          # Retry loop: rebase before push, retry on non-fast-forward rejection.
+          # Remote main may advance between our fetch and push (e.g. another bot
+          # workflow committing at the same time).
+          for attempt in $(seq 1 3); do
+            git pull --rebase origin main || {
+              echo "Pre-push rebase conflict (attempt $attempt) — resolving automatically"
+              git checkout --theirs CONTRIBUTORS.md CONTRIBUTING.md 2>/dev/null || true
+              git add CONTRIBUTORS.md CONTRIBUTING.md 2>/dev/null || true
+              git rebase --continue || {
+                echo "Pre-push rebase failed — manual intervention required"
+                git rebase --abort
+                exit 1
+              }
+            }
+
+            if git push origin HEAD:main 2>&1; then
+              echo "Done — contributors pushed to origin/main"
+              break
+            else
+              echo "Push rejected on attempt $attempt — will rebase and retry"
+              if [ "$attempt" -eq 3 ]; then
+                echo "Push failed after 3 attempts"
+                exit 1
+              fi
+            fi
+          done

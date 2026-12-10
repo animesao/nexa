@@ -76,6 +76,7 @@ with a single backend (recommended: Nix) until the selector is connected.
 
 ### Where to get help
 
+- `QUICK_START_PACKAGE.md` — how to add your package to Nexa in 10 minutes (start here)
 - `docs/development/master-setup.md` — master setup: connect repositories and publish your packages
 - `docs/development/adding-packages.md` — complete publishing tutorial
 - `docs/organization/central-repository.md` — nexa-linux organization as central package hub

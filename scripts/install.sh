@@ -397,13 +397,28 @@ install_nix() {
     echo "install: installing Nix (required for nexa install <package>)"
     need_cmd curl
 
-    # Use the official Nix installer (single-user, no sudo required)
-    curl -L https://nixos.org/nix/install | sh -s -- --no-daemon \
-        || die "Nix installation failed"
-
-    note "Nix installed. To use it in this shell, run:"
-    note "  . $HOME/.nix-profile/etc/profile.d/nix.sh"
-    note "or log out and back in."
+    # Nix single-user install does not work as root (it needs the nixbld group
+    # and writes to /nix). As root we use the multi-user installer instead,
+    # creating the nixbld group first if it does not exist.
+    if [ "$(id -u)" = "0" ]; then
+        if ! getent group nixbld >/dev/null 2>&1; then
+            echo "install: creating nixbld group (required for multi-user Nix)"
+            groupadd nixbld 2>/dev/null || true
+        fi
+        echo "install: installing Nix in multi-user mode (running as root)"
+        sh <(curl -L https://nixos.org/nix/install) --daemon \
+            || die "Nix multi-user installation failed"
+        note "Nix installed system-wide. To use it in this shell, run:"
+        note "  . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh"
+        note "or log out and back in."
+    else
+        echo "install: installing Nix in single-user mode"
+        curl -L https://nixos.org/nix/install | sh -s -- --no-daemon \
+            || die "Nix installation failed"
+        note "Nix installed. To use it in this shell, run:"
+        note "  . $HOME/.nix-profile/etc/profile.d/nix.sh"
+        note "or log out and back in."
+    fi
 }
 
 # ---------------------------------------------------------------------------

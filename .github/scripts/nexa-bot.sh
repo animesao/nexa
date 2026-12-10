@@ -134,17 +134,29 @@ if [ "$NO_PUSH" = "1" ]; then
 fi
 
 log "Pushing to origin/main"
-# Rebase once more right before push to handle any concurrent pushes
-git pull --rebase origin main || {
-    log "Pre-push rebase conflict — resolving automatically"
-    git checkout --theirs stable/index.json testing/index.json 2>/dev/null || true
-    git add stable/index.json testing/index.json 2>/dev/null || true
-    git rebase --continue || {
-        log "Pre-push rebase failed — manual intervention required"
-        git rebase --abort
-        die "manual intervention required"
+# Retry loop: rebase before push, and if push is rejected with non-fast-forward,
+# rebase again and retry once.
+MAX_PUSH_RETRIES=2
+for attempt in $(seq 1 "$MAX_PUSH_RETRIES"); do
+    # Rebase right before push to handle any concurrent pushes
+    git pull --rebase origin main || {
+        log "Pre-push rebase conflict (attempt $attempt) — resolving automatically"
+        git checkout --theirs stable/index.json testing/index.json CHANGELOG.md 2>/dev/null || true
+        git add stable/index.json testing/index.json CHANGELOG.md 2>/dev/null || true
+        git rebase --continue || {
+            log "Pre-push rebase failed — manual intervention required"
+            git rebase --abort
+            die "manual intervention required"
+        }
     }
-}
 
-git push origin HEAD:main
-log "Done — indexes pushed to origin/main"
+    if git push origin HEAD:main 2>&1; then
+        log "Done — indexes pushed to origin/main"
+        break
+    else
+        log "Push rejected on attempt $attempt — will rebase and retry"
+        if [ "$attempt" -eq "$MAX_PUSH_RETRIES" ]; then
+            die "Push failed after $MAX_PUSH_RETRIES attempts — remote main is advancing faster than we can rebase"
+        fi
+    fi
+done

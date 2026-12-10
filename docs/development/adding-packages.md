@@ -686,55 +686,6 @@ id = "openssl"
 kind = "runtime" # Нужна и для сборки, и в профиле
 ```
 
-### Пример 5: Cardinal — контейнерный рантайм (из базы пакетов Nexa)
-
-Cardinal — это демонless Linux OCI контейнерный рантайм, уже включённый в базу пакетов Nexa.
-Устанавливается одной командой:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/animesao/nexa/main/scripts/install.sh | sh
-cardinal version
-```
-
-Его `package.toml` лежит в `packages/cardinal/cardinal/package.toml`:
-
-```toml
-schema = 1
-
-[package]
-id = "cardinal"
-name = "Cardinal"
-version = "2.5.0"
-description = "Daemonless Linux OCI container runtime"
-license = "Apache-2.0"
-homepage = "https://github.com/animesao/cardinal"
-source_url = "https://github.com/animesao/cardinal"
-
-[compatibility]
-systems = ["x86_64-linux", "aarch64-linux"]
-min_nexa = "0.1.2"
-
-[repository]
-channel = "testing"
-
-[build]
-backend = "nix"
-flake = "github:animesao/cardinal/497f53779d4e734fe371ecb495613cb22e5b2df3"
-attribute = "cardinal"
-
-[metadata]
-maintainer = "animesao <animesao@users.noreply.github.com>"
-categories = ["system", "development"]
-keywords = ["container", "oci", "runtime", "linux"]
-definition_license = "Apache-2.0"
-```
-
-Ключевые моменты:
-- **`id = "cardinal"`** — без точек, проходит валидацию `PackageId` (только `a-z0-9-`, без `--`, не зарезервировано).
-- **`backend = "nix"`** — в schema 1 только `nix`. Nix необходим на целевой машине.
-- **`flake` с полной 40-символьной ревизией** — не ветка, не короткий хэш.
-- **Канал `testing`** — пакет в тестовом канале, пока не продвинут в `stable`.
-
 ---
 
 ## Обновление уже опубликованного пакета

@@ -116,7 +116,7 @@ curl -L https://nixos.org/nix/install | sh -s -- --no-daemon
 . $HOME/.nix-profile/etc/profile.d/nix.sh
 
 # 4. Register the Cardinal repository
-nexa repo add cardinal-test https://github.com/animesao/nexa/ --trust-on-first-use
+nexa repo add cardinal-test https://animesao.work.gd/nexa/ --trust-on-first-use
 
 # 5. Sync metadata
 nexa sync cardinal-test

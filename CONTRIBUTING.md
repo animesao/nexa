@@ -32,30 +32,34 @@ Nothing reaches `stable` without the review process described in
 
 ### Step-by-step: contribute your package
 
-1. **Write `package.toml`** — see `docs/package-format/manifest.md` for the full field reference.
+1. **Run the master setup** — `nexa setup` configures your machine, connects to the official
+   Nexa repository, and optionally sets up your own repository for publishing. See
+   `docs/development/master-setup.md` for the full walkthrough.
+
+2. **Write `package.toml`** — see `docs/package-format/manifest.md` for the full field reference.
    Example: `example-packages/my-app/package.toml`.
 
-2. **Write a Nix flake** that builds your package — see `example-packages/my-app/flake.nix`.
+3. **Write a Nix flake** that builds your package — see `example-packages/my-app/flake.nix`.
    The flake must pin a full 40-character commit revision; `path:/` and branches are refused.
 
-3. **Validate the manifest**:
+4. **Validate the manifest**:
    ```bash
    nexa build lint package.toml
    # or
    cargo run -p nexa-cli -- build lint package.toml
    ```
 
-4. **Build locally**:
+5. **Build locally**:
    ```bash
    nix build .#<your-attribute>
    ```
 
-5. **Publish to your repository** — via `nexa-publish-core` Rust API (the `nexa publish` CLI
+6. **Publish to your repository** — via `nexa-publish-core` Rust API (the `nexa publish` CLI
    is Phase 9 work and not yet implemented). Publish to the `testing` channel first.
 
-6. **Promote to `stable`** — so all users can install with `nexa install <your-package>`.
+7. **Promote to `stable`** — so all users can install with `nexa install <your-package>`.
 
-7. **Users install**:
+8. **Users install**:
    ```bash
    nexa repo add your-repo https://your-repo/ --root-key <fingerprint>
    nexa sync your-repo
@@ -72,6 +76,7 @@ with a single backend (recommended: Nix) until the selector is connected.
 
 ### Where to get help
 
+- `docs/development/master-setup.md` — master setup: connect repositories and publish your packages
 - `docs/development/adding-packages.md` — complete publishing tutorial
 - `docs/package-format/manifest.md` — `package.toml` format reference
 - `docs/package-format/repository.md` — repository structure

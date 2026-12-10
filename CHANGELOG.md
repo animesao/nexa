@@ -4,7 +4,7 @@ All notable changes to the Nexa Package System are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.2]
 
 ### Added
 
@@ -278,3 +278,7 @@ list things that are implemented.
   with a bare exit code and no evidence.
 - `nexa update` called snap's complete absence of a metadata refresh "needs root"; only a manager
   that has the refresh and lacks the privilege is reported that way now.
+
+## [Unreleased]
+
+Nothing has been released yet. This section records what exists in the tree, so it must only list things that are implemented.

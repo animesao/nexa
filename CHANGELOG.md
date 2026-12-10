@@ -279,6 +279,10 @@ list things that are implemented.
 - `nexa update` called snap's complete absence of a metadata refresh "needs root"; only a manager
   that has the refresh and lacks the privilege is reported that way now.
 
+## [0.1.3]
+
+Nothing has been released yet. This section records what exists in the tree, so it must only list things that are implemented.
+
 ## [Unreleased]
 
 Nothing has been released yet. This section records what exists in the tree, so it must only list things that are implemented.

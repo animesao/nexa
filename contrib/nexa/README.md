@@ -1,17 +1,22 @@
-# Cardinal through `nexa install` — test repository
+# Cardinal through `nexa install` — full package database entry
 
-This directory contains the Nexa package manifest for **Cardinal** and a ready-to-use
-**test repository** (`test-repo/`) that you can add to a local Nexa client.
+Cardinal is now part of the Nexa package database. This directory contains
+the recipe, a ready-to-use test repository, and the full install workflow.
 
-## Files
+## What was added
 
-| File | Purpose |
-|------|---------|
-| `package.toml` | Nexa schema-1 manifest for `cardinal` v2.5.0 |
-| `flake.lock` | Locked flake inputs for reproducible build |
-| `test-repo/` | Unsigned repository tree (local, file://) |
+| Location | Purpose |
+|----------|---------|
+| `packages/cardinal/cardinal/package.toml` | Package manifest in the Nexa package database source tree |
+| `packages/cardinal/cardinal/` | Source directory scanned by `scripts/generate-index.py` |
+| `testing/index.json` | Generated channel index for `testing` (includes cardinal) |
+| `repository.json` | Repository descriptor at repo root |
+| `contrib/nexa/package.toml` | Copy of the manifest (recipe) |
+| `contrib/nexa/flake.lock` | Locked flake inputs for reproducible build |
+| `contrib/nexa/test-repo/` | Unsigned test repository (local, file://) |
+| `scripts/install.sh` | Cross-distro Nexa installer (any Linux distribution) |
 
-## Manifest
+## Manifest (`packages/cardinal/cardinal/package.toml`)
 
 ```toml
 schema = 1
@@ -22,11 +27,26 @@ name = "Cardinal"
 version = "2.5.0"
 description = "Daemonless Linux OCI container runtime"
 license = "Apache-2.0"
-...
+homepage = "https://github.com/animesao/cardinal"
+source_url = "https://github.com/animesao/cardinal"
+
+[compatibility]
+systems = ["x86_64-linux", "aarch64-linux"]
+min_nexa = "0.1.2"
+
+[repository]
+channel = "testing"
+
 [build]
 backend = "nix"
 flake = "github:animesao/cardinal/497f53779d4e734fe371ecb495613cb22e5b2df3"
 attribute = "cardinal"
+
+[metadata]
+maintainer = "animesao <animesao@users.noreply.github.com>"
+categories = ["system", "development"]
+keywords = ["container", "oci", "runtime", "linux"]
+definition_license = "Apache-2.0"
 ```
 
 - **Package ID:** `cardinal` — no dots, passes `PackageId` validation
@@ -35,9 +55,37 @@ attribute = "cardinal"
 - **Channel:** `testing`
 - **Systems:** `x86_64-linux`, `aarch64-linux`
 
-## Using the test repository
+---
 
-On a host with **Nexa CLI installed** (compiled from this repo) and **Nix available**:
+## Part 1: Install Nexa on any distribution
+
+`scripts/install.sh` now works on any Linux distribution. Methods (tried in order):
+
+1. **Native package manager** — `apt`, `dnf`, `pacman`, `apk`, `xbps`, `zypper`, `emerge`
+2. **Pre-built binary** — static musl binary from GitHub Releases (runs on any glibc/musl distro)
+3. **Docker wrapper** — `ghcr.io/animesao/nexa`
+4. **Source build** — `cargo build --release` from this repository
+
+```bash
+# Auto-detect best method for your distro
+curl -fsSL https://raw.githubusercontent.com/animesao/nexa/main/scripts/install.sh | sh
+
+# Or with Nix (needed for nexa install <package>)
+curl -fsSL https://raw.githubusercontent.com/animesao/nexa/main/scripts/install.sh | sh -s -- --with-nix
+
+# Force a specific method
+sh install.sh --binary
+sh install.sh --source
+sh install.sh --docker
+```
+
+Environment overrides: `NEXA_VERSION`, `NEXA_PREFIX`, `NEXA_TARGET`, `NEXA_INSECURE`
+
+---
+
+## Part 2: Install cardinal via Nexa
+
+On a host with **Nexa CLI installed** and **Nix available**:
 
 ```bash
 # 1. Register the test repository (unsigned — trust on first use)
@@ -66,31 +114,35 @@ nexa verify
 nexa remove cardinal
 ```
 
-## Limitations of this test path
+Or use the official package database (after it is published to a signed HTTPS repository):
 
-- **Unsigned repository** — `test-repo/` has empty `signature` fields. Use `--trust-on-first-use` on `repo add`. Do not use this for production.
-- **Local file:// URL** — the repository lives at `file:///abs/path/contrib/nexa/test-repo`. Clients must have filesystem access to this path.
-- **Channel `testing`** — the package is in `testing`, not `stable`. Clients must allow the `testing` channel (it is enabled by default when you add the repo).
-- **Nix required** — `backend = "nix"` means `nexa install cardinal` builds via the Nix flake. The target machine must have Nix installed.
-- **Build not performed here** — this environment has no Nix, so `nexa publish build` was not run. The `publication.json` record and `nar` artefact are absent from `test-repo/`. A full publication requires `nexa publish build` + `nexa publish publish` with the repository owner's TUF signing keys.
+```bash
+nexa repo add nexa-official https://<repository-url>/ --root-key <fingerprint>
+nexa sync nexa-official
+nexa install cardinal
+```
+
+---
+
+## Limitations
+
+- **Unsigned test repository** — `test-repo/` has empty `signature` fields. Use `--trust-on-first-use`. Not for production.
+- **Channel `testing`** — cardinal is in `testing`, not `stable`.
+- **Nix required** — `backend = "nix"` means `nexa install cardinal` builds via the Nix flake. The target machine must have Nix installed (`install.sh --with-nix` handles this).
+- **Build not performed here** — this environment has no Nix, so `nexa publish build` was not run. The `publication.json` record and `nar` artefact are absent from `test-repo/`. A full signed publication requires `nexa publish build` + `nexa publish publish` with the repository owner's TUF signing keys.
 
 ## Publishing to a real signed catalog
 
-To make `nexa install cardinal` available to general users:
+Repository owner:
 
-1. Repository owner copies `package.toml` + `flake.lock` into their repository tree.
-2. Owner runs on a Nix host:
+1. Copies `package.toml` + `flake.lock` into their repository tree.
+2. Runs on a Nix host:
    ```
    nexa publish validate package.toml
    nexa publish build package.toml
    nexa publish publish package.toml --repository <repo> --key-dir <keys>
    ```
-3. Owner publishes the repository tree over HTTPS.
-4. Users add it:
-   ```
-   nexa repo add nexa-official https://<repo-url>/ --root-key <fingerprint>
-   nexa sync nexa-official
-   nexa install cardinal
-   ```
+3. Publishes the repository tree over HTTPS.
+4. Provides the root key fingerprint through a trusted channel (see `docs/security/key-management.md`).
 
-The owner must provide the root key fingerprint through a trusted channel (see `docs/security/key-management.md`). No production keys are generated or stored here.
+No production keys are generated or stored here.

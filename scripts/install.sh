@@ -406,8 +406,12 @@ install_nix() {
             groupadd nixbld 2>/dev/null || true
         fi
         echo "install: installing Nix in multi-user mode (running as root)"
-        sh <(curl -L https://nixos.org/nix/install) --daemon \
+        nix_installer="$(mktemp 2>/dev/null || mktemp -t nix-installer)"
+        curl -L https://nixos.org/nix/install -o "$nix_installer" \
+            || die "could not download Nix installer"
+        sh "$nix_installer" --daemon \
             || die "Nix multi-user installation failed"
+        rm -f "$nix_installer"
         note "Nix installed system-wide. To use it in this shell, run:"
         note "  . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh"
         note "or log out and back in."

@@ -83,48 +83,6 @@ definition_license = "MIT"
 | `homepage` | no | https URL. |
 | `source_url` | no | https URL of the upstream repository. |
 
-### Real example: Cardinal
-
-The Nexa package database already includes **Cardinal** — a daemonless Linux OCI container
-runtime. Its manifest at `packages/cardinal/cardinal/package.toml`:
-
-```toml
-schema = 1
-
-[package]
-id = "cardinal"
-name = "Cardinal"
-version = "2.5.0"
-description = "Daemonless Linux OCI container runtime"
-license = "Apache-2.0"
-homepage = "https://github.com/animesao/cardinal"
-source_url = "https://github.com/animesao/cardinal"
-
-[compatibility]
-systems = ["x86_64-linux", "aarch64-linux"]
-min_nexa = "0.1.2"
-
-[repository]
-channel = "testing"
-
-[build]
-backend = "nix"
-flake = "github:animesao/cardinal/497f53779d4e734fe371ecb495613cb22e5b2df3"
-attribute = "cardinal"
-
-[metadata]
-maintainer = "animesao <animesao@users.noreply.github.com>"
-categories = ["system", "development"]
-keywords = ["container", "oci", "runtime", "linux"]
-definition_license = "Apache-2.0"
-```
-
-Notes:
-- **Package ID `cardinal`** — no dots, passes `PackageId` validation (lowercase `a-z0-9-`, no `--`, not reserved).
-- **Backend `nix`** — schema 1 supports only `nix`. Nix is required on the target machine.
-- **Flake pinned** — full 40-character revision `497f537…`, not a branch or short hash.
-- **Channel `testing`** — the package is published to `testing`, not `stable`.
-
 Accepted licences: `0BSD`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `BSL-1.0`, `CC0-1.0`,
 `EPL-2.0`, `ISC`, `LGPL-2.1-only`, `LGPL-2.1-or-later`, `LGPL-3.0-only`, `LGPL-3.0-or-later`,
 `MIT`, `MPL-2.0`, `OFL-1.1`, `Unlicense`, `Zlib`, `GPL-2.0-only`, `GPL-2.0-or-later`,

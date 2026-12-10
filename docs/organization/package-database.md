@@ -280,19 +280,6 @@ python3 scripts/generate-index.py --repo-root . --channel testing
 
 ---
 
-## Пример: Cardinal в базе пакетов
-
-Кардинальный пример уже добавлен в базу пакетов Nexa:
-
-```
-packages/cardinal/cardinal/package.toml
-```
-
-Его запись apparaît в `testing/index.json` после запуска `scripts/generate-index.py` — пользователи
-могут найти его через `nexa search cardinal` и установить через `nexa install cardinal`.
-
-См. `contrib/nexa/README.md` для полного манифеста, тестового репозитория и инструкции по установке.
-
 ## Связанная документация
 
 - `docs/package-format/repository.md` — формат репозитория, каналы, индексы

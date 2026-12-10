@@ -1,0 +1,78 @@
+# Automatically regenerate CONTRIBUTORS.md from git history.
+#
+# Runs on every push to main. Extracts unique commit authors, rebuilds
+# CONTRIBUTORS.md, and commits the change back to the same branch if it differs.
+
+name: Contributors
+
+"on":
+  push:
+    branches:
+      - "main"
+
+permissions:
+  contents: write
+
+jobs:
+  update-contributors:
+    name: update CONTRIBUTORS.md
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: regenerate contributors
+        id: gen
+        run: |
+          set -euo pipefail
+
+          # Build the contributor table from git history on the current branch.
+          tmp="$(mktemp)"
+          {
+            echo "# Contributors to Nexa"
+            echo
+            echo "Thank you to everyone who has contributed to Nexa! This file is generated automatically"
+            echo "from git history by the .github/workflows/contributors.yml workflow. Do not edit by hand;"
+            echo "changes will be overwritten on the next run."
+            echo
+            echo "## How to be added"
+            echo
+            echo "Every person who has a commit merged into \`main\` (or \`arena/dbef1378-nexa\`) is listed here"
+            echo "automatically. You do not need to do anything — the next workflow run will pick up your"
+            echo "commit and add your name."
+            echo
+            echo "## Contributors"
+            echo
+            echo "| Contributor | Commits | GitHub |"
+            echo "|-------------|---------|--------|"
+            git log --format='%an' | sort | uniq -c | sort -rn | while read -r count name; do
+              # Resolve a GitHub login from the email when possible.
+              email="$(git log -1 --format='%ae' --author="$name")"
+              case "$email" in
+                *animesao*)   login="[animesao](https://github.com/animesao)" ;;
+                *)            login="" ;;
+              esac
+              printf "| %s | %s | %s |\n" "$name" "$count" "$login"
+            done
+            echo
+            echo "_Commit counts reflect all history on the default branch as of the last workflow run._"
+          } > "$tmp"
+
+          if ! cmp -s "$tmp" CONTRIBUTORS.md; then
+            cp "$tmp" CONTRIBUTORS.md
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+          rm -f "$tmp"
+
+      - name: commit changes
+        if: steps.gen.outputs.changed == 'true'
+        run: |
+          git config user.name "nexa-format-bot"
+          git config user.email "format-bot@users.noreply.github.com"
+          git add CONTRIBUTORS.md
+          git commit -m "docs: regenerate CONTRIBUTORS.md from git history"
+          git push

@@ -15,8 +15,8 @@ commit and add your name.
 | Contributor | Commits | GitHub |
 |-------------|---------|--------|
 | arena | 233 |  |
-| animesao | 197 | [animesao](https://github.com/animesao) |
-| nexa-format-bot | 130 |  |
+| animesao | 199 | [animesao](https://github.com/animesao) |
+| nexa-format-bot | 131 |  |
 | Nexa Agent | 90 |  |
 | nexa agent | 36 |  |
 | arena-ai-coding-agent[bot] | 1 |  |

@@ -271,7 +271,7 @@ See `QUICK_START_PACKAGE.md` — a 10-minute step-by-step guide from idea to `ne
 **Option A — Publish to the `animesao/nexa` repository (recommended)**
 
 The **https://github.com/animesao/nexa** repository serves as the central hub for Nexa packages.
-The package database is hosted via GitHub Pages at **https://animesao.github.io/nexa/**.
+The package database is hosted via GitHub Pages at **https://animesao.work.gd/nexa/**.
 Publish there so all users can find and install your package:
 
 1. Fork `https://github.com/animesao/nexa`
@@ -317,20 +317,22 @@ See `example-packages/my-app-multi/package.toml` for a template.
 ## Enabling GitHub Pages for the package database
 
 The package database (repository.json, stable/index.json, testing/index.json, packages/)
-is served via GitHub Pages at **https://animesao.github.io/nexa/**.
+is served via GitHub Pages from the `animesao.github.io` repository at
+**https://animesao.work.gd/nexa/** (also available at
+**https://animesao.github.io/nexa/**).
 
 To enable it:
 
-1. Go to **Settings → Pages** in the `animesao/nexa` repository
-2. Under **Build and deployment → Source**, select **Deploy from a branch**
-3. Under **Branch**, select **`gh-pages`** and folder **`/(root)`**
-4. Click **Save**
+1. Go to **Settings → Pages** in the `animesao.github.io` repository
+2. Make sure **Build and deployment → Source** is set to your website branch (e.g. `main`)
+3. The `deploy-package-db.yml` workflow will create a `/nexa/` subdirectory with package files
 
 The `deploy-package-db.yml` workflow automatically copies the package database files
-to the `gh-pages` branch on every push to `main`. Users can then connect with:
+to the `/nexa/` subdirectory of `animesao.github.io` on every push to `main`. Users can
+then connect with:
 
 ```bash
-nexa repo add nexa-linux https://animesao.github.io/nexa/ --root-key <fingerprint>
+nexa repo add nexa-linux https://animesao.work.gd/nexa/ --root-key <fingerprint>
 nexa sync nexa-linux
 nexa install <package>
 ```

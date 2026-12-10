@@ -3,13 +3,14 @@
 # Runs on every push to main. Copies the package database files
 # (repository.json, stable/index.json, testing/index.json, packages/, metadata/)
 # to the animesao.github.io repository under /nexa/ subdirectory,
-# so they are served by GitHub Pages at https://animesao.github.io/nexa/.
+# so they are served by GitHub Pages at https://animesao.work.gd/nexa/
+# (also available at https://animesao.github.io/nexa/).
 #
 # Requires secret NEXA_PAGES_PAT with write access to animesao.github.io.
 #
 # After enabling GitHub Pages in animesao.github.io repository settings,
 # users can connect with:
-#   nexa repo add nexa-linux https://animesao.github.io/nexa/ --root-key <fingerprint>
+#   nexa repo add nexa-linux https://animesao.work.gd/nexa/ --root-key <fingerprint>
 
 name: Deploy Package Database to Pages
 

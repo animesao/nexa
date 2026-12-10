@@ -3,7 +3,7 @@
   "id": "nexa-linux",
   "name": "Nexa Linux Official Repository",
   "kind": "official",
-  "base_url": "https://animesao.github.io/nexa/",
+  "base_url": "https://animesao.work.gd/nexa/",
   "channels": ["testing"],
   "trusted_keyids": [],
   "generated_at": "2026-12-10T00:00:00Z"

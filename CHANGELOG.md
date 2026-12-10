@@ -4,6 +4,15 @@ All notable changes to the Nexa Package System are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.7]
+
+### Fixed
+
+* **install.sh 404 on release download** — artifact filename now strips the
+  leading `v` from the version tag (`nexa-0.1.6` not `nexa-v0.1.6`), and the
+  digest URL uses `.sha256` instead of `.tar.gz.sha256`, matching the actual
+  files published on GitHub Releases.
+
 ## [0.1.6]
 
 ### Fixed

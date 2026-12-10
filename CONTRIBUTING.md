@@ -78,6 +78,8 @@ with a single backend (recommended: Nix) until the selector is connected.
 
 - `docs/development/master-setup.md` — master setup: connect repositories and publish your packages
 - `docs/development/adding-packages.md` — complete publishing tutorial
+- `docs/organization/central-repository.md` — nexa-linux organization as central package hub
+- `docs/organization/package-submission.md` — how to submit packages to nexa-linux
 - `docs/package-format/manifest.md` — `package.toml` format reference
 - `docs/package-format/repository.md` — repository structure
 - `docs/development/publishing.md` — `nexa-publish-core` pipeline

@@ -260,18 +260,33 @@ to a Nexa repository.
 
 ## Publishing your own package to Nexa
 
-Any developer can publish a package to a Nexa repository so users can install it with
-`nexa install <your-package>`. The full process is in
-`docs/development/adding-packages.md`, but the short version is:
+Any developer can publish a package so users can install it with `nexa install <your-package>`.
+You have two options:
 
-1. Write `package.toml` (manifest with id, version, license, dependencies, build info).
-2. Write a Nix `flake.nix` with a pinned 40-character commit revision.
-3. Validate: `nexa build lint package.toml`.
-4. Build: `nix build .#<your-attribute>`.
-5. Publish to your repository via `nexa-publish-core` (the `nexa publish` CLI is Phase 9).
-6. Promote from `testing` to `stable` so all users can install.
+### Option A — Publish to the nexa-linux organization (recommended)
 
-Example package: `example-packages/my-app/`.
+The organization **https://github.com/nexa-linux** is the central hub for Nexa packages.
+Publish there so all users can find and install your package:
+
+1. Fork `https://github.com/nexa-linux/packages`
+2. Add your package to `packages/<vendor>/<package>/`
+3. Send a Pull Request
+4. Maintainers review and merge — your package becomes available to everyone
+
+See `docs/organization/package-submission.md` for the full flow.
+
+### Option B — Publish to your own repository
+
+Publish to your own HTTPS repository. Users connect with `nexa repo add`.
+
+See `docs/development/adding-packages.md` for the full process.
+
+---
+
+Example packages:
+- `example-packages/my-app/` — single-backend Nix package
+- `example-packages/my-app-multi/` — multi-backend schema 2 template
+- `example-packages/org-package-template/` — template for nexa-linux organization
 
 Multi-backend packages (Nix + apt + pacman + your Nexa) use schema 2 with `[[variants]]`.
 See `example-packages/my-app-multi/package.toml` for a template.

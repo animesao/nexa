@@ -784,6 +784,8 @@ version = ">=2.0, <3"
 ## Связанная документация
 
 - `docs/development/master-setup.md` — мастер настройки: подключение репозиториев и публикация своих пакетов
+- `docs/organization/central-repository.md` — организация nexa-linux как центральный узел пакетов
+- `docs/organization/package-submission.md` — как отправить пакет в nexa-linux
 - `docs/package-format/manifest.md` — полное описание формата `package.toml`
 - `docs/package-format/repository.md` — структура репозитория, каналы, индексы, цепочка проверки
 - `docs/development/publishing.md` — конвейер публикации (`nexa-publish-core`)

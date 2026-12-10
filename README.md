@@ -9,6 +9,87 @@ Nexa does not replace your distribution's package manager, and it does not need 
 machine it can use apt; on a NixOS machine it uses Nix; the core is distribution-independent and
 each backend is an adapter behind one trait.
 
+## Releases
+
+Nexa is versioned with Semantic Versioning. The current release is **0.1.2**.
+
+Releases are published on [GitHub Releases](https://github.com/animesao/nexa/releases) and are also
+available as packages on [GitHub Packages](https://github.com/animesao/nexa/packages):
+
+| Release | Tag | GitHub Release | GitHub Packages (generic) | Docker image |
+|---------|-----|----------------|---------------------------|--------------|
+| 0.1.2 | `v0.1.2` | assets attached | `generic/nexa:0.1.2` | `ghcr.io/animesao/nexa:0.1.2` |
+| 0.1.1 | `v0.1.1` | assets attached | `generic/nexa:0.1.1` | `ghcr.io/animesao/nexa:0.1.1` |
+| 0.1.0 | `v0.1.0` | assets attached | `generic/nexa:0.1.0` | `ghcr.io/animesao/nexa:0.1.0` |
+
+Every release tag produces:
+
+* `nexa-<version>-x86_64-unknown-linux-gnu.tar.gz` — release tarball with the `nexa` binary and docs
+* `nexa-<version>-x86_64-unknown-linux-gnu.sha256` — SHA-256 digest of the tarball
+* `nexa-<version>.manifest.json` — digest manifest (per artifact: SHA-256, size, `file` verdict, the artifact's own `--version`)
+* `nexa-<version>.sbom.cdx.json` — CycloneDX SBOM generated from `Cargo.lock`
+
+Release artifacts are **unsigned**; a human signs the manifest out of band, following
+`docs/security/key-management.md`, before the release is announced.
+
+## Installation
+
+### From GitHub Releases (binary)
+
+Download the tarball for your target, verify its SHA-256 digest, and install the `nexa` binary:
+
+```bash
+VERSION=0.1.2
+TARGET=x86_64-unknown-linux-gnu
+curl -fsSL "https://github.com/animesao/nexa/releases/download/${VERSION}/nexa-${VERSION}-${TARGET}.tar.gz" -o nexa.tar.gz
+curl -fsSL "https://github.com/animesao/nexa/releases/download/${VERSION}/nexa-${VERSION}-${TARGET}.sha256" -o nexa.tar.gz.sha256
+sha256sum -c nexa.tar.gz.sha256
+tar -xzf nexa.tar.gz
+install -m755 "nexa-${VERSION}-${TARGET}/nexa" /usr/local/bin/nexa
+nexa --version
+```
+
+### Via the installer script
+
+`scripts/install.sh` downloads a release tarball from GitHub Releases, verifies its SHA-256 digest,
+and installs the `nexa` binary into a directory on your `PATH`:
+
+```sh
+# Install the latest release
+curl -fsSL https://raw.githubusercontent.com/animesao/nexa/main/scripts/install.sh | sh
+
+# Install a specific version
+NEXA_VERSION=0.1.2 curl -fsSL https://raw.githubusercontent.com/animesao/nexa/main/scripts/install.sh | sh
+
+# Install to a custom prefix
+NEXA_PREFIX=$HOME/.local/bin curl -fsSL ... | sh
+
+# Skip digest verification (not recommended)
+NEXA_INSECURE=1 curl -fsSL ... | sh
+```
+
+### From GitHub Packages (Docker)
+
+Nexa is also published as a Docker image to **GitHub Packages** (`ghcr.io/animesao/nexa`):
+
+```sh
+# Run without installing anything
+docker run ghcr.io/animesao/nexa:0.1.2 --version
+
+# Or use the installer with --docker to get a `nexa` wrapper on PATH
+curl -fsSL https://raw.githubusercontent.com/animesao/nexa/main/scripts/install.sh | sh -s -- --docker
+```
+
+The image is built automatically on every version tag and on pushes to `main` via
+`.github/workflows/container.yml`, and is available at
+https://github.com/animesao/nexa/packages.
+
+### From GitHub Packages (generic packages)
+
+Release tarballs are also published as generic packages to
+**GitHub Packages** (`https://github.com/animesao/nexa/packages`) via
+`.github/workflows/package.yml`, triggered on version tags.
+
 ## The Nix path
 
 Nexa reuses the
@@ -23,8 +104,8 @@ one trait — which is exactly why the native backends could be added without re
 
 ```
 package.toml  ──►  repository index  ──►  resolver  ──►  plan  ──►  transaction  ──►  profile
-   (data)          (signed, HTTPS)      (versions,       (review-   (build first,      (generation,
-                                          conflicts)       able)      apply once)        rollback)
+   (data)          (signed, HTTPS)      (versions,   (review-  (build first,     (generation,
+                                          conflicts)   able)      apply once)       rollback)
 ```
 
 ## Status
@@ -55,8 +136,9 @@ Nexa is pre-1.0 and incomplete. This table is the honest state of the tree, not 
 | `nexa sync`, `nexa repo add` - remote repositories with pinned roots | implemented, tested end to end over `file://` |
 | `nexa system status/plan/generations/rebuild/rollback` | implemented, tested against a fake NixOS profile layout |
 | NixOS module (`nix/modules/nexa.nix`) | implemented; 24 evaluation cases and a booted VM test, green in CI |
+| Release packaging (GitHub Releases, GitHub Packages, Docker) | **implemented** — releases v0.1.0, v0.1.1, v0.1.2 published; artifacts on GitHub Releases and Packages; Docker images on ghcr.io |
 | `nexa-build`, builder tooling (`init`/`test`/`inspect`) | **not implemented yet** |
-| Release packaging, `pkgs.nexa` derivation | **not implemented yet** |
+| `pkgs.nexa` Nix derivation | **not implemented yet** |
 | Nexa Center (Qt/QML GUI) | **not started**, by design (needs a stable API first) |
 
 Cross-distribution support has its own documents: `docs/cross-distribution/` — architecture, the
@@ -155,6 +237,22 @@ cargo clippy --workspace --all-targets
 ```
 
 These four commands are the quality gate; CI runs exactly them on every push.
+
+## Publishing and CI
+
+Three workflows run on version tags (`v*`) and/or pushes to `main`:
+
+- `.github/workflows/release.yml` — builds both musl targets with `--locked` and a pinned
+  `SOURCE_DATE_EPOCH`, writes the tarballs, digests, manifest and SBOM, then creates a GitHub
+  Release and attaches every artifact.
+- `.github/workflows/package.yml` — publishes the release tarball as a generic package to
+  GitHub Packages (`https://github.com/animesao/nexa/packages`).
+- `.github/workflows/container.yml` — builds the Docker image from `Dockerfile` and pushes it to
+  `ghcr.io/animesao/nexa`; also pushed on every push to `main` as `:main` and `:latest`.
+
+See `docs/development/release-engineering.md` for the full release engineering story
+(installer, Docker, GitHub Packages, and the `NEXA_PAT` requirement), and
+`docs/development/publishing.md` for the publication pipeline.
 
 ## Documentation
 

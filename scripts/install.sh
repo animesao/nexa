@@ -259,8 +259,12 @@ install_binary() {
 
     echo "install: nexa version $version for $target"
 
-    url="https://github.com/animesao/nexa/releases/download/${version}/nexa-${version}-${target}.tar.gz"
-    digest_url="${url}.sha256"
+    # The release tag includes a leading 'v' (e.g. v0.1.6) but the artifact
+    # filenames do not (e.g. nexa-0.1.6-x86_64-unknown-linux-gnu.tar.gz).
+    # Strip the leading 'v' for artifact names but keep it for the URL path.
+    version_no_v="${version#v}"
+    url="https://github.com/animesao/nexa/releases/download/${version}/nexa-${version_no_v}-${target}.tar.gz"
+    digest_url="https://github.com/animesao/nexa/releases/download/${version}/nexa-${version_no_v}-${target}.sha256"
 
     mkdir -p "$PREFIX"
 

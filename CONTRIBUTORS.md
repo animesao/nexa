@@ -16,10 +16,10 @@ commit and add your name.
 |-------------|---------|--------|
 | arena | 233 |  |
 | animesao | 219 | [animesao](https://github.com/animesao) |
-| nexa-format-bot | 143 |  |
+| nexa-format-bot | 144 |  |
 | Nexa Agent | 90 |  |
 | nexa agent | 36 |  |
-| nexa-bot | 18 |  |
+| nexa-bot | 20 |  |
 | arena-ai-coding-agent[bot] | 1 |  |
 
 _Commit counts reflect all history on the default branch as of the last workflow run._

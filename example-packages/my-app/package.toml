@@ -1,0 +1,33 @@
+schema = 1
+
+[package]
+id = "my-app"
+name = "My App"
+version = "1.0.0"
+description = "Example Nexa package — a simple greeting program"
+license = "MIT"
+homepage = "https://github.com/yourname/my-app"
+source_url = "https://github.com/yourname/my-app"
+
+[compatibility]
+systems = ["x86_64-linux", "aarch64-linux"]
+min_nexa = "0.1.0"
+
+[repository]
+channel = "stable"
+
+[[dependencies]]
+id = "glibc"
+kind = "runtime"
+
+[build]
+backend = "nix"
+flake = "github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7"
+attribute = "my-app"
+unfree = false
+
+[metadata]
+maintainer = "Your Name <you@example.com>"
+categories = ["development"]
+keywords = ["example", "greeting", "hello"]
+definition_license = "MIT"

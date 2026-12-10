@@ -1,0 +1,91 @@
+# Publish a package to a Nexa repository.
+#
+# Triggered manually (workflow_dispatch) or on push to a release branch.
+# Builds the package with Nix, validates the manifest, and publishes via
+# nexa-publish-core into the `testing` channel, then promotes to `stable`.
+#
+# Secrets required:
+#   NEXA_REPO_ROOT_KEY   - fingerprint of the repository root key (for users)
+#   NEXA_TARGET_KEY      - targets signing key (base64 or file content)
+#   NEXA_SNAPSHOT_KEY    - snapshot signing key
+#   NEXA_TIMESTAMP_KEY   - timestamp signing key
+
+name: Publish Package
+
+"on":
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Package version (SemVer)"
+        required: true
+        default: "1.0.0"
+      channel:
+        description: "Publish channel"
+        required: true
+        default: "testing"
+        type: choice
+        options:
+          - testing
+          - stable
+  push:
+    branches:
+      - "publish/*"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: publish package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: install Nix
+        uses: determinate-systems/nix-installer-action@main
+
+      - name: install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: validate package.toml
+        run: |
+          set -euo pipefail
+          cargo run -p nexa-cli -- build lint package.toml
+          echo "manifest is valid"
+
+      - name: build with Nix
+        run: |
+          set -euo pipefail
+          nix build .#${{ github.event.inputs.package_name || 'my-app' }}
+          echo "nix build succeeded"
+
+      - name: publish to Nexa repository
+        env:
+          NEXA_REPO_DIR: ./my-repo
+          NEXA_CHANNEL: ${{ github.event.inputs.channel || 'testing' }}
+          NEXA_PUBLISHED_BY: ${{ github.actor }}
+          NEXA_TARGET_KEY: ${{ secrets.NEXA_TARGET_KEY }}
+          NEXA_SNAPSHOT_KEY: ${{ secrets.NEXA_SNAPSHOT_KEY }}
+          NEXA_TIMESTAMP_KEY: ${{ secrets.NEXA_TIMESTAMP_KEY }}
+        run: |
+          set -euo pipefail
+          cargo run -p nexa-cli -- publish validate package.toml --json
+          cargo run -p nexa-cli -- publish package package.toml \
+            --channel "$NEXA_CHANNEL" \
+            --published-by "$NEXA_PUBLISHED_BY"
+
+      - name: promote to stable (if testing)
+        if: github.event.inputs.channel == 'testing'
+        env:
+          NEXA_REPO_DIR: ./my-repo
+          NEXA_TARGET_KEY: ${{ secrets.NEXA_TARGET_KEY }}
+          NEXA_SNAPSHOT_KEY: ${{ secrets.NEXA_SNAPSHOT_KEY }}
+          NEXA_TIMESTAMP_KEY: ${{ secrets.NEXA_TIMESTAMP_KEY }}
+        run: |
+          set -euo pipefail
+          cargo run -p nexa-cli -- publish promote \
+            ${{ github.event.inputs.package_name || 'my-app' }} \
+            ${{ github.event.inputs.version || '1.0.0' }} \
+            --from testing --to stable

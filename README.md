@@ -249,10 +249,32 @@ Three workflows run on version tags (`v*`) and/or pushes to `main`:
   GitHub Packages (`https://github.com/animesao/nexa/packages`).
 - `.github/workflows/container.yml` — builds the Docker image from `Dockerfile` and pushes it to
   `ghcr.io/animesao/nexa`; also pushed on every push to `main` as `:main` and `:latest`.
+- `.github/workflows/publish-package.yml` — example workflow for publishing your own package
+  to a Nexa repository (manual dispatch).
 
 See `docs/development/release-engineering.md` for the full release engineering story
-(installer, Docker, GitHub Packages, and the `NEXA_PAT` requirement), and
-`docs/development/publishing.md` for the publication pipeline.
+(installer, Docker, GitHub Packages, and the `NEXA_PAT` requirement),
+`docs/development/publishing.md` for the publication pipeline, and
+`docs/development/adding-packages.md` for a complete guide to publishing your own package
+to a Nexa repository.
+
+## Publishing your own package to Nexa
+
+Any developer can publish a package to a Nexa repository so users can install it with
+`nexa install <your-package>`. The full process is in
+`docs/development/adding-packages.md`, but the short version is:
+
+1. Write `package.toml` (manifest with id, version, license, dependencies, build info).
+2. Write a Nix `flake.nix` with a pinned 40-character commit revision.
+3. Validate: `nexa build lint package.toml`.
+4. Build: `nix build .#<your-attribute>`.
+5. Publish to your repository via `nexa-publish-core` (the `nexa publish` CLI is Phase 9).
+6. Promote from `testing` to `stable` so all users can install.
+
+Example package: `example-packages/my-app/`.
+
+Multi-backend packages (Nix + apt + pacman + your Nexa) use schema 2 with `[[variants]]`.
+See `example-packages/my-app-multi/package.toml` for a template.
 
 ## Documentation
 

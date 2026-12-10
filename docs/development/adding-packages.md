@@ -286,6 +286,100 @@ nix build github:NixOS/nixpkgs/0f5c8f8e4d04b2b0e6d8f5c0a5b0c0d8e4a5b6c7#hello
 
 ---
 
+## Мультибэкенд: один пакет для Nix, apt, pacman и своего nexa
+
+В schema 1 `package.toml` поддерживает только один бэкенд — `nix`. Чтобы ваш пакет можно было поставить и через `apt`, и через `pacman`, и через свой `nexa`, используйте **schema 2 с `[[variants]]`**.
+
+Важно: на момент версии 0.1.3 селектор вариантов **ещё не вызывается** при `nexa install`. Селектор описан в коде, но команда установки пока выбирает один бэкенд. Ниже — как подготовить манифест так, чтобы он был готов к мультибэкенду, когда селектор подключат.
+
+### Пример манифеста с вариантами (schema 2)
+
+```toml
+schema = 2
+
+[package]
+id = "my-app"
+name = "My App"
+version = "1.0.0"
+description = "Cross-platform package for Nexa"
+license = "MIT"
+homepage = "https://github.com/yourname/my-app"
+
+[compatibility]
+systems = ["x86_64-linux", "aarch64-linux"]
+min_nexa = "0.2.0"
+
+[repository]
+channel = "stable"
+
+# Вариант 1: свой пакетный менеджер Nexa (сборка из исходников через Nix)
+[[variants]]
+source = "nexa"
+backend = "nix"
+flake = "github:yourname/my-app-flake/a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
+attribute = "my-app"
+systems = ["x86_64-linux", "aarch64-linux"]
+
+# Вариант 2: Debian/Ubuntu (apt)
+[[variants]]
+source = "native"
+backend = "apt"
+package = "my-app"
+systems = ["x86_64-linux"]
+
+# Вариант 3: Arch Linux (pacman)
+[[variants]]
+source = "native"
+backend = "pacman"
+package = "my-app"
+systems = ["x86_64-linux"]
+
+# Вариант 4: свой Nexa-репозиторий (готовый бинарный пакет)
+[[variants]]
+source = "nexa"
+id = "my-app"
+version = "1.0.0"
+channel = "stable"
+systems = ["x86_64-linux"]
+
+[metadata]
+maintainer = "Your Name <you@example.com>"
+categories = ["development"]
+keywords = ["example", "multi-backend"]
+definition_license = "MIT"
+```
+
+### Разбор полей варианта
+
+| Поле | Значение | Описание |
+|------|----------|----------|
+| `source` | `nexa` / `native` | `nexa` — пакет внутри экосистемы Nexa; `native` — системный менеджер пакетов |
+| `backend` | `nix`, `apt`, `pacman`, … | Какой бэкенд ставит этот вариант |
+| `flake` / `attribute` | для `nix` | Ссылка на флейк и имя атрибута |
+| `package` | для `apt`/`pacman` | Имя пакета в системном репозитории |
+| `systems` | список | На какие системы применим вариант |
+
+### Как Nexa выберет вариант (когда селектор подключат)
+
+Селектор применяет правила в порядке:
+
+1. **Platform** — подходит ли вариант под текущую ОС и архитектуру
+2. **Distribution / version** — подходит ли под дистрибутив
+3. **Backend availability** — установлен ли нужный бэкенд
+4. **Capability** — есть ли нужные возможности
+5. **Source presence** — настроен ли источник
+6. **User preference** — что выбрал пользователь (`--backend`, `--variant`)
+7. **Priority** — приоритет источника
+8. **Name tie-break** — детерминированная окончательная выборка
+
+Это значит: на Ubuntu с установленным `apt` и настроенным своим Nexa-репозиторием пользователь сам решит, что ставить — системный `apt`-пакет или свой Nexa-пакет.
+
+### Пока селектор не подключён
+
+Пока `nexa install` не вызывает селектор вариантов, публикуйте пакет под **одним** бэкендом (рекомендуем Nix — он работает уже сейчас). Когда селектор подключат, вы сможете добавить остальные варианты в тот же `package.toml` без изменения версии пакета.
+
+---
+
 ## Шаг 3 — Проверка манифеста без publikции
 
 Перед тем как что-то публиковать, проверьте манифест локально. Это сэкономит время на исправлении ошибок в уже опубликованном индексе.

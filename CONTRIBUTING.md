@@ -30,6 +30,64 @@ validated with `nexa-build` and submitted with `nexa-publish` to the **testing**
 Nothing reaches `stable` without the review process described in
 `docs/contributing/repository-policy.md`.
 
+### Step-by-step: contribute your package
+
+1. **Write `package.toml`** — see `docs/package-format/manifest.md` for the full field reference.
+   Example: `example-packages/my-app/package.toml`.
+
+2. **Write a Nix flake** that builds your package — see `example-packages/my-app/flake.nix`.
+   The flake must pin a full 40-character commit revision; `path:/` and branches are refused.
+
+3. **Validate the manifest**:
+   ```bash
+   nexa build lint package.toml
+   # or
+   cargo run -p nexa-cli -- build lint package.toml
+   ```
+
+4. **Build locally**:
+   ```bash
+   nix build .#<your-attribute>
+   ```
+
+5. **Publish to your repository** — via `nexa-publish-core` Rust API (the `nexa publish` CLI
+   is Phase 9 work and not yet implemented). Publish to the `testing` channel first.
+
+6. **Promote to `stable`** — so all users can install with `nexa install <your-package>`.
+
+7. **Users install**:
+   ```bash
+   nexa repo add your-repo https://your-repo/ --root-key <fingerprint>
+   nexa sync your-repo
+   nexa install <your-package>
+   ```
+
+### Multi-backend packages (schema 2)
+
+To support `apt`, `pacman` and your own Nexa in one package, use `[[variants]]` in
+`package.toml` (schema 2). See `docs/development/adding-packages.md` → "Мультибэкенд".
+
+Note: on version 0.1.3 the variant selector is not yet called by `nexa install`. Publish
+with a single backend (recommended: Nix) until the selector is connected.
+
+### Where to get help
+
+- `docs/development/adding-packages.md` — complete publishing tutorial
+- `docs/package-format/manifest.md` — `package.toml` format reference
+- `docs/package-format/repository.md` — repository structure
+- `docs/development/publishing.md` — `nexa-publish-core` pipeline
+- `docs/security/key-management.md` — TUF key management
+
+<!-- BEGIN CONTRIBUTORS -->
+## Contributors
+
+This list is generated automatically from git history by
+`.github/workflows/contributors.yml`. Do not edit by hand.
+
+| Contributor | Commits | GitHub |
+|-------------|---------|--------|
+<!-- END CONTRIBUTORS -->
+
 <!-- BEGIN CONTRIBUTORS -->
 ## Contributors
 

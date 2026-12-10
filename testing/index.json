@@ -2,7 +2,7 @@
   "format": 1,
   "repository": "nexa-linux",
   "channel": "testing",
-  "generated_at": "2026-12-10T13:32:07Z",
+  "generated_at": "2026-12-10T14:18:34Z",
   "packages": [
     {
       "id": "cardinal",
@@ -28,7 +28,7 @@
       "license": "Apache-2.0",
       "homepage": "https://github.com/animesao/cardinal",
       "source_url": "https://github.com/animesao/cardinal",
-      "published_at": "2026-12-10T13:32:07Z",
+      "published_at": "2026-12-10T14:18:34Z",
       "backend": "nix",
       "flake": "github:animesao/cardinal/497f53779d4e734fe371ecb495613cb22e5b2df3",
       "attribute": "cardinal",

@@ -4,6 +4,15 @@ All notable changes to the Nexa Package System are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.11]
+
+### Fixed
+
+* **install.sh Nix multi-user install with existing nixbld group** — when the
+  `nixbld` group already exists (e.g. GID 1001 on some Ubuntu systems), passes
+  `NIX_BUILD_GROUP_ID` to the Nix installer so it reuses the existing group
+  instead of failing with "build group nixbld already exists".
+
 ## [0.1.10]
 
 ### Fixed

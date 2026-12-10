@@ -404,6 +404,11 @@ install_nix() {
         if ! getent group nixbld >/dev/null 2>&1; then
             echo "install: creating nixbld group (required for multi-user Nix)"
             groupadd nixbld 2>/dev/null || true
+        else
+            # nixbld already exists; tell the Nix installer to reuse its GID
+            nix_build_gid="$(getent group nixbld | cut -d: -f3)"
+            echo "install: reusing existing nixbld group (GID $nix_build_gid)"
+            export NIX_BUILD_GROUP_ID="$nix_build_gid"
         fi
         echo "install: installing Nix in multi-user mode (running as root)"
         nix_installer="$(mktemp 2>/dev/null || mktemp -t nix-installer)"

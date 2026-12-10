@@ -266,6 +266,7 @@ See `docs/development/release-engineering.md` for the full release engineering s
 - `docs/security/trust-model.md`, `docs/security/key-management.md`, `docs/security/signing.md`
 - `docs/development/workflow.md` - how to add a crate, a field, or a command
 - `docs/development/publishing.md`, `docs/development/repository-setup.md`, `docs/development/testing.md`
+- `docs/development/adding-packages.md` — how to add your own package to a Nexa repository (manifest, validation, build, publish, sync, install)
 - `docs/rfcs/` - the architecture decisions of record
 - `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`
 

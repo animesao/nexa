@@ -79,13 +79,16 @@ with a single backend (recommended: Nix) until the selector is connected.
 - `docs/security/key-management.md` — TUF key management
 
 <!-- BEGIN CONTRIBUTORS -->
-## Contributors
-
-This list is generated automatically from git history by
-`.github/workflows/contributors.yml`. Do not edit by hand.
 
 | Contributor | Commits | GitHub |
 |-------------|---------|--------|
+| arena | 233 |  |
+| animesao | 195 | [animesao](https://github.com/animesao) |
+| nexa-format-bot | 129 |  |
+| Nexa Agent | 90 |  |
+| nexa agent | 36 |  |
+| arena-ai-coding-agent[bot] | 1 |  |
+
 <!-- END CONTRIBUTORS -->
 
 <!-- BEGIN CONTRIBUTORS -->
@@ -93,8 +96,8 @@ This list is generated automatically from git history by
 | Contributor | Commits | GitHub |
 |-------------|---------|--------|
 | arena | 233 |  |
-| animesao | 193 | [animesao](https://github.com/animesao) |
-| nexa-format-bot | 128 |  |
+| animesao | 195 | [animesao](https://github.com/animesao) |
+| nexa-format-bot | 129 |  |
 | Nexa Agent | 90 |  |
 | nexa agent | 36 |  |
 | arena-ai-coding-agent[bot] | 1 |  |

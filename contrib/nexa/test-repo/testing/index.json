@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "repository": "cardinal-test",
+  "channel": "testing",
+  "generated_at": "2026-12-10T00:00:00Z",
+  "packages": [
+    {
+      "id": "cardinal",
+      "version": "2.5.0",
+      "systems": [
+        "x86_64-linux",
+        "aarch64-linux"
+      ],
+      "manifest_sha256": "sha256:aa18f0b49e789571e8473bbf8286b0e05dc20624f4ee085e99e8b128c1188f16",
+      "manifest_path": "testing/cardinal/2.5.0/package.toml",
+      "summary": "Daemonless Linux OCI container runtime",
+      "maintainer": "animesao <animesao@users.noreply.github.com>",
+      "categories": [
+        "system",
+        "development"
+      ],
+      "keywords": [
+        "container",
+        "oci",
+        "runtime",
+        "linux"
+      ],
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/animesao/cardinal",
+      "source_url": "https://github.com/animesao/cardinal",
+      "published_at": "2026-12-10T00:00:00Z",
+      "backend": "nix",
+      "flake": "github:animesao/cardinal/497f53779d4e734fe371ecb495613cb22e5b2df3",
+      "attribute": "cardinal",
+      "artefact_path": null,
+      "artefact_sha256": null,
+      "artefact_size": null,
+      "extra": {}
+    }
+  ],
+  "signature": {
+    "keyid": "",
+    "signature": ""
+  }
+}

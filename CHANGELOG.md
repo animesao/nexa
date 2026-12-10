@@ -4,6 +4,55 @@ All notable changes to the Nexa Package System are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5]
+
+### Changed
+
+* **Package database URL** — `repository.json` `base_url` is now
+  `https://animesao.work.gd/nexa/` (served from `animesao.github.io` under `/nexa/`).
+  Users connect with `nexa repo add nexa-linux https://animesao.work.gd/nexa/`.
+* **GitHub Pages deploy workflow** — `deploy-package-db.yml` now pushes package
+  database files to `animesao.github.io/nexa/` with retry-on-conflict (rebase +
+  up to 3 push attempts) to survive non-fast-forward rejections.
+* **nexa-linux bot** — `nexa-bot.sh` now retries push with rebase (up to 2 attempts)
+  when `origin/main` advances between fetch and push.
+
+### Fixed
+
+* **Non-fast-forward push rejection** — bot and deploy workflows now rebase before
+  each push attempt and retry automatically, preventing `main -> main` push failures.
+
+## [0.1.4]
+
+### Added
+
+* **Cardinal package** — `cardinal` (container runtime, v2.5.0, Nix backend) added
+  to `packages/cardinal/cardinal/` with `package.toml`, `flake.lock` pinned to
+  `497f53779d4e734fe371ecb495613cb22e5b2df3`, `testing/index.json`, and
+  `contrib/nexa/test-repo/`.
+* **More install architectures** — `scripts/install.sh` now supports
+  `armv7l-unknown-linux-gnueabihf` and `powerpc64le-unknown-linux-gnu`, with a
+  warning when pre-built binaries are unavailable for an architecture.
+* **nexa-linux bot** — `.github/scripts/nexa-bot.sh` regenerates package database
+  indexes on schedule (every 6h) and on demand, with auto-rebase and conflict
+  resolution; `.github/workflows/nexa-bot.yml` triggers it.
+* **Bot monitor** — `.github/workflows/nexa-bot-monitor.yml` creates a GitHub Issue
+  when the bot workflow fails.
+* **Installer tests** — `.github/workflows/installer-test.yml` tests `install.sh`
+  on Debian, Ubuntu, Fedora, Alpine, and openSUSE containers.
+* **Release verification** — `.github/workflows/release-verify.yml` downloads the
+  release tarball, verifies its SHA-256 digest, and runs `nexa --version`.
+* **Contributing guide** — `CONTRIBUTING-PACKAGES.md` documents how external
+  developers add packages to the Nexa database.
+* **GitHub Pages deployment** — `deploy-package-db.yml` deploys the package
+  database to `animesao.github.io/nexa/` on every push to `main`.
+
+### Changed
+
+* **Install target fix** — `scripts/install.sh` uses `x86_64-unknown-linux-gnu`
+  instead of `x86_64-unknown-linux-musl`, fixing 404 on release download.
+* **`repository.json`** — `base_url` points to the GitHub Pages URL.
+
 ## [0.1.2]
 
 ### Added

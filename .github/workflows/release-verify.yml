@@ -39,7 +39,15 @@ jobs:
 
       - name: verify SHA-256 digest
         run: |
-          (cd /tmp && sha256sum -c nexa.tar.gz.sha256)
+          # The .sha256 file references the original artifact filename,
+          # but we downloaded it as nexa.tar.gz. Compare hashes directly.
+          expected_hash="$(awk '{print $1}' /tmp/nexa.tar.gz.sha256)"
+          actual_hash="$(sha256sum /tmp/nexa.tar.gz | awk '{print $1}')"
+          if [ "$expected_hash" != "$actual_hash" ]; then
+            echo "SHA-256 mismatch: expected $expected_hash, got $actual_hash"
+            exit 1
+          fi
+          echo "SHA-256 verified"
 
       - name: extract and run nexa
         run: |

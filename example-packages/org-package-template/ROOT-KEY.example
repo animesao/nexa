@@ -1,0 +1,10 @@
+# Root key fingerprint for nexa-linux organization
+#
+# Users add this fingerprint when connecting to the organization repository:
+#
+#   nexa repo add nexa-linux https://github.com/nexa-linux/packages --root-key <fingerprint>
+#
+# Fingerprint (64 hex characters):
+# a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2
+
+NEXA_LINUX_ROOT_KEY_FP=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2

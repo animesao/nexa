@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "nexa-linux",
+  "name": "Nexa Linux Official Repository",
+  "kind": "official",
+  "base_url": "https://github.com/nexa-linux/packages/",
+  "channels": ["stable", "testing"],
+  "trusted_keyids": ["nexa-linux-root-2026"],
+  "generated_at": "2026-12-10T00:00:00Z"
+}

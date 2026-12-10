@@ -261,9 +261,14 @@ to a Nexa repository.
 ## Publishing your own package to Nexa
 
 Any developer can publish a package so users can install it with `nexa install <your-package>`.
-You have two options:
 
-### Option A — Publish to the nexa-linux organization (recommended)
+### Start here
+
+See `QUICK_START_PACKAGE.md` — a 10-minute step-by-step guide from idea to `nexa install`.
+
+### Two publication options
+
+**Option A — Publish to the nexa-linux organization (recommended)**
 
 The organization **https://github.com/nexa-linux** is the central hub for Nexa packages.
 Publish there so all users can find and install your package:
@@ -275,7 +280,7 @@ Publish there so all users can find and install your package:
 
 See `docs/organization/package-submission.md` for the full flow.
 
-### Option B — Publish to your own repository
+**Option B — Publish to your own repository**
 
 Publish to your own HTTPS repository. Users connect with `nexa repo add`.
 

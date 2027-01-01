@@ -46,9 +46,11 @@ pub fn init(name: &str, directory: Option<&Path>, format: Format) -> Result<()> 
         .with_context(|| format!("cannot create {}", target.display()))?;
     let manifest_text = manifest_template(&id);
     let flake_text = flake_template(&id);
-    // Parse the template before writing it: a template that does not validate would teach the
-    // wrong shape to the first package an author creates.
-    Manifest::from_toml_str(&manifest_text)
+    // Parse and validate the template before writing it: a template that does not validate
+    // would teach the wrong shape to the first package an author creates.
+    let manifest = Manifest::from_toml_str(&manifest_text)
+        .map_err(|error| anyhow::anyhow!("the init template is invalid: {error}"))?;
+    validate(&manifest)
         .map_err(|error| anyhow::anyhow!("the init template is invalid: {error}"))?;
     let manifest_path = target.join("package.toml");
     let flake_path = target.join("flake.nix");
@@ -222,7 +224,21 @@ impl nexa_backend::model::ProgressSink for Progress {
     }
 }
 
+/// The Nix attribute name for a package id.
+///
+/// A package id may contain hyphens and start with a digit, while a Nix attribute path uses
+/// underscore-separated identifiers. The manifest and the generated flake must use the same
+/// name, or `nexa-build build` asks for an attribute the flake does not define.
+fn nix_attribute(id: &PackageId) -> String {
+    let mut attribute = id.as_str().replace('-', "_");
+    if attribute.starts_with(|c: char| c.is_ascii_digit()) {
+        attribute.insert(0, '_');
+    }
+    attribute
+}
+
 fn manifest_template(id: &PackageId) -> String {
+    let attribute = nix_attribute(id);
     format!(
         r#"schema = 1
 
@@ -242,7 +258,7 @@ channel = "testing"
 [build]
 backend = "nix"
 flake = "github:NixOS/nixpkgs/{TEMPLATE_REVISION}"
-attribute = "{id}"
+attribute = "{attribute}"
 
 [metadata]
 maintainer = "Your Name <you@example.com>"
@@ -253,6 +269,7 @@ definition_license = "MIT"
 }
 
 fn flake_template(id: &PackageId) -> String {
+    let attribute = nix_attribute(id);
     format!(
         r#"{{
   description = "{id} - a Nexa package";
@@ -267,7 +284,7 @@ fn flake_template(id: &PackageId) -> String {
       packages = forAllSystems (system:
         let pkgs = nixpkgs.legacyPackages.${{system}};
         in {{
-          {id} = pkgs.stdenv.mkDerivation {{
+          {attribute} = pkgs.stdenv.mkDerivation {{
             pname = "{id}";
             version = "0.1.0";
             src = ./.;

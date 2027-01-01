@@ -1168,7 +1168,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-backend"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1181,7 +1181,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-backend-apps"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-backend-native"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "nexa-backend",
@@ -1213,7 +1213,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-backend-nix"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1229,7 +1229,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-cli"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1272,7 +1272,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-exec"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1292,7 +1292,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-manifest"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "semver",
  "serde",
@@ -1305,7 +1305,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-network"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "futures",
@@ -1319,7 +1319,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-platform"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "serde",
  "tempfile",
@@ -1328,7 +1328,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-profiles"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "chrono",
  "nexa-backend",
@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-publish-core"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "chrono",
  "nexa-backend",
@@ -1361,7 +1361,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-repository"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1381,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-resolver"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "nexa-backend",
  "nexa-manifest",
@@ -1395,7 +1395,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-router"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "nexa-backend",
  "nexa-backend-apps",
@@ -1409,7 +1409,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-security"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "chrono",
  "ed25519-dalek",
@@ -1428,7 +1428,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-signing"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "chrono",
  "getrandom 0.3.4",
@@ -1447,7 +1447,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-source"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1464,7 +1464,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-source-aur"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "nexa-network",
@@ -1478,7 +1478,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-source-catalogue"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1494,7 +1494,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-source-github"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "nexa-network",
@@ -1508,7 +1508,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-source-nix"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "nexa-backend",
@@ -1523,7 +1523,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-state"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -1536,7 +1536,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-sync"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1560,7 +1560,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-system"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "chrono",
  "nexa-manifest",
@@ -1574,7 +1574,7 @@ dependencies = [
 
 [[package]]
 name = "nexa-transaction"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "nexa-backend",
  "nexa-manifest",

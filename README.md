@@ -11,7 +11,7 @@ each backend is an adapter behind one trait.
 
 ## Releases
 
-Nexa is versioned with Semantic Versioning. The current release is **0.1.11**.
+Nexa is versioned with Semantic Versioning. The current release is **0.1.12**.
 
 Releases are published on [GitHub Releases](https://github.com/animesao/nexa/releases) and are also
 available as packages on [GitHub Packages](https://github.com/animesao/nexa/packages):
@@ -142,7 +142,7 @@ Nexa is pre-1.0 and incomplete. This table is the honest state of the tree, not 
 | `nexa sync`, `nexa repo add` - remote repositories with pinned roots | implemented, tested end to end over `file://` |
 | `nexa system status/plan/generations/rebuild/rollback` | implemented, tested against a fake NixOS profile layout |
 | NixOS module (`nix/modules/nexa.nix`) | implemented; 24 evaluation cases and a booted VM test, green in CI |
-| Release packaging (GitHub Releases, GitHub Packages, Docker) | **implemented** — releases published up to v0.1.11; artifacts on GitHub Releases and Packages; Docker images on ghcr.io |
+| Release packaging (GitHub Releases, GitHub Packages, Docker) | **implemented** — releases published up to v0.1.12; artifacts on GitHub Releases and Packages; Docker images on ghcr.io |
 | `nexa-build` (in `apps/nexa-cli` as a second binary), builder tooling (`init`/`validate`/`build`/`test`/`inspect`) | implemented; `init`/`validate`/`inspect` have end-to-end tests, `test` needs a real backend |
 | `pkgs.nexa` Nix derivation (`nix/packages/nexa.nix`) | implemented; its syntax is parsed in CI, not built in CI yet |
 | Nexa Center (Qt/QML GUI) | **not started**, by design (needs a stable API first) |

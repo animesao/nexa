@@ -4,7 +4,7 @@ All notable changes to the Nexa Package System are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.12]
 
 ### Added
 
@@ -24,8 +24,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 * `README.md`, `docs/architecture/overview.md`, `ROADMAP.md` and the NixOS installation notes now
-  name the current version (0.1.11), the `nexa-router` / `nexa-exec` / `nexa-source*` crates and
+  name the current version (0.1.12), the `nexa-router` / `nexa-exec` / `nexa-source*` crates and
   the routing that `nexa install`, `remove` and `upgrade` already use.
+
+### Fixed
+
+* **`nexa-build init` generated an invalid Nix attribute** — package ids with a
+  hyphen produced `build.attribute = "hello-world"`, which failed manifest
+  validation. The template now converts hyphens to underscores, prefixes a
+  leading digit with `_`, and validates the manifest before writing it.
+* **Package bot broke on its own changelog edit** — the bot rewrote
+  `CHANGELOG.md` without staging it, so its rebase failed. It no longer edits
+  the changelog, and rebase handling is safe when no rebase is in progress.
+* **Pages deploy failed with a bare exit code** — the workflow now reports a
+  clear error when the target repository cannot be cloned and handles an empty
+  remote repository and non-fast-forward pushes.
 
 ## [0.1.11]
 

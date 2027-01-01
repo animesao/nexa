@@ -82,9 +82,10 @@ pkgs.testers.nixosTest {
         )
 
     with subtest("no CLI is installed, because this tree builds none"):
-        # `services.nexa.package` is unset, so nothing should appear on PATH. When a release ships
-        # `pkgs.nexa`, this subtest becomes the one that checks `nexa system status` on a real
-        # machine — the assertion exists so that the day it changes, CI says so.
+        # `services.nexa.package` is unset, so nothing should appear on PATH. The derivation exists
+        # at `nix/packages/nexa.nix`, but the module has no default. When a test passes `package`,
+        # this subtest becomes the one that checks `nexa system status` on a real machine — the
+        # assertion exists so that the day it changes, CI says so.
         machine.succeed("test ! -e /run/current-system/sw/bin/nexa")
   '';
 }

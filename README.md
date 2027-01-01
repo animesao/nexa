@@ -11,7 +11,7 @@ each backend is an adapter behind one trait.
 
 ## Releases
 
-Nexa is versioned with Semantic Versioning. The current release is **0.1.4**.
+Nexa is versioned with Semantic Versioning. The current release is **0.1.11**.
 
 Releases are published on [GitHub Releases](https://github.com/animesao/nexa/releases) and are also
 available as packages on [GitHub Packages](https://github.com/animesao/nexa/packages):
@@ -116,16 +116,20 @@ Nexa is pre-1.0 and incomplete. This table is the honest state of the tree, not 
 | --- | --- |
 | `nexa-manifest` - `package.toml` model, validation, JSON Schema | implemented, tested |
 | `nexa-security` - ed25519 signatures, TUF metadata, archive safety | implemented, tested |
+| `nexa-network` - HTTP client: retries, timeouts, caching headers, size limits | implemented, tested |
 | `nexa-repository` - signed indexes, local registry, cached fetching | implemented, tested |
+| `nexa-platform` - os-release/arch/libc/init/privilege detection, manager discovery | implemented, tested against fake machines and eight real containers |
 | `nexa-backend` - the `PackageBackend` and `SystemBackend` contracts, capabilities, process runner | implemented, tested |
 | `nexa-backend-nix` - Nix adapter over documented CLIs | implemented, tested against a scripted `nix` |
-| `nexa-platform` - os-release/arch/libc/init/privilege detection, manager discovery | implemented, tested against fake machines and eight real containers |
 | `nexa-backend-native` - apt, dnf, pacman, zypper, apk, xbps, portage adapters | implemented; apt `supported`, the rest `partial` (see the support table) |
 | `nexa-backend-apps` - Flatpak, Snap, AppImage | implemented; Flatpak/AppImage `partial`, Snap `experimental` |
-| `nexa platform`, `nexa backend list\|info\|doctor\|forget` | implemented, tested end to end; asserted inside eight distribution containers in CI |
-| Schema-2 `[[variants]]` and variant selection with explanations | implemented and tested; **no command calls the selector yet** |
-| `nexa-state` - SQLite history, migrations | implemented, tested |
 | `nexa-resolver` - versions, dependency order, conflicts, reproducibility | implemented, tested |
+| `nexa-router` - picks the variant, backend and identifier, with the reason every other variant lost | implemented, tested |
+| Schema-2 `[[variants]]` and variant selection with explanations | implemented and tested; `nexa install`, `remove` and `upgrade` route through `nexa-router` |
+| `nexa-source` - the third contract: search and rank candidates from several sources | implemented, tested |
+| `nexa-source-nix`, `nexa-source-aur`, `nexa-source-github`, `nexa-source-catalogue` - source adapters | implemented; tested against fixtures and scripted tools |
+| `nexa-exec` - executes a routed change and records only what the backend confirmed | implemented, tested against scripted backends |
+| `nexa-state` - SQLite history, migrations | implemented, tested |
 | `nexa-profiles` - profile layout, status, drift reporting | implemented, tested |
 | `nexa-transaction` - build-then-apply engine, dry runs, history | implemented, tested |
 | `nexa-signing` - keys, signed chains, rotation plans, atomic metadata writes | implemented, tested |
@@ -133,12 +137,14 @@ Nexa is pre-1.0 and incomplete. This table is the honest state of the tree, not 
 | `nexa-sync` - verified repository synchronisation, first-use trust | implemented, tested |
 | `nexa-system` - NixOS generations, declaration, rebuild plan | implemented, tested |
 | `nexa-cli` - the `nexa` command | implemented, tested end to end through the real binary |
+| `nexa platform`, `nexa backend list\|info\|doctor\|forget` | implemented, tested end to end; asserted inside eight distribution containers in CI |
+| `nexa source list\|info\|search`, `nexa resolve` - cross-source candidates with every refusal explained | implemented, tested; `resolve` installs nothing |
 | `nexa sync`, `nexa repo add` - remote repositories with pinned roots | implemented, tested end to end over `file://` |
 | `nexa system status/plan/generations/rebuild/rollback` | implemented, tested against a fake NixOS profile layout |
 | NixOS module (`nix/modules/nexa.nix`) | implemented; 24 evaluation cases and a booted VM test, green in CI |
-| Release packaging (GitHub Releases, GitHub Packages, Docker) | **implemented** — releases v0.1.0, v0.1.1, v0.1.2 published; artifacts on GitHub Releases and Packages; Docker images on ghcr.io |
-| `nexa-build`, builder tooling (`init`/`test`/`inspect`) | **not implemented yet** |
-| `pkgs.nexa` Nix derivation | **not implemented yet** |
+| Release packaging (GitHub Releases, GitHub Packages, Docker) | **implemented** — releases published up to v0.1.11; artifacts on GitHub Releases and Packages; Docker images on ghcr.io |
+| `nexa-build` (in `apps/nexa-cli` as a second binary), builder tooling (`init`/`validate`/`build`/`test`/`inspect`) | implemented; `init`/`validate`/`inspect` have end-to-end tests, `test` needs a real backend |
+| `pkgs.nexa` Nix derivation (`nix/packages/nexa.nix`) | implemented; its syntax is parsed in CI, not built in CI yet |
 | Nexa Center (Qt/QML GUI) | **not started**, by design (needs a stable API first) |
 
 Cross-distribution support has its own documents: `docs/cross-distribution/` — architecture, the
@@ -146,9 +152,8 @@ platform support table (with the evidence behind each status), the backend API, 
 variants, security, testing, and installation. The audit that preceded the work is
 `docs/cross-distribution/audit.md`.
 
-Nothing in this repository is published, and no command that is advertised in the roadmap
-exists in a stub form: a command appears when it works. See `ROADMAP.md` for the phase plan
-and `DECISIONS.md` for the choices already made.
+No command that is advertised in the roadmap exists in a stub form: a command appears when it
+works. See `ROADMAP.md` for the phase plan and `DECISIONS.md` for the choices already made.
 
 ## Using it
 
@@ -169,6 +174,9 @@ nexa doctor                   # is this machine able to install anything at all?
 nexa repo add mine https://packages.example.org/ --root-key <fingerprint>
 nexa sync mine                # verify a remote repository into a local copy
 nexa search browser --json    # answers now come from the verified copy, offline included
+nexa update                   # refresh package metadata; changes no installed package
+nexa source list              # which sources this build knows, and what each can do
+nexa resolve browser          # rank candidates from several sources, explain every refusal
 
 nexa system plan              # what a NixOS rebuild would change (needs services.nexa)
 nexa system rebuild --switch  # reconfigure NixOS from configuration.nix, with your consent

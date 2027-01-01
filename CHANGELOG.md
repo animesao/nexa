@@ -4,6 +4,29 @@ All notable changes to the Nexa Package System are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+* **`nexa-build`** — the package author's loop, a second binary in `apps/nexa-cli`:
+  `init <name>` writes `package.toml` and a pinned `flake.nix` into a new directory;
+  `validate`, `build` and `inspect` reuse the `nexa publish` pipeline and never touch keys;
+  `test` builds the package, installs it into a throwaway profile with the transaction engine,
+  then removes it, and leaves the real profile and state store alone.
+* **`pkgs.nexa`** — `nix/packages/nexa.nix` builds the workspace CLI with
+  `rustPlatform.buildRustPackage` against `Cargo.lock`. `Cargo.lock` is now part of the tree for
+  that.
+* `nexa-build inspect` and `nexa publish inspect` show the recorded build outputs and their
+  recorded size (not a Nix closure size).
+* `apps/nexa-cli/tests/docs.rs` fails when the README version drifts from `Cargo.toml`, or when
+  a workspace crate is missing from `README.md` or `docs/architecture/overview.md`.
+
+### Changed
+
+* `README.md`, `docs/architecture/overview.md`, `ROADMAP.md` and the NixOS installation notes now
+  name the current version (0.1.11), the `nexa-router` / `nexa-exec` / `nexa-source*` crates and
+  the routing that `nexa install`, `remove` and `upgrade` already use.
+
 ## [0.1.11]
 
 ### Fixed

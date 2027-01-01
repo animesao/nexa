@@ -21,7 +21,8 @@ cargo build --release -p nexa-cli
 install -Dm755 target/release/nexa ~/.local/bin/nexa
 ```
 
-There is no published binary yet, and no `pkgs.nexa` — this is a workspace you build. `nexa` does
+For a Nix machine, `nix/packages/nexa.nix` is a `pkgs.nexa` derivation: call it with
+`pkgs.callPackage`. It is not in nixpkgs yet. `nexa` does
 not install itself into a system prefix; it is a single executable with no data files, so
 `~/.local/bin` is enough.
 

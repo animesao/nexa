@@ -289,6 +289,21 @@ pub fn inspect(
         "stale"
     };
 
+    let built_outputs: Vec<serde_json::Value> = build.as_ref().map_or_else(Vec::new, |record| {
+        record
+            .outputs
+            .iter()
+            .filter_map(|item| serde_json::to_value(item).ok())
+            .collect()
+    });
+    let recorded_size_bytes: Option<u64> = build.as_ref().map(|record| {
+        record
+            .outputs
+            .iter()
+            .filter_map(|item| item.size)
+            .sum::<u64>()
+    });
+
     let report = serde_json::json!({
         "manifest": source.manifest,
         "id": manifest.package.id.to_string(),
@@ -314,6 +329,8 @@ pub fn inspect(
         "warnings": validation.as_ref().map(|validated| validated.warnings.clone()).unwrap_or_default(),
         "error": validation.as_ref().err().map(ToString::to_string),
         "build": { "record": record_path, "state": build_state },
+        "outputs": built_outputs,
+        "recorded_size_bytes": recorded_size_bytes,
         "publication": publication,
     });
 
@@ -354,6 +371,23 @@ pub fn inspect(
         _ => output::line(
             "  build record is stale: the manifest changed after the build; rebuild before publishing",
         ),
+    }
+    if let Some(record) = &build {
+        for item in &record.outputs {
+            output::line(format!(
+                "  output       {} ({})",
+                item.store_path,
+                item.size.map_or_else(
+                    || "size unknown".to_string(),
+                    |size| format!("{size} bytes")
+                )
+            ));
+        }
+        if let Some(total) = recorded_size_bytes {
+            output::line(format!(
+                "  output size  {total} bytes (recorded outputs, not closure)"
+            ));
+        }
     }
     if !registered && repository.is_some() {
         output::line("  publication  not in the channel index");

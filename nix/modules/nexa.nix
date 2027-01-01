@@ -32,16 +32,18 @@
 let
   cfg = config.services.nexa;
 
-  # Where the CLI comes from. `pkgs.nexa` is what a released Nexa provides; this tree does not
-  # build one yet, and a module that installed something else under the name `nexa` would be worse
-  # than one that asks. The failure is a `throw`, so it happens only when `diagnostics = true`.
+  # Where the CLI comes from. The derivation is `nix/packages/nexa.nix` in this tree, not yet in
+  # nixpkgs, and a module that installed something else under the name `nexa` would be worse than
+  # one that asks. The failure is a `throw`, so it happens only when `diagnostics = true`.
   nexaPackage =
     if cfg.package != null then
       cfg.package
     else
       throw ''
         services.nexa.package is not set: this NixOS configuration has no Nexa CLI to install.
-        Set services.nexa.package = pkgs.nexa (once a released Nexa is in your nixpkgs), or leave
+        Set services.nexa.package to the derivation in this tree:
+        pkgs.callPackage /path/to/nexa/nix/packages/nexa.nix { }
+        (or pkgs.nexa once a released Nexa is in your nixpkgs), or leave
         services.nexa.diagnostics = false and manage the declaration only.
       '';
 

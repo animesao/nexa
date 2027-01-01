@@ -68,8 +68,9 @@ scripted `nix`, covering install → list → verify → remove, a failed build 
 profile untouched, history and rollback, doctor's failure modes, repository registration and
 interrupted-operation recovery.
 
-`nexa sync`, `nexa publish` and `nexa system` were added in Phases 7 and 8; the workspace
-tooling (`nexa-build`-style `init`/`test`/`inspect` helpers) remains Phase 9 work.
+`nexa sync`, `nexa publish` and `nexa system` were added in Phases 7 and 8. `nexa-build`
+(`init`/`validate`/`build`/`inspect`/`test`) is a second binary in `apps/nexa-cli`, and
+`nix/packages/nexa.nix` is the `pkgs.nexa` derivation.
 
 ## Phase 7 - Security hardening · done
 TUF verification, `nexa-signing` (keys, chain assembly, rotation plans, atomic metadata writes),
@@ -139,19 +140,20 @@ Evidence: 19 execution tests against scripted backends, a ledger round-trip for 
 end-to-end CLI tests against a fake `flatpak` that keeps its own installed list. No live apt, dnf,
 pacman, Flatpak or snapd install is exercised yet.
 
-## Phase 9 - Public ecosystem · planned
-`nexa-build` / `nexa-publish`, the official repository and channel contents, the community
-repository policy, submission review tooling, and `infrastructure/{registry,binary-cache,
-build-workers,signing}`.
+## Phase 9 - Public ecosystem · in progress
+Done: `nexa-build` (`init`/`validate`/`build`/`inspect`/`test`), `nexa publish`, and the
+`pkgs.nexa` derivation (`nix/packages/nexa.nix`, built from the workspace with `Cargo.lock`).
+Remaining: the official repository and channel contents, the community repository policy,
+submission review tooling, and `infrastructure/{registry,binary-cache,build-workers,signing}`.
 
 ## Phase 10 - Nexa Center · not started
 Qt/QML GUI on top of the stable library API: browse, install, generations, doctor.
 
 ## Known gaps that block a 0.2 release
 
-1. Release packaging: nothing is versioned or published yet, and there is no Nix derivation that
-   builds the workspace. `services.nexa.package` therefore has no default and `diagnostics = true`
-   without it is a `throw` (D-030).
+1. `pkgs.nexa` is not in nixpkgs: the derivation lives at `nix/packages/nexa.nix` and CI only
+   parses it, so `services.nexa.package` still has no default and `diagnostics = true` without it
+   is a `throw` (D-030). A real `nix-build` of the derivation is not in CI yet.
 2. Resolving across several repositories at once. `search`/`info`/`install` read one source and say
    so when more than one verified copy exists; there is no merge policy yet.
 3. `nexa system rebuild --apply` and `rollback --apply` still need a real `nixos-rebuild` run: the

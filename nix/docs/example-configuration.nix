@@ -36,10 +36,10 @@
     # even when `--apply` is given.
     allowRebuild = false;
 
-    # Install the CLI for users. Needs `package`, which is `pkgs.nexa` once a released Nexa is
-    # packaged; the module will not pretend a derivation exists.
+    # Install the CLI for users. `nexa` is not in nixpkgs yet; pass the derivation from this tree
+    # with `pkgs.callPackage /path/to/nexa/nix/packages/nexa.nix { }`.
     diagnostics = false;
-    # package = pkgs.nexa;
+    # package = pkgs.callPackage /path/to/nexa/nix/packages/nexa.nix { };
   };
 
   # Nexa adds one file, `/etc/nexa/system.toml`, and (with `diagnostics`) one package. It adds no

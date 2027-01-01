@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod backends;
+pub mod build_tool;
 pub mod cli;
 pub mod commands;
 pub mod config;

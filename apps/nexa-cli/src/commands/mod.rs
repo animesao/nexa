@@ -4,6 +4,7 @@
 //! handling stays testable separately from behaviour, and business logic stays out of the CLI.
 
 pub mod backend;
+pub mod build;
 pub mod clean;
 pub mod deps;
 pub mod doctor;

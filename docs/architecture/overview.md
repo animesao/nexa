@@ -41,8 +41,11 @@ downward only: the CLI knows about everything, a backend knows about nothing abo
 | `nexa-backend-native` | apt, dnf, pacman, zypper, apk, xbps, portage: argv, listing parsers, lock detection, privilege checks, the recovery journal. | Choosing between backends, reading manifests. |
 | `nexa-backend-apps` | Flatpak, Snap and AppImage as optional integrations. | Installing those tools; configuring a remote. |
 | `nexa-backend-nix` | The Nix adapter: argument vectors, output parsing, version pin. | Anything it can avoid knowing about Nix. |
-| `nexa-resolver` (variants) | Variant selection with typed rejection reasons. | Running anything. |
+| `nexa-router` | Choosing the variant, backend and identifier for a package on this machine, with a typed reason for every rejected variant. | Running anything, reimplementing selection. |
 | `nexa-resolver` | Channel/version selection, dependency ordering, conflict checks, reproducibility. | Building, installing. |
+| `nexa-exec` | Executing a routed change through a package-name backend and recording only what the backend confirmed (before/after comparison). | The Nix path (`nexa-transaction` owns it). |
+| `nexa-source` | The source contract: searchable catalogues, candidate vocabulary, compatibility verdicts, trust levels, ranking with every refusal typed. | Installing, fetching, writing anything. |
+| `nexa-source-nix`, `nexa-source-aur`, `nexa-source-github`, `nexa-source-catalogue` | Adapters for Nixpkgs, the AUR, GitHub Releases and a Nexa catalogue, on top of `nexa-source`. | Choosing what to install. |
 | `nexa-transaction` | Ordering, build-before-apply, profile mutation, history recording. | Deciding *what* to install. |
 | `nexa-profiles` | Profile paths, status, generation bookkeeping, drift reporting. | Mutating profiles. |
 | `nexa-state` | SQLite schema, migrations, operation history, repository records. | Being a source of truth about installed software. |
@@ -74,16 +77,19 @@ deliberate: a plan can be shown to the user, stored in history, and replayed for
 1. Load configuration and the trust policy (`nexa-cli::config`).
 2. Open the state store and mark any operation a crash left `running` as `recovered`, so
    history never shows a permanent half-finished install.
-3. Read the package source. This release reads a local registry (`paths.registry`); the
-   verified remote path in `nexa-repository` is used by tests and is wired into the CLI by
-   `nexa sync`, which does not exist yet.
+3. Read the package source: the local registry (`paths.registry`) or the verified copy
+   `nexa sync` wrote from a remote repository.
 4. Ask the registry for the best `firefox` for this channel and system.
-5. `Resolver::plan` walks runtime dependencies depth first, rejecting cycles, conflicts and
+5. `Router::route` decides how this package reaches the machine: Nix, or a variant served by
+   a native backend, with every rejection listed. A package with only a `[build]` recipe
+   keeps going to the Nix path below; a routed package goes through `nexa-exec` instead.
+6. `Resolver::plan` walks runtime dependencies depth first, rejecting cycles, conflicts and
    non-reproducible manifests, and produces a `Plan`.
-6. Print the plan; on `--dry-run`, record the operation and stop here: nothing is built.
-7. `Engine::apply` realises every package, then calls the backend once to add the paths and
-   once to remove superseded ones.
-8. History is written with the plan JSON and per-item outcomes.
+7. Print the plan; on `--dry-run`, record the operation and stop here: nothing is built.
+8. `Engine::apply` realises every package, then calls the backend once to add the paths and
+   once to remove superseded ones. On the native path, `nexa-exec` asks the manager what it
+   has before and after, and records success only when the change is confirmed.
+9. History is written with the plan JSON and per-item outcomes.
 
 ## Invariants
 

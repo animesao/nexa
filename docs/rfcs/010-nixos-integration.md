@@ -146,8 +146,10 @@ its own, so "the module added exactly one package" is the wrong assertion — me
 
 ## Honest limits
 
-- No `pkgs.nexa` derivation exists, so `services.nexa.package` defaults to `null` and
-  `diagnostics = true` without it is a `throw` (D-030). The VM test asserts the CLI is absent.
+- `pkgs.nexa` is not in nixpkgs, so `services.nexa.package` defaults to `null` and `diagnostics =
+  true` without it is a `throw` (D-030). The derivation exists at `nix/packages/nexa.nix` and
+  can be passed with `pkgs.callPackage`. The VM test asserts the CLI is absent because the
+  module does not install a package unless `package` is set.
 - A non-flake vs flake distinction does not arise: Nexa never evaluates a flake in the system path.
 - `systemPackages` are resolved at *evaluation* time from `<repositoryRoot>`, a local mirror. There
   is no HTTPS fetch of descriptors during evaluation, and no per-package version pinning: the

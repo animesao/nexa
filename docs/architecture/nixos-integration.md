@@ -107,8 +107,9 @@ fixed set of scalar fields.
   from `configuration.nix`. Nexa-managed `systemPackages` are validated and planned in Rust; on the
   NixOS side they reach `environment.systemPackages` because the module resolves their descriptors,
   not because `nexa system rebuild` rewrites anything.
-- There is no `pkgs.nexa` derivation in this tree, so `services.nexa.package` has no default and
-  `diagnostics = true` without it is a `throw` (D-030). The VM test asserts the CLI is absent for
-  that reason.
+- `pkgs.nexa` is not in nixpkgs, so `services.nexa.package` has no default and `diagnostics =
+  true` without it is a `throw` (D-030). The derivation lives at `nix/packages/nexa.nix`; call it
+  as `pkgs.callPackage /path/to/nexa/nix/packages/nexa.nix { }`. The VM test asserts the CLI is
+  absent because the module does not install a package unless `package` is set.
 - Removing a package Nexa did not install: the plan reports the difference but never plans a
   removal of something it cannot prove it added.

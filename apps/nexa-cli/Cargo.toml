@@ -12,6 +12,10 @@ default-run = "nexa"
 name = "nexa"
 path = "src/main.rs"
 
+[[bin]]
+name = "nexa-build"
+path = "src/bin/nexa-build.rs"
+
 [dependencies]
 anyhow.workspace = true
 async-trait.workspace = true
@@ -44,6 +48,7 @@ nexa-transaction.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 toml.workspace = true
 url.workspace = true
@@ -58,7 +63,6 @@ nexa-router.workspace = true
 nexa-security.workspace = true
 nexa-signing.workspace = true
 serde_json.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true
